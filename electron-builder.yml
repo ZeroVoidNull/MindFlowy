@@ -50,6 +50,7 @@ portable:
   artifactName: "${productName}-${version}-win-${arch}-portable.${ext}"
 
 linux:
+  maintainer: ZeroVoidNull <ZeroVoidNull@users.noreply.github.com>
   category: Office
   mimeTypes:
     - application/x-freemind
