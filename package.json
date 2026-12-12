@@ -36,9 +36,9 @@
     "build:web": "vite build --config vite.web.config.ts",
     "build:server": "esbuild server/index.ts --bundle --platform=node --format=esm --outfile=dist-server/index.mjs",
     "start:server": "node dist-server/index.mjs",
-    "build:mac": "pnpm build && electron-builder --mac",
-    "build:win": "pnpm build && electron-builder --win --x64 && electron-builder --win --arm64",
-    "build:linux": "pnpm build && electron-builder --linux"
+    "build:mac": "pnpm build && electron-builder --mac --publish never",
+    "build:win": "pnpm build && electron-builder --win --x64 --publish never && electron-builder --win --arm64 --publish never",
+    "build:linux": "pnpm build && electron-builder --linux --publish never"
   },
   "dependencies": {
     "fast-xml-parser": "^4.5.0",

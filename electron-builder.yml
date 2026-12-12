@@ -1,6 +1,7 @@
 appId: com.mindflowy.app
 productName: MindFlowy
 copyright: Copyright © 2026 ZeroVoidNull
+publish: null
 
 directories:
   output: dist-electron

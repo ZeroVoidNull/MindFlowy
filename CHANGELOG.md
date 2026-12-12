@@ -7,20 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-12
+
 ### Added
-- Open-source repository files: Apache-2.0 `LICENSE` and `NOTICE`, English and Simplified Chinese READMEs, contributing guide, code of conduct, security policy, and GitHub issue/PR templates.
-- CI workflow for type checking, unit tests, and web/server builds on pushes to `main` and pull requests.
-- Automated GitHub Release publishing (with `SHA256SUMS.txt`), GHCR multi-architecture Docker image publishing (`linux/amd64`, `linux/arm64`), and Windows `arm64` builds.
-- Dependabot configuration for npm, GitHub Actions, and Docker.
-- Documentation for self-hosting, plugin development, architecture, and file formats.
-- Example external plugin under `examples/plugins/hello-world`.
-
-### Changed
-- Changed project license from MIT to Apache-2.0.
-
-## [1.0.0]
-
-- Initial version.
+- Cross-platform Electron desktop application (macOS, Windows `x64`/`arm64`, Linux `x64`/`arm64`), self-hosted Node.js/Docker server (`linux/amd64`, `linux/arm64`), and static browser-local edition.
+- Native FreeMind (`.mm`) document format with lossless workbook hook extension, plus XMind (`.xmind` Zen and XMind 8), MindManager (`.mmap`), OPML, Markdown, and Mermaid import/export support.
+- Local document encryption (`.mfenc`, AES-256-GCM + PBKDF2-SHA256), multiple views (canvas, outline, Kanban, Gantt), Pitch mode, Zen mode, custom markers, plugin system, optional AI assistance, themes, dark mode, and four locales (`en`, `zh-CN`, `zh-TW`, `ja`).
+- Apache-2.0 licensing, repository documentation, CI checks, automated GitHub Releases with `SHA256SUMS.txt`, and GHCR multi-architecture image publishing.
 
 [Unreleased]: https://github.com/ZeroVoidNull/MindFlowy/compare/v1.0.0...HEAD
 [1.0.0]: https://github.com/ZeroVoidNull/MindFlowy/releases/tag/v1.0.0
