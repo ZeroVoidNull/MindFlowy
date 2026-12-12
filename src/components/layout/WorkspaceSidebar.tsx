@@ -1,0 +1,888 @@
+import React, { useMemo, useState } from 'react';
+import {
+  ChevronDown,
+  ChevronRight,
+  Clock,
+  Copy,
+  Edit3,
+  ExternalLink,
+  FilePlus2,
+  FileText,
+  Folder,
+  FolderCog,
+  FolderOpen,
+  FolderPlus,
+  History,
+  LayoutGrid,
+  LayoutTemplate,
+  RefreshCw,
+  Search,
+  Sparkles,
+  Star,
+  Trash2,
+  X
+} from 'lucide-react';
+import { useI18n } from '../../core/i18n';
+import { createEmptyWorkbook } from '../../core/model/factory';
+import { clampPanelWidth } from '../../core/ui/panelLayout';
+import { useWindowWidth } from '../../hooks/useWindowWidth';
+import type { WorkspaceEntry } from '../../platform/adapter';
+import { useUIStore } from '../../store/useUIStore';
+import { useWorkbookStore } from '../../store/useWorkbookStore';
+import { useWorkspaceStore } from '../../store/useWorkspaceStore';
+import { ResizeHandle } from '../common/ResizeHandle';
+
+interface TreeNode {
+  entry: WorkspaceEntry;
+  children: TreeNode[];
+}
+
+function formatWorkspacePathLabel(raw: string): string {
+  if (!raw) return '';
+  return raw
+    .replace(/^\/Users\/[^/]+(?=\/|$)/, '~')
+    .replace(/^\/home\/[^/]+(?=\/|$)/, '~')
+    .replace(/^[A-Za-z]:\\Users\\[^\\]+(?=\\|$)/, '~');
+}
+
+function formatFileMeta(entry: WorkspaceEntry, dateLocale: string): string {
+  const parts: string[] = [];
+  if (entry.updatedAt) {
+    const d = new Date(entry.updatedAt);
+    if (!Number.isNaN(d.getTime())) {
+      parts.push(d.toLocaleDateString(dateLocale, { month: 'short', day: 'numeric' }));
+    }
+  }
+  if (entry.size > 0) {
+    parts.push(
+      entry.size >= 1024
+        ? `${(entry.size / 1024).toFixed(1)} KB`
+        : `${entry.size} B`
+    );
+  }
+  return parts.join(' · ');
+}
+
+function buildWorkspaceTree(
+  entries: WorkspaceEntry[],
+  sortBy: 'updatedAt' | 'name' | 'size',
+  dateLocale: string
+): TreeNode[] {
+  const dirMap = new Map<string, TreeNode>();
+  const roots: TreeNode[] = [];
+
+  // Sort directories first, then by chosen criterion
+  const sorted = [...entries].sort((a, b) => {
+    if (a.kind !== b.kind) return a.kind === 'directory' ? -1 : 1;
+    if (sortBy === 'name') return a.name.localeCompare(b.name, dateLocale);
+    if (sortBy === 'size') return b.size - a.size;
+    return b.updatedAt.localeCompare(a.updatedAt);
+  });
+
+  // Ensure all directory nodes exist first
+  for (const ent of sorted) {
+    if (ent.kind === 'directory') {
+      dirMap.set(ent.relPath, { entry: ent, children: [] });
+    }
+  }
+
+  for (const ent of sorted) {
+    const node: TreeNode =
+      ent.kind === 'directory'
+        ? dirMap.get(ent.relPath)!
+        : { entry: ent, children: [] };
+
+    const parts = ent.relPath.split('/');
+    if (parts.length > 1) {
+      const parentRel = parts.slice(0, -1).join('/');
+      const parentNode = dirMap.get(parentRel);
+      if (parentNode) {
+        parentNode.children.push(node);
+        continue;
+      }
+    }
+    roots.push(node);
+  }
+
+  return roots;
+}
+
+export const WorkspaceSidebar: React.FC = () => {
+  const { t, localeMeta } = useI18n();
+  const workspaceSidebarOpen = useUIStore((s) => s.workspaceSidebarOpen);
+  const workspaceSidebarWidth = useUIStore((s) => s.workspaceSidebarWidth);
+  const setWorkspaceSidebarOpen = useUIStore((s) => s.setWorkspaceSidebarOpen);
+  const setPanelWidth = useUIStore((s) => s.setPanelWidth);
+  const resetPanelWidth = useUIStore((s) => s.resetPanelWidth);
+  const windowWidth = useWindowWidth();
+  const openModal = useUIStore((s) => s.openModal);
+  const requestWithDirtyGuard = useUIStore((s) => s.requestWithDirtyGuard);
+  const showToast = useUIStore((s) => s.showToast);
+  const platformKind = useUIStore((s) => s.platformKind);
+  const osPlatform = useUIStore((s) => s.osPlatform);
+
+  const workbook = useWorkbookStore((s) => s.workbook);
+  const dirty = useWorkbookStore((s) => s.dirty);
+  const loadWorkbook = useWorkbookStore((s) => s.loadWorkbook);
+  const saveWorkbook = useWorkbookStore((s) => s.saveWorkbook);
+  const openWorkspaceFile = useWorkbookStore((s) => s.openWorkspaceFile);
+
+  const workspaceInfo = useWorkspaceStore((s) => s.workspaceInfo);
+  const entries = useWorkspaceStore((s) => s.entries);
+  const recentFiles = useWorkspaceStore((s) => s.recentFiles);
+  const favoritePaths = useWorkspaceStore((s) => s.favoritePaths);
+  const loading = useWorkspaceStore((s) => s.loading);
+  const searchQuery = useWorkspaceStore((s) => s.searchQuery);
+  const sortBy = useWorkspaceStore((s) => s.sortBy);
+  const expandedFolders = useWorkspaceStore((s) => s.expandedFolders);
+  const activeFolderRelPath = useWorkspaceStore((s) => s.activeFolderRelPath);
+
+  const refreshWorkspace = useWorkspaceStore((s) => s.refreshWorkspace);
+  const chooseWorkspaceDirectory = useWorkspaceStore((s) => s.chooseWorkspaceDirectory);
+  const createFolder = useWorkspaceStore((s) => s.createFolder);
+  const renameEntry = useWorkspaceStore((s) => s.renameEntry);
+  const duplicateFile = useWorkspaceStore((s) => s.duplicateFile);
+  const deleteEntry = useWorkspaceStore((s) => s.deleteEntry);
+  const revealEntry = useWorkspaceStore((s) => s.revealEntry);
+  const toggleFavorite = useWorkspaceStore((s) => s.toggleFavorite);
+  const clearRecents = useWorkspaceStore((s) => s.clearRecents);
+  const setSearchQuery = useWorkspaceStore((s) => s.setSearchQuery);
+  const setSortBy = useWorkspaceStore((s) => s.setSortBy);
+  const toggleFolderExpanded = useWorkspaceStore((s) => s.toggleFolderExpanded);
+  const setActiveFolderRelPath = useWorkspaceStore((s) => s.setActiveFolderRelPath);
+
+  const [creatingFolderIn, setCreatingFolderIn] = useState<string | null>(null);
+  const [newFolderName, setNewFolderName] = useState('');
+  const [renamingPath, setRenamingPath] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState('');
+  const [confirmDeletePath, setConfirmDeletePath] = useState<string | null>(null);
+  const [recentsOpen, setRecentsOpen] = useState(true);
+
+  const q = searchQuery.trim().toLowerCase();
+
+  const filteredEntries = useMemo(() => {
+    if (!q) return entries;
+    return entries.filter(
+      (e) =>
+        e.name.toLowerCase().includes(q) ||
+        e.relPath.toLowerCase().includes(q)
+    );
+  }, [entries, q]);
+
+  const treeRoots = useMemo(
+    () => buildWorkspaceTree(filteredEntries, sortBy, localeMeta.dateLocale),
+    [filteredEntries, sortBy, localeMeta.dateLocale]
+  );
+
+  if (!workspaceSidebarOpen) {
+    return null;
+  }
+
+  const modSymbol = osPlatform === 'darwin' ? '⌘' : 'Ctrl+';
+  const currentFilePath = workbook.filePath || '';
+
+  const handleOpenFile = (targetPath: string, displayName: string) => {
+    if (targetPath === currentFilePath) return;
+    requestWithDirtyGuard(dirty, t('unsaved.actionOpenFile', { name: displayName }), async () => {
+      await openWorkspaceFile(targetPath);
+    });
+  };
+
+  const handleCreateNewFileInFolder = (folderRel: string) => {
+    setActiveFolderRelPath(folderRel);
+    requestWithDirtyGuard(dirty, t('unsaved.actionNewBlank'), async () => {
+      const baseTitle = t('defaults.untitledMap');
+      const wb = createEmptyWorkbook(t('defaults.centralTopic'));
+      loadWorkbook(wb, baseTitle);
+      await saveWorkbook(false, {
+        silent: false,
+        targetFolderRelPath: folderRel
+      });
+    });
+  };
+
+  const handleCommitCreateFolder = async () => {
+    const clean = newFolderName.trim().replace(/[/\\:*?"<>|]/g, '_');
+    if (!clean) {
+      setCreatingFolderIn(null);
+      return;
+    }
+    const fullRel = creatingFolderIn ? `${creatingFolderIn}/${clean}` : clean;
+    const ok = await createFolder(fullRel);
+    if (ok) {
+      showToast(t('toasts.folderCreated', { name: clean }));
+    }
+    setCreatingFolderIn(null);
+    setNewFolderName('');
+  };
+
+  const handleCommitRename = async (entry: WorkspaceEntry) => {
+    const clean = renameDraft.trim();
+    setRenamingPath(null);
+    if (!clean || clean === entry.name || clean === entry.name.replace(/\.[^.]+$/, '')) {
+      return;
+    }
+    const res = await renameEntry(entry.path, clean);
+    if (res) {
+      showToast(t('toasts.renamedTo', { name: res.newName }));
+      // If the currently open workbook is this file, update its filePath & docTitle
+      if (
+        currentFilePath === entry.path ||
+        currentFilePath === entry.relPath
+      ) {
+        useWorkbookStore.setState((s) => ({
+          docTitle: res.newName.replace(/\.[^.]+$/, ''),
+          workbook: { ...s.workbook, filePath: res.newPath }
+        }));
+      }
+    }
+  };
+
+  const renderTreeNode = (node: TreeNode, depth: number): React.ReactNode => {
+    const { entry, children } = node;
+    const isDir = entry.kind === 'directory';
+    const isExpanded = q ? true : Boolean(expandedFolders[entry.relPath]);
+    const isActiveFile =
+      !isDir &&
+      (currentFilePath === entry.path || currentFilePath === entry.relPath);
+    const isActiveFolder = isDir && activeFolderRelPath === entry.relPath;
+    const isFav = favoritePaths.includes(entry.path) || favoritePaths.includes(entry.relPath);
+    const isRenaming = renamingPath === entry.path;
+    const isConfirmingDelete = confirmDeletePath === entry.path;
+    const fileMeta = !isDir ? formatFileMeta(entry, localeMeta.dateLocale) : '';
+
+    return (
+      <div key={entry.path} className="select-none">
+        <div
+          className={`group wb-row flex items-center justify-between gap-2 px-2.5 rounded-ctl text-[13.5px] cursor-pointer ${
+            isDir ? 'py-2' : 'py-2.5'
+          }`}
+          style={{
+            paddingLeft: `${10 + depth * 14}px`,
+            background:
+              isActiveFile || isActiveFolder
+                ? 'var(--wb-accent-soft)'
+                : 'transparent',
+            color:
+              isActiveFile || isActiveFolder
+                ? 'var(--wb-accent)'
+                : 'var(--wb-text)'
+          }}
+          onClick={() => {
+            if (isRenaming || isConfirmingDelete) return;
+            if (isDir) {
+              setActiveFolderRelPath(
+                activeFolderRelPath === entry.relPath ? '' : entry.relPath
+              );
+              toggleFolderExpanded(entry.relPath);
+            } else {
+              handleOpenFile(entry.path, entry.name);
+            }
+          }}
+        >
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+            {isDir ? (
+              <>
+                <span className="opacity-65 shrink-0">
+                  {isExpanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+                </span>
+                {isExpanded ? (
+                  <FolderOpen size={17} className="shrink-0" style={{ color: '#f59e0b' }} />
+                ) : (
+                  <Folder size={17} className="shrink-0" style={{ color: '#f59e0b' }} />
+                )}
+              </>
+            ) : (
+              <FileText
+                size={17}
+                className="shrink-0 ml-0.5"
+                style={{ color: isActiveFile ? 'var(--wb-accent)' : 'var(--wb-text-secondary)' }}
+              />
+            )}
+
+            {isRenaming ? (
+              <input
+                autoFocus
+                value={renameDraft}
+                onChange={(e) => setRenameDraft(e.target.value)}
+                onClick={(e) => e.stopPropagation()}
+                onBlur={() => void handleCommitRename(entry)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') void handleCommitRename(entry);
+                  if (e.key === 'Escape') {
+                    e.stopPropagation();
+                    setRenamingPath(null);
+                  }
+                }}
+                className="wb-input flex-1 min-w-0 px-2 py-1 text-[13px]"
+              />
+            ) : isDir ? (
+              <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                <span className="truncate font-semibold" title={entry.relPath}>
+                  {entry.name}
+                </span>
+                <span
+                  className="wb-num text-[11px] px-1.5 py-[1px] rounded-chip shrink-0 font-medium"
+                  style={{
+                    background: 'var(--wb-surface-muted)',
+                    color: 'var(--wb-text-muted)'
+                  }}
+                >
+                  {children.length}
+                </span>
+              </div>
+            ) : (
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span
+                    className={`truncate leading-snug ${isActiveFile ? 'font-semibold' : 'font-medium'}`}
+                    title={entry.relPath}
+                  >
+                    {entry.name.replace(/\.[^.]+$/, '')}
+                  </span>
+                  {entry.ext && (
+                    <span
+                      className="text-[11px] font-mono px-1.5 py-[1px] rounded-chip shrink-0"
+                      style={{
+                        background: 'var(--wb-surface-muted)',
+                        color: 'var(--wb-text-muted)'
+                      }}
+                    >
+                      {entry.ext}
+                    </span>
+                  )}
+                </div>
+                {fileMeta && (
+                  <div
+                    className="wb-num text-[11.5px] mt-0.5 truncate"
+                    style={{ color: 'var(--wb-text-muted)' }}
+                  >
+                    {fileMeta}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Action buttons */}
+          {!isRenaming && !isConfirmingDelete && (
+            <div
+              className="hidden group-hover:flex items-center gap-0.5 shrink-0"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {isDir ? (
+                <>
+                  <button
+                    onClick={() => handleCreateNewFileInFolder(entry.relPath)}
+                    className="wb-btn p-1 rounded-chip"
+                    title={t('sidebar.newMapInFolder', { folder: entry.relPath })}
+                  >
+                    <FilePlus2 size={13} />
+                  </button>
+                  <button
+                    onClick={() => {
+                      setCreatingFolderIn(entry.relPath);
+                      setNewFolderName('');
+                    }}
+                    className="wb-btn p-1 rounded-chip"
+                    title={t('sidebar.newSubfolder')}
+                  >
+                    <FolderPlus size={13} />
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    onClick={() => toggleFavorite(entry.path)}
+                    className="wb-btn p-1 rounded-chip"
+                    title={isFav ? t('sidebar.unfavorite') : t('sidebar.addFavorite')}
+                    style={{ color: isFav ? '#f59e0b' : 'var(--wb-text-muted)' }}
+                  >
+                    <Star size={13} fill={isFav ? '#f59e0b' : 'none'} />
+                  </button>
+                  <button
+                    onClick={async () => {
+                      const res = await duplicateFile(entry.path);
+                      if (res) showToast(t('toasts.duplicatedFile', { name: res.newName }));
+                    }}
+                    className="wb-btn p-1 rounded-chip"
+                    title={t('common.duplicate')}
+                  >
+                    <Copy size={13} />
+                  </button>
+                </>
+              )}
+              <button
+                onClick={() => {
+                  setRenamingPath(entry.path);
+                  setRenameDraft(isDir ? entry.name : entry.name.replace(/\.[^.]+$/, ''));
+                }}
+                className="wb-btn p-1 rounded-chip"
+                title={t('common.rename')}
+              >
+                <Edit3 size={13} />
+              </button>
+              {platformKind === 'electron' && (
+                <button
+                  onClick={() => void revealEntry(entry.path)}
+                  className="wb-btn p-1 rounded-chip"
+                  title={t('titlebar.menuReveal')}
+                >
+                  <ExternalLink size={13} />
+                </button>
+              )}
+              <button
+                onClick={() => setConfirmDeletePath(entry.path)}
+                className="wb-btn p-1 rounded-chip"
+                style={{ color: 'var(--wb-danger)' }}
+                title={t('common.delete')}
+              >
+                <Trash2 size={13} />
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Inline Delete Confirmation */}
+        {isConfirmingDelete && (
+          <div
+            className="mx-1.5 my-1 px-2.5 py-2 rounded-ctl border flex items-center justify-between gap-2 text-[12px]"
+            style={{
+              background: 'var(--wb-danger-soft)',
+              borderColor: 'var(--wb-danger-border)'
+            }}
+          >
+            <span className="font-medium truncate" style={{ color: 'var(--wb-danger)' }}>
+              {platformKind === 'electron' ? t('sidebar.confirmTrash') : t('sidebar.confirmDelete')}
+            </span>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                onClick={() => setConfirmDeletePath(null)}
+                className="wb-btn px-2 py-0.5 rounded-chip border text-[11.5px]"
+                style={{ borderColor: 'var(--wb-border)' }}
+              >
+                {t('common.cancel')}
+              </button>
+              <button
+                onClick={async () => {
+                  setConfirmDeletePath(null);
+                  const ok = await deleteEntry(entry.path);
+                  if (ok) showToast(t('toasts.deletedEntry', { name: entry.name }));
+                }}
+                className="px-2 py-0.5 rounded-chip text-white font-semibold text-[11.5px]"
+                style={{ background: 'var(--wb-danger)' }}
+              >
+                {t('common.confirm')}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Inline New Subfolder Input */}
+        {isDir && creatingFolderIn === entry.relPath && (
+          <div
+            className="flex items-center gap-1.5 pr-2 py-1"
+            style={{ paddingLeft: `${22 + depth * 14}px` }}
+          >
+            <Folder size={14} style={{ color: '#f59e0b' }} />
+            <input
+              autoFocus
+              value={newFolderName}
+              onChange={(e) => setNewFolderName(e.target.value)}
+              onBlur={() => void handleCommitCreateFolder()}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') void handleCommitCreateFolder();
+                if (e.key === 'Escape') {
+                  e.stopPropagation();
+                  setCreatingFolderIn(null);
+                }
+              }}
+              placeholder={t('sidebar.newSubfolderPlaceholder')}
+              className="wb-input flex-1 min-w-0 px-2 py-1 text-[12.5px]"
+            />
+          </div>
+        )}
+
+        {isDir && isExpanded && children.length > 0 && (
+          <div>{children.map((child) => renderTreeNode(child, depth + 1))}</div>
+        )}
+      </div>
+    );
+  };
+
+  const favoriteEntries = entries.filter(
+    (e) =>
+      e.kind === 'file' &&
+      (favoritePaths.includes(e.path) || favoritePaths.includes(e.relPath))
+  );
+
+  const effectiveWidth = clampPanelWidth('workspaceSidebar', workspaceSidebarWidth, windowWidth);
+
+  return (
+    <aside
+      id="workspace-sidebar"
+      className="absolute top-[60px] left-[8px] bottom-[8px] z-20 wb-glass-drawer rounded-panel flex flex-col overflow-hidden mf-animate-in"
+      style={{ width: `${effectiveWidth}px` }}
+    >
+      <ResizeHandle
+        panel="workspaceSidebar"
+        side="right"
+        width={effectiveWidth}
+        onResize={(nextW) => setPanelWidth('workspaceSidebar', nextW, windowWidth)}
+        onReset={() => resetPanelWidth('workspaceSidebar')}
+        ariaLabel={t('sidebar.title')}
+      />
+      {/* Header */}
+      <div
+        className="px-3.5 pt-3 pb-2.5 border-b space-y-2 shrink-0"
+        style={{ borderColor: 'var(--wb-border)' }}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0 flex-1 flex items-center gap-1.5">
+            <span className="text-[14px] font-semibold whitespace-nowrap truncate">
+              {t('sidebar.title')}
+            </span>
+            <span
+              className="wb-num text-[11.5px] px-1.5 py-[1px] rounded-chip font-medium shrink-0"
+              style={{ background: 'var(--wb-accent-soft)', color: 'var(--wb-accent)' }}
+            >
+              {entries.filter((e) => e.kind === 'file').length}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-0.5 shrink-0">
+            <button
+              onClick={() => handleCreateNewFileInFolder(activeFolderRelPath)}
+              className="wb-btn w-7 h-7 rounded-ctl flex items-center justify-center"
+              style={{ color: 'var(--wb-text-secondary)' }}
+              title={
+                activeFolderRelPath
+                  ? t('sidebar.newMapInFolder', { folder: activeFolderRelPath })
+                  : t('sidebar.newMap')
+              }
+            >
+              <FilePlus2 size={15} />
+            </button>
+            <button
+              onClick={() => {
+                setCreatingFolderIn(activeFolderRelPath || '');
+                setNewFolderName('');
+              }}
+              className="wb-btn w-7 h-7 rounded-ctl flex items-center justify-center"
+              style={{ color: 'var(--wb-text-secondary)' }}
+              title={t('sidebar.newFolder')}
+            >
+              <FolderPlus size={15} />
+            </button>
+            <button
+              onClick={() => void refreshWorkspace()}
+              className="wb-btn w-7 h-7 rounded-ctl flex items-center justify-center"
+              style={{ color: 'var(--wb-text-secondary)' }}
+              title={t('sidebar.refreshList')}
+            >
+              <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+            </button>
+            <button
+              onClick={() => setWorkspaceSidebarOpen(false)}
+              className="wb-btn w-7 h-7 rounded-ctl flex items-center justify-center"
+              style={{ color: 'var(--wb-text-secondary)' }}
+              title={t('sidebar.collapse', { mod: modSymbol })}
+            >
+              <X size={15} />
+            </button>
+          </div>
+        </div>
+
+        {workspaceInfo.canChangeRoot ? (
+          <button
+            onClick={async () => {
+              const ok = await chooseWorkspaceDirectory();
+              if (ok) showToast(t('toasts.workspaceSwitched'));
+            }}
+            className="wb-btn group w-full h-7 px-2 rounded-ctl flex items-center justify-between gap-1.5 text-left border"
+            style={{
+              background: 'var(--wb-well)',
+              borderColor: 'var(--wb-border)',
+              color: 'var(--wb-text-secondary)'
+            }}
+            title={`${workspaceInfo.label}\n${t('sidebar.chooseDir')}`}
+          >
+            <span className="flex items-center gap-1.5 min-w-0 flex-1">
+              <FolderOpen size={13} className="shrink-0" style={{ color: '#f59e0b' }} />
+              <span className="text-[12px] truncate">
+                {formatWorkspacePathLabel(workspaceInfo.label)}
+              </span>
+            </span>
+            <FolderCog
+              size={13}
+              className="shrink-0 opacity-60 group-hover:opacity-100 transition-opacity"
+            />
+          </button>
+        ) : (
+          <div
+            className="flex items-center gap-1.5 text-[12px] truncate"
+            style={{ color: 'var(--wb-text-muted)' }}
+            title={workspaceInfo.label}
+          >
+            <FolderOpen size={13} className="shrink-0 opacity-70" />
+            <span className="truncate">{workspaceInfo.label}</span>
+          </div>
+        )}
+      </div>
+
+      {/* Search & Sort Bar */}
+      <div
+        className="px-3 py-2.5 border-b flex items-center gap-2 shrink-0"
+        style={{ borderColor: 'var(--wb-border)' }}
+      >
+        <div className="wb-input flex-1 h-9 flex items-center gap-1.5 px-2.5">
+          <Search size={14} className="shrink-0" style={{ color: 'var(--wb-text-muted)' }} />
+          <input
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder={t('sidebar.filterPlaceholder')}
+            className="wb-input-bare bg-transparent outline-none text-[13px] w-full"
+            style={{ color: 'var(--wb-text)' }}
+          />
+          {searchQuery && (
+            <button onClick={() => setSearchQuery('')} className="opacity-60 hover:opacity-100">
+              <X size={14} />
+            </button>
+          )}
+        </div>
+
+        <select
+          value={sortBy}
+          onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+          className="wb-select h-9 pl-2.5 text-[13px] shrink-0"
+          style={{ color: 'var(--wb-text-secondary)' }}
+          title={t('sidebar.sortLabel')}
+        >
+          <option value="updatedAt">{t('sidebar.sortTime')}</option>
+          <option value="name">{t('sidebar.sortName')}</option>
+          <option value="size">{t('sidebar.sortSize')}</option>
+        </select>
+      </div>
+
+      {/* Main Scrollable File Tree */}
+      <div className="flex-1 overflow-y-auto p-3 flex flex-col gap-4">
+        {/* Favorites Section */}
+        {favoriteEntries.length > 0 && !q && (
+          <div className="space-y-1">
+            <div
+              className="px-2 py-1 text-[12px] font-semibold flex items-center gap-1.5"
+              style={{ color: 'var(--wb-text-muted)' }}
+            >
+              <Star size={13} fill="#f59e0b" color="#f59e0b" />
+              <span>{t('sidebar.favorites')}</span>
+            </div>
+            {favoriteEntries.map((fav) => {
+              const active =
+                currentFilePath === fav.path || currentFilePath === fav.relPath;
+              return (
+                <div
+                  key={`fav-${fav.path}`}
+                  onClick={() => handleOpenFile(fav.path, fav.name)}
+                  className="group wb-row flex items-center justify-between gap-2 px-2.5 py-2 rounded-ctl text-[13.5px] cursor-pointer"
+                  style={{
+                    background: active ? 'var(--wb-accent-soft)' : undefined,
+                    color: active ? 'var(--wb-accent)' : 'var(--wb-text)'
+                  }}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <Star size={15} fill="#f59e0b" color="#f59e0b" className="shrink-0" />
+                    <span className="truncate font-medium">
+                      {fav.name.replace(/\.[^.]+$/, '')}
+                    </span>
+                  </div>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleFavorite(fav.path);
+                    }}
+                    className="wb-btn hidden group-hover:flex p-1 rounded-chip"
+                    style={{ color: 'var(--wb-text-muted)' }}
+                    title={t('sidebar.removeFavorite')}
+                  >
+                    <X size={13} />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Workspace Files & Folders */}
+        <div className="space-y-1">
+          <div
+            className="px-2 py-1 text-[12px] font-semibold flex items-center justify-between"
+            style={{ color: 'var(--wb-text-muted)' }}
+          >
+            <span className="flex items-center gap-1.5 truncate">
+              <Folder size={13} className="shrink-0" />
+              <span className="truncate">
+                {t('sidebar.directory')}
+                {activeFolderRelPath ? ` · ${activeFolderRelPath}` : ''}
+              </span>
+            </span>
+            {activeFolderRelPath && (
+              <button
+                onClick={() => setActiveFolderRelPath('')}
+                className="text-[12px] hover:underline shrink-0"
+                style={{ color: 'var(--wb-accent)' }}
+              >
+                {t('sidebar.backToRoot')}
+              </button>
+            )}
+          </div>
+
+          {creatingFolderIn === '' && (
+            <div className="flex items-center gap-2 px-2.5 py-1.5">
+              <Folder size={16} style={{ color: '#f59e0b' }} />
+              <input
+                autoFocus
+                value={newFolderName}
+                onChange={(e) => setNewFolderName(e.target.value)}
+                onBlur={() => void handleCommitCreateFolder()}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') void handleCommitCreateFolder();
+                  if (e.key === 'Escape') {
+                    e.stopPropagation();
+                    setCreatingFolderIn(null);
+                  }
+                }}
+                placeholder={t('sidebar.newFolderPlaceholder')}
+                className="wb-input flex-1 min-w-0 px-2.5 py-1.5 text-[13px]"
+              />
+            </div>
+          )}
+
+          {treeRoots.map((node) => renderTreeNode(node, 0))}
+
+          {treeRoots.length === 0 && !loading && (
+            <div
+              className="text-center py-6 px-3 rounded-card border border-dashed text-[13px] space-y-2.5"
+              style={{
+                borderColor: 'var(--wb-border)',
+                color: 'var(--wb-text-muted)'
+              }}
+            >
+              <div>{q ? t('sidebar.noMatches') : t('sidebar.emptyWorkspace')}</div>
+              {!q && (
+                <button
+                  onClick={() => void saveWorkbook(false)}
+                  className="wb-primary-btn h-9 px-3.5 rounded-ctl text-[13px] font-medium"
+                >
+                  {t('sidebar.saveCurrentToWorkspace')}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Recent Files Section */}
+        {recentFiles.length > 0 && !q && (
+          <div className="pt-3 border-t space-y-1" style={{ borderColor: 'var(--wb-border)' }}>
+            <div className="px-2 py-1 flex items-center justify-between">
+              <button
+                onClick={() => setRecentsOpen((v) => !v)}
+                className="text-[12px] font-semibold flex items-center gap-1.5"
+                style={{ color: 'var(--wb-text-muted)' }}
+              >
+                <Clock size={13} />
+                <span>{t('sidebar.recentCount', { count: recentFiles.length })}</span>
+              </button>
+              <button
+                onClick={() => void clearRecents()}
+                className="text-[12px] hover:underline"
+                style={{ color: 'var(--wb-text-muted)' }}
+              >
+                {t('common.clear')}
+              </button>
+            </div>
+            {recentsOpen &&
+              recentFiles.slice(0, 8).map((rf) => {
+                const fileName = rf.split(/[/\\]/).pop() || rf;
+                const active = currentFilePath === rf;
+                return (
+                  <button
+                    key={`rec-${rf}`}
+                    onClick={() => handleOpenFile(rf, fileName)}
+                    className="wb-btn w-full px-2.5 py-2 rounded-ctl text-left text-[13.5px] flex items-center gap-2.5 truncate"
+                    style={{
+                      color: active ? 'var(--wb-accent)' : 'var(--wb-text-secondary)'
+                    }}
+                    title={rf}
+                  >
+                    <Clock size={15} className="shrink-0 opacity-60" />
+                    <span className="truncate">{fileName.replace(/\.[^.]+$/, '')}</span>
+                  </button>
+                );
+              })}
+          </div>
+        )}
+
+        {/* Quick Create Card (anchors cleanly near bottom when file list is short) */}
+        {!q && (
+          <div className="mt-auto pt-2">
+            <div className="wb-card rounded-card p-3 space-y-1.5">
+              <div
+                className="px-1 pb-1 text-[12px] font-semibold"
+                style={{ color: 'var(--wb-text-muted)' }}
+              >
+                {t('home.quickCreate')}
+              </div>
+              <button
+                onClick={() => handleCreateNewFileInFolder(activeFolderRelPath)}
+                className="wb-btn w-full h-9 px-2.5 rounded-ctl text-[13px] font-medium flex items-center gap-2.5 text-left"
+                style={{ color: 'var(--wb-text)' }}
+              >
+                <FilePlus2 size={16} style={{ color: 'var(--wb-text-secondary)' }} className="shrink-0" />
+                <span className="truncate">{t('titlebar.menuNewBlank')}</span>
+              </button>
+              <button
+                onClick={() => openModal('templates')}
+                className="wb-btn w-full h-9 px-2.5 rounded-ctl text-[13px] font-medium flex items-center gap-2.5 text-left"
+                style={{ color: 'var(--wb-text)' }}
+              >
+                <LayoutTemplate size={16} style={{ color: 'var(--wb-text-secondary)' }} className="shrink-0" />
+                <span className="truncate">{t('titlebar.menuNewTemplate')}</span>
+              </button>
+              <button
+                onClick={() => openModal('aiGenerate')}
+                className="wb-btn w-full h-9 px-2.5 rounded-ctl text-[13px] font-medium flex items-center gap-2.5 text-left"
+                style={{ color: 'var(--wb-accent)' }}
+              >
+                <Sparkles size={16} className="shrink-0" />
+                <span className="truncate">{t('titlebar.menuAiGenerate')}</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Bottom Footer Actions */}
+      <div
+        className="wb-well p-2.5 border-t grid grid-cols-2 gap-2 shrink-0"
+        style={{
+          borderColor: 'var(--wb-border)'
+        }}
+      >
+        <button
+          onClick={() => openModal('home')}
+          className="wb-secondary-btn h-9 px-3 rounded-ctl text-[13px] font-medium flex items-center justify-center gap-1.5"
+        >
+          <LayoutGrid size={15} />
+          <span>{t('sidebar.homeBtn')}</span>
+        </button>
+        <button
+          onClick={() => openModal('versionHistory')}
+          className="wb-secondary-btn h-9 px-3 rounded-ctl text-[13px] font-medium flex items-center justify-center gap-1.5"
+        >
+          <History size={15} />
+          <span>{t('sidebar.historyBtn')}</span>
+        </button>
+      </div>
+    </aside>
+  );
+};

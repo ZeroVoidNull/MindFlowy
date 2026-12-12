@@ -1,0 +1,8 @@
+node_modules
+dist-electron
+dist-web
+dist-server
+out
+data
+.git
+*.log

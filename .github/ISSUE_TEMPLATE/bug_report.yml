@@ -1,0 +1,62 @@
+name: Bug report
+description: Report a defect or unexpected behavior
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before submitting a report, please search [existing issues](https://github.com/ZeroVoidNull/MindFlowy/issues) to avoid duplicates.
+        **Security vulnerabilities must be reported privately; see SECURITY.md.**
+  - type: dropdown
+    id: edition
+    attributes:
+      label: Edition
+      options:
+        - Desktop (Electron)
+        - Self-hosted (Docker / Node server)
+        - Static web (browser-local)
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: MindFlowy version
+      placeholder: e.g. 1.0.0 or commit SHA
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: OS / Browser
+      placeholder: e.g. macOS 15.2 arm64, Windows 11, Ubuntu 24.04 + Firefox 133
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: Describe the actual behavior and the expected behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Select ...
+        3. Observe error
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs, screenshots, or sample files
+      description: Attach a minimal `.mm` / `.xmind` file for format-related issues. Remove any private content first.
+  - type: checkboxes
+    id: terms
+    attributes:
+      label: Checklist
+      options:
+        - label: I have searched existing issues and confirmed this is not a duplicate.
+          required: true

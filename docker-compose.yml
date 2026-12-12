@@ -1,0 +1,20 @@
+services:
+  mindflowy:
+    build: .
+    container_name: mindflowy
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - PORT=3000
+      - DATA_DIR=/data
+      # 如需公网或团队访客鉴权，取消下面注释并设置口令
+      # - MINDFLOWY_ACCESS_TOKEN=change-me-to-secret
+      # 如需在服务端集中托管 AI 模型密钥，取消下面注释并按需填写
+      # - MINDFLOWY_AI_PROVIDER=openai
+      # - MINDFLOWY_AI_PROTOCOL=openai
+      # - MINDFLOWY_AI_BASE_URL=https://api.openai.com/v1
+      # - MINDFLOWY_AI_MODEL=gpt-4o-mini
+      # - MINDFLOWY_AI_API_KEY=sk-your-key
+    volumes:
+      - ./data:/data

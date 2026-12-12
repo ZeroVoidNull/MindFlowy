@@ -1,0 +1,926 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  Calendar,
+  Check,
+  ChevronDown,
+  Clock,
+  Columns2,
+  Download,
+  ExternalLink,
+  FileDown,
+  FilePlus2,
+  FileText,
+  Filter,
+  FolderCog,
+  FolderOpen,
+  Globe,
+  History,
+  Kanban,
+  LayoutGrid,
+  LayoutTemplate,
+  ListTree,
+  Maximize2,
+  Minus,
+  Monitor,
+  Moon,
+  Network,
+  PanelLeft,
+  PanelRight,
+  Presentation,
+  Puzzle,
+  Save,
+  Scale,
+  Search,
+  Settings,
+  Share2,
+  Sparkles,
+  Square,
+  Sun,
+  X
+} from 'lucide-react';
+import { LOCALE_OPTIONS, useI18n } from '../../core/i18n';
+import { createEmptyWorkbook } from '../../core/model/factory';
+import { isFilterActive } from '../../core/model/topicFilter';
+import { useUIStore, type AppearanceMode } from '../../store/useUIStore';
+import { useWorkbookStore } from '../../store/useWorkbookStore';
+import { useWorkspaceStore } from '../../store/useWorkspaceStore';
+import { BrandLogo } from '../common/BrandLogo';
+import { FluidSegmentedControl } from '../common/FluidSegmentedControl';
+
+export const TitleBar: React.FC = () => {
+  const { locale, localePref, setLocalePreference, t } = useI18n();
+  const workbook = useWorkbookStore((s) => s.workbook);
+  const docTitle = useWorkbookStore((s) => s.docTitle);
+  const dirty = useWorkbookStore((s) => s.dirty);
+  const setDocTitle = useWorkbookStore((s) => s.setDocTitle);
+  const saveWorkbook = useWorkbookStore((s) => s.saveWorkbook);
+  const openWorkbookFromPicker = useWorkbookStore((s) => s.openWorkbookFromPicker);
+  const openWorkspaceFile = useWorkbookStore((s) => s.openWorkspaceFile);
+  const loadWorkbook = useWorkbookStore((s) => s.loadWorkbook);
+
+  const recentFiles = useWorkspaceStore((s) => s.recentFiles);
+  const workspaceInfo = useWorkspaceStore((s) => s.workspaceInfo);
+  const chooseWorkspaceDirectory = useWorkspaceStore((s) => s.chooseWorkspaceDirectory);
+  const revealEntry = useWorkspaceStore((s) => s.revealEntry);
+
+  const workbench = useUIStore((s) => s.workbench);
+  const appearanceMode = useUIStore((s) => s.appearanceMode);
+  const setAppearanceMode = useUIStore((s) => s.setAppearanceMode);
+  const viewMode = useUIStore((s) => s.viewMode);
+  const setViewMode = useUIStore((s) => s.setViewMode);
+  const openPitchMode = useUIStore((s) => s.openPitchMode);
+  const toggleZenMode = useUIStore((s) => s.toggleZenMode);
+  const activeModal = useUIStore((s) => s.activeModal);
+  const openModalWindows = useUIStore((s) => s.openModalWindows);
+  const workspaceSidebarOpen = useUIStore((s) => s.workspaceSidebarOpen);
+  const toggleWorkspaceSidebar = useUIStore((s) => s.toggleWorkspaceSidebar);
+  const inspectorOpen = useUIStore((s) => s.inspectorOpen);
+  const setInspectorOpen = useUIStore((s) => s.setInspectorOpen);
+  const aiPanelOpen = useUIStore((s) => s.aiPanelOpen);
+  const toggleAiPanel = useUIStore((s) => s.toggleAiPanel);
+  const openModal = useUIStore((s) => s.openModal);
+  const toggleModal = useUIStore((s) => s.toggleModal);
+  const closeAllModals = useUIStore((s) => s.closeAllModals);
+  const setSearchOpen = useUIStore((s) => s.setSearchOpen);
+  const filterOpen = useUIStore((s) => s.filterOpen);
+  const filterCriteria = useUIStore((s) => s.filterCriteria);
+  const setFilterOpen = useUIStore((s) => s.setFilterOpen);
+  const requestWithDirtyGuard = useUIStore((s) => s.requestWithDirtyGuard);
+  const showToast = useUIStore((s) => s.showToast);
+  const osPlatform = useUIStore((s) => s.osPlatform);
+  const platformKind = useUIStore((s) => s.platformKind);
+  const isMaximized = useUIStore((s) => s.isMaximized);
+  const isFullScreen = useUIStore((s) => s.isFullScreen);
+
+  const [editingTitle, setEditingTitle] = useState(false);
+  const [draftTitle, setDraftTitle] = useState(docTitle);
+  const [fileMenuOpen, setFileMenuOpen] = useState(false);
+  const [appearanceMenuOpen, setAppearanceMenuOpen] = useState(false);
+  const [langMenuOpen, setLangMenuOpen] = useState(false);
+  const [menuPos, setMenuPos] = useState<{
+    file?: { top: number; left: number };
+    appearance?: { top: number; right: number };
+    lang?: { top: number; right: number };
+  }>({});
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const fileDropdownRef = useRef<HTMLDivElement | null>(null);
+  const appearanceMenuRef = useRef<HTMLDivElement | null>(null);
+  const appearanceDropdownRef = useRef<HTMLDivElement | null>(null);
+  const langMenuRef = useRef<HTMLDivElement | null>(null);
+  const langDropdownRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setDraftTitle(docTitle);
+  }, [docTitle]);
+
+  useEffect(() => {
+    if (!fileMenuOpen && !appearanceMenuOpen && !langMenuOpen) return;
+
+    const updatePositions = () => {
+      const next: typeof menuPos = {};
+      if (fileMenuOpen && menuRef.current) {
+        const r = menuRef.current.getBoundingClientRect();
+        next.file = { top: Math.round(r.bottom + 6), left: Math.round(r.left) };
+      }
+      if (appearanceMenuOpen && appearanceMenuRef.current) {
+        const r = appearanceMenuRef.current.getBoundingClientRect();
+        next.appearance = {
+          top: Math.round(r.bottom + 6),
+          right: Math.round(window.innerWidth - r.right)
+        };
+      }
+      if (langMenuOpen && langMenuRef.current) {
+        const r = langMenuRef.current.getBoundingClientRect();
+        next.lang = {
+          top: Math.round(r.bottom + 6),
+          right: Math.round(window.innerWidth - r.right)
+        };
+      }
+      setMenuPos(next);
+    };
+
+    updatePositions();
+
+    const close = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (
+        fileMenuOpen &&
+        !menuRef.current?.contains(target) &&
+        !fileDropdownRef.current?.contains(target)
+      ) {
+        setFileMenuOpen(false);
+      }
+      if (
+        appearanceMenuOpen &&
+        !appearanceMenuRef.current?.contains(target) &&
+        !appearanceDropdownRef.current?.contains(target)
+      ) {
+        setAppearanceMenuOpen(false);
+      }
+      if (
+        langMenuOpen &&
+        !langMenuRef.current?.contains(target) &&
+        !langDropdownRef.current?.contains(target)
+      ) {
+        setLangMenuOpen(false);
+      }
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setFileMenuOpen(false);
+        setAppearanceMenuOpen(false);
+        setLangMenuOpen(false);
+      }
+    };
+
+    window.addEventListener('mousedown', close);
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('resize', updatePositions);
+    return () => {
+      window.removeEventListener('mousedown', close);
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('resize', updatePositions);
+    };
+  }, [appearanceMenuOpen, fileMenuOpen, langMenuOpen]);
+
+  const portalRoot =
+    typeof document !== 'undefined'
+      ? document.getElementById('mindflowy-app') || document.body
+      : null;
+
+  const commitTitle = () => {
+    setEditingTitle(false);
+    const clean = draftTitle.trim();
+    if (clean && clean !== docTitle) {
+      setDocTitle(clean);
+    } else {
+      setDraftTitle(docTitle);
+    }
+  };
+
+  const isMacDesktop = platformKind === 'electron' && osPlatform === 'darwin';
+  const showMacTrafficLightInset = isMacDesktop && !isFullScreen;
+  const isWinLinuxDesktop = platformKind === 'electron' && osPlatform !== 'darwin';
+  const modSymbol = osPlatform === 'darwin' ? '⌘' : 'Ctrl+';
+
+  const appearanceLabel =
+    appearanceMode === 'system'
+      ? t('titlebar.appearanceSystem')
+      : appearanceMode === 'light'
+        ? t('titlebar.appearanceLight')
+        : t('titlebar.appearanceDark');
+
+  const currentLangLabel =
+    localePref === 'system'
+      ? t('titlebar.languageSystem')
+      : LOCALE_OPTIONS.find((l) => l.id === locale)?.nativeName || locale;
+
+  const menuItemClass =
+    'wb-btn w-full px-3 py-2 rounded-ctl text-[13.5px] flex items-center justify-between gap-2 text-left';
+
+  return (
+    <header
+      className={`drag-region wb-glass-bar absolute top-0 left-0 right-0 z-30 h-[52px] pr-3 flex items-center justify-between gap-2.5 transition-[padding-left] duration-150 ${
+        showMacTrafficLightInset ? 'pl-[88px]' : 'pl-3'
+      }`}
+    >
+      {/* Left: Brand, Sidebar/Home toggles, File Menu, Document Title + Save */}
+      <div className="flex flex-1 items-center gap-1 min-w-0">
+        <BrandLogo
+          size={22}
+          variant={workbench === 'dark' ? 'light' : 'dark'}
+          className="shrink-0 mr-1"
+        />
+
+        <div className="no-drag flex items-center gap-1 shrink-0">
+          <button
+            onClick={toggleWorkspaceSidebar}
+            className="wb-btn w-8 h-8 rounded-ctl flex items-center justify-center shrink-0"
+            style={{
+              color: workspaceSidebarOpen ? 'var(--wb-accent)' : 'var(--wb-text-secondary)',
+              background: workspaceSidebarOpen ? 'var(--wb-accent-soft)' : undefined
+            }}
+            title={t('titlebar.toggleWorkspace', { mod: modSymbol })}
+          >
+            <PanelLeft size={17} />
+          </button>
+
+          <button
+            onClick={() => toggleModal('home')}
+            className="wb-btn w-8 h-8 rounded-ctl flex items-center justify-center shrink-0"
+            style={{
+              color:
+                activeModal === 'home' || openModalWindows.includes('home')
+                  ? 'var(--wb-accent)'
+                  : 'var(--wb-text-secondary)',
+              background:
+                activeModal === 'home' || openModalWindows.includes('home')
+                  ? 'var(--wb-accent-soft)'
+                  : undefined
+            }}
+            title={t('titlebar.homeLibrary', { mod: modSymbol })}
+            aria-label={t('home.title')}
+          >
+            <LayoutGrid size={17} />
+          </button>
+        </div>
+
+        <div className="h-5 w-px mx-1 shrink-0" style={{ background: 'var(--wb-border)' }} />
+
+        {/* File Menu Dropdown */}
+        <div className="no-drag relative" ref={menuRef}>
+          <button
+            onClick={() => setFileMenuOpen((v) => !v)}
+            className="wb-btn h-8 px-2.5 rounded-ctl text-[13.5px] font-medium whitespace-nowrap flex items-center gap-1.5 shrink-0"
+            style={{
+              color: fileMenuOpen ? 'var(--wb-accent)' : 'var(--wb-text-secondary)',
+              background: fileMenuOpen ? 'var(--wb-accent-soft)' : undefined
+            }}
+          >
+            <FileText size={15} />
+            <span>{t('titlebar.fileMenu')}</span>
+            <ChevronDown size={13} className="opacity-65" />
+          </button>
+
+          {fileMenuOpen &&
+            portalRoot &&
+            menuPos.file &&
+            createPortal(
+              <div
+                ref={fileDropdownRef}
+                className="fixed w-[276px] rounded-panel p-1.5 wb-acrylic-menu z-50 mf-animate-in space-y-0.5 overflow-hidden"
+                style={{ top: menuPos.file.top, left: menuPos.file.left }}
+              >
+                <button
+                  onClick={() => {
+                    setFileMenuOpen(false);
+                    openModal('home');
+                  }}
+                  className={menuItemClass}
+                >
+                  <span className="flex items-center gap-2">
+                    <LayoutGrid size={15} className="opacity-70" /> {t('titlebar.menuHome')}
+                  </span>
+                  <span className="text-[11px] font-mono" style={{ color: 'var(--wb-text-muted)' }}>
+                    {modSymbol}⇧H
+                  </span>
+                </button>
+                <button
+                  onClick={() => {
+                    setFileMenuOpen(false);
+                    openModal('quickSwitcher');
+                  }}
+                  className={menuItemClass}
+                >
+                  <span className="flex items-center gap-2">
+                    <Search size={15} className="opacity-70" /> {t('titlebar.menuQuickSwitch')}
+                  </span>
+                  <span className="text-[11px] font-mono" style={{ color: 'var(--wb-text-muted)' }}>
+                    {modSymbol}P
+                  </span>
+                </button>
+
+                <div className="h-px my-1" style={{ background: 'var(--wb-border)' }} />
+
+                <button
+                  onClick={() => {
+                    setFileMenuOpen(false);
+                    requestWithDirtyGuard(dirty, t('unsaved.actionNewBlank'), () => {
+                      loadWorkbook(
+                        createEmptyWorkbook(t('defaults.centralTopic')),
+                        t('defaults.untitledMap')
+                      );
+                      closeAllModals();
+                    });
+                  }}
+                  className={menuItemClass}
+                >
+                  <span className="flex items-center gap-2">
+                    <FilePlus2 size={15} className="opacity-70" /> {t('titlebar.menuNewBlank')}
+                  </span>
+                  <span className="text-[11px] font-mono" style={{ color: 'var(--wb-text-muted)' }}>
+                    {modSymbol}N
+                  </span>
+                </button>
+                <button
+                  onClick={() => {
+                    setFileMenuOpen(false);
+                    openModal('aiGenerate');
+                  }}
+                  className={menuItemClass}
+                >
+                  <span className="flex items-center gap-2">
+                    <Sparkles size={15} className="opacity-70" /> {t('titlebar.menuAiGenerate')}
+                  </span>
+                  <span className="text-[11px] font-mono" style={{ color: 'var(--wb-text-muted)' }}>
+                    {modSymbol}⇧G
+                  </span>
+                </button>
+                <button
+                  onClick={() => {
+                    setFileMenuOpen(false);
+                    openModal('templates');
+                  }}
+                  className={menuItemClass}
+                >
+                  <span className="flex items-center gap-2">
+                    <LayoutTemplate size={15} className="opacity-70" /> {t('titlebar.menuNewTemplate')}
+                  </span>
+                </button>
+                <button
+                  onClick={() => {
+                    setFileMenuOpen(false);
+                    requestWithDirtyGuard(dirty, t('unsaved.actionOpenLocal'), async () => {
+                      const ok = await openWorkbookFromPicker();
+                      if (ok) closeAllModals();
+                    });
+                  }}
+                  className={menuItemClass}
+                >
+                  <span className="flex items-center gap-2">
+                    <FolderOpen size={15} className="opacity-70" /> {t('titlebar.menuOpenLocal')}
+                  </span>
+                  <span className="text-[11px] font-mono" style={{ color: 'var(--wb-text-muted)' }}>
+                    {modSymbol}O
+                  </span>
+                </button>
+
+                {workspaceInfo.canChangeRoot && (
+                  <button
+                    onClick={async () => {
+                      setFileMenuOpen(false);
+                      const ok = await chooseWorkspaceDirectory();
+                      if (ok) showToast(t('toasts.workspaceSwitched'));
+                    }}
+                    className={menuItemClass}
+                  >
+                    <span className="flex items-center gap-2">
+                      <FolderCog size={15} className="opacity-70" /> {t('titlebar.menuChooseWorkspace')}
+                    </span>
+                  </button>
+                )}
+
+                <div className="h-px my-1" style={{ background: 'var(--wb-border)' }} />
+
+                <button
+                  onClick={() => {
+                    setFileMenuOpen(false);
+                    void saveWorkbook(false);
+                  }}
+                  className={menuItemClass}
+                >
+                  <span className="flex items-center gap-2">
+                    <Save size={15} className="opacity-70" /> {t('titlebar.menuSave')}
+                  </span>
+                  <span className="text-[11px] font-mono" style={{ color: 'var(--wb-text-muted)' }}>
+                    {modSymbol}S
+                  </span>
+                </button>
+                <button
+                  onClick={() => {
+                    setFileMenuOpen(false);
+                    void saveWorkbook(true);
+                  }}
+                  className={menuItemClass}
+                >
+                  <span className="flex items-center gap-2">
+                    <FileDown size={15} className="opacity-70" /> {t('titlebar.menuSaveAs')}
+                  </span>
+                  <span className="text-[11px] font-mono" style={{ color: 'var(--wb-text-muted)' }}>
+                    {modSymbol}⇧S
+                  </span>
+                </button>
+                <button
+                  onClick={() => {
+                    setFileMenuOpen(false);
+                    openModal('versionHistory');
+                  }}
+                  className={menuItemClass}
+                >
+                  <span className="flex items-center gap-2">
+                    <History size={15} className="opacity-70" /> {t('titlebar.menuHistory')}
+                  </span>
+                </button>
+                <button
+                  onClick={() => {
+                    setFileMenuOpen(false);
+                    openModal('exportCenter');
+                  }}
+                  className={menuItemClass}
+                >
+                  <span className="flex items-center gap-2">
+                    <Download size={15} className="opacity-70" /> {t('titlebar.menuExport')}
+                  </span>
+                  <span className="text-[11px] font-mono" style={{ color: 'var(--wb-text-muted)' }}>
+                    {modSymbol}E
+                  </span>
+                </button>
+
+                {platformKind === 'electron' && workbook.filePath && (
+                  <button
+                    onClick={() => {
+                      setFileMenuOpen(false);
+                      void revealEntry(workbook.filePath!);
+                    }}
+                    className={menuItemClass}
+                  >
+                    <span className="flex items-center gap-2">
+                      <ExternalLink size={15} className="opacity-70" /> {t('titlebar.menuReveal')}
+                    </span>
+                  </button>
+                )}
+
+                {recentFiles.length > 0 && (
+                  <>
+                    <div className="h-px my-1" style={{ background: 'var(--wb-border)' }} />
+                    <div
+                      className="px-2.5 py-1 text-[11px] font-semibold flex items-center gap-1.5"
+                      style={{ color: 'var(--wb-text-muted)' }}
+                    >
+                      <Clock size={12} />
+                      <span>{t('titlebar.recentFiles')}</span>
+                    </div>
+                    {recentFiles.slice(0, 5).map((rf) => {
+                      const name = rf.split(/[/\\]/).pop() || rf;
+                      return (
+                        <button
+                          key={rf}
+                          onClick={() => {
+                            setFileMenuOpen(false);
+                            requestWithDirtyGuard(dirty, t('unsaved.actionOpenFile', { name }), async () => {
+                              await openWorkspaceFile(rf);
+                            });
+                          }}
+                          className="wb-btn w-full px-2.5 py-1.5 rounded-ctl text-[12.5px] flex items-center gap-2 text-left truncate"
+                          title={rf}
+                        >
+                          <FileText size={14} className="shrink-0 opacity-60" />
+                          <span className="truncate">{name}</span>
+                        </button>
+                      );
+                    })}
+                  </>
+                )}
+
+                <div className="h-px my-1" style={{ background: 'var(--wb-border)' }} />
+                <button
+                  onClick={() => {
+                    setFileMenuOpen(false);
+                    openModal('settings');
+                  }}
+                  className={menuItemClass}
+                >
+                  <span className="flex items-center gap-2">
+                    <Settings size={15} className="opacity-70" /> {t('titlebar.menuSettings')}
+                  </span>
+                  <span className="text-[11px] font-mono" style={{ color: 'var(--wb-text-muted)' }}>
+                    {modSymbol},
+                  </span>
+                </button>
+                <button
+                  onClick={() => {
+                    setFileMenuOpen(false);
+                    openModal('licenses');
+                  }}
+                  className={menuItemClass}
+                >
+                  <span className="flex items-center gap-2">
+                    <Scale size={15} className="opacity-70" /> {t('titlebar.menuLicenses')}
+                  </span>
+                </button>
+              </div>,
+              portalRoot
+            )}
+        </div>
+
+        {/* Editable Title + .mm Chip + Clean Save State Indicator */}
+        <div className="no-drag flex items-center gap-1 min-w-0">
+          {editingTitle ? (
+            <input
+              autoFocus
+              value={draftTitle}
+              onChange={(e) => setDraftTitle(e.target.value)}
+              onBlur={commitTitle}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') commitTitle();
+                if (e.key === 'Escape') {
+                  e.stopPropagation();
+                  setDraftTitle(docTitle);
+                  setEditingTitle(false);
+                }
+              }}
+              className="wb-input h-8 px-2.5 text-[13.5px] font-semibold w-[160px]"
+            />
+          ) : (
+            <button
+              onClick={() => setEditingTitle(true)}
+              className="wb-btn h-8 px-2 rounded-ctl text-[13.5px] font-semibold truncate max-w-[140px] xl:max-w-[180px] 2xl:max-w-[220px] flex items-center gap-1.5 min-w-0"
+              title={
+                workbook.filePath
+                  ? t('titlebar.renameDocWithPath', { path: workbook.filePath })
+                  : t('titlebar.renameDoc')
+              }
+            >
+              <span className="truncate">{docTitle}</span>
+              <span
+                className="hidden 2xl:inline px-1.5 py-0.5 rounded-chip text-[11px] font-mono font-medium shrink-0"
+                style={{ background: 'var(--wb-surface-muted)', color: 'var(--wb-text-muted)' }}
+              >
+                .mm
+              </span>
+            </button>
+          )}
+          <span
+            className="w-2 h-2 rounded-full shrink-0 transition-colors"
+            style={{
+              background: dirty ? 'var(--wb-warning)' : 'var(--wb-success)',
+              opacity: dirty ? 1 : 0.65
+            }}
+            title={dirty ? t('titlebar.dirtyTooltip') : t('titlebar.cleanTooltip')}
+          />
+        </div>
+
+        <button
+          onClick={() => void saveWorkbook(false)}
+          className="no-drag wb-btn h-8 px-2 rounded-ctl text-[13px] font-medium hidden 2xl:flex items-center gap-1.5 shrink-0"
+          style={{ color: 'var(--wb-text-secondary)' }}
+          title={t('titlebar.saveTooltip', { mod: modSymbol })}
+        >
+          <Save size={15} />
+          <span>{t('common.save')}</span>
+        </button>
+      </div>
+
+      {/* Center: MindMap / Split / Outline / Gantt / Kanban Switch */}
+      <FluidSegmentedControl
+        className="no-drag shrink-0"
+        variant="rounded"
+        size="sm"
+        labelClassName="hidden xl:inline"
+        value={viewMode}
+        onChange={setViewMode}
+        options={[
+          { id: 'mindmap', label: t('titlebar.viewMindMap'), title: t('titlebar.viewMindMap'), icon: <Network size={14} /> },
+          { id: 'split', label: t('titlebar.viewSplit'), title: t('titlebar.viewSplit'), icon: <Columns2 size={14} /> },
+          { id: 'outline', label: t('titlebar.viewOutline'), title: t('titlebar.viewOutline'), icon: <ListTree size={14} /> },
+          { id: 'gantt', label: t('titlebar.viewGantt'), title: t('titlebar.viewGantt'), icon: <Calendar size={14} /> },
+          { id: 'kanban', label: t('titlebar.viewKanban'), title: t('titlebar.viewKanban'), icon: <Kanban size={14} /> }
+        ]}
+      />
+
+      {/* Right: Pitch, Zen, AI, Utilities, Export, Inspector & Window Controls */}
+      <div className="flex flex-1 items-center justify-end min-w-0">
+        <div className="no-drag flex items-center gap-1 shrink-0">
+        <button
+          onClick={() => openPitchMode(0)}
+          className="wb-btn w-8 h-8 rounded-ctl flex items-center justify-center shrink-0"
+          style={{ color: 'var(--wb-text-secondary)' }}
+          title={t('pitch.startTooltip')}
+        >
+          <Presentation size={16} />
+        </button>
+
+        <button
+          onClick={toggleZenMode}
+          className="wb-btn w-8 h-8 rounded-ctl hidden xl:flex items-center justify-center shrink-0"
+          style={{ color: 'var(--wb-text-secondary)' }}
+          title={t('zen.enterTooltip', { mod: modSymbol })}
+        >
+          <Maximize2 size={15} />
+        </button>
+
+        <button
+          onClick={toggleAiPanel}
+          className={`wb-btn h-8 px-2 2xl:px-2.5 rounded-ctl text-[13px] font-medium flex items-center gap-1.5 shrink-0 border ${
+            aiPanelOpen ? 'wb-btn-active' : 'border-transparent'
+          }`}
+          style={{
+            color: aiPanelOpen ? 'var(--wb-accent)' : 'var(--wb-text-secondary)'
+          }}
+          title={t('titlebar.aiAssistantTooltip', { mod: modSymbol })}
+        >
+          <Sparkles size={15} />
+          <span className="hidden 2xl:inline">{t('titlebar.aiAssistant')}</span>
+        </button>
+
+        <button
+          onClick={() => setSearchOpen(true)}
+          className="wb-btn w-8 h-8 rounded-ctl flex items-center justify-center shrink-0"
+          style={{ color: 'var(--wb-text-secondary)' }}
+          title={t('titlebar.searchTooltip', { mod: modSymbol })}
+        >
+          <Search size={16} />
+        </button>
+
+        <button
+          onClick={() => setFilterOpen(!filterOpen)}
+          className="wb-btn relative w-8 h-8 rounded-ctl flex items-center justify-center shrink-0"
+          style={{
+            color:
+              filterOpen || isFilterActive(filterCriteria)
+                ? 'var(--wb-accent)'
+                : 'var(--wb-text-secondary)',
+            background: filterOpen ? 'var(--wb-accent-soft)' : undefined
+          }}
+          title={t('titlebar.filterTooltip', { mod: modSymbol })}
+        >
+          <Filter size={15.5} />
+          {isFilterActive(filterCriteria) && (
+            <span
+              className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full"
+              style={{ background: 'var(--wb-accent)' }}
+            />
+          )}
+        </button>
+
+        {/* 3-State Appearance Dropdown */}
+        <div className="relative" ref={appearanceMenuRef}>
+          <button
+            onClick={() => setAppearanceMenuOpen((v) => !v)}
+            className="wb-btn w-8 h-8 rounded-ctl flex items-center justify-center shrink-0"
+            style={{
+              color: appearanceMenuOpen ? 'var(--wb-accent)' : 'var(--wb-text-secondary)',
+              background: appearanceMenuOpen ? 'var(--wb-accent-soft)' : undefined
+            }}
+            title={t('titlebar.appearanceTooltip', { mode: appearanceLabel })}
+            aria-label={t('titlebar.appearanceTooltip', { mode: appearanceLabel })}
+          >
+            {appearanceMode === 'system' ? (
+              <Monitor size={16} />
+            ) : workbench === 'light' ? (
+              <Sun size={16} />
+            ) : (
+              <Moon size={16} />
+            )}
+          </button>
+          {appearanceMenuOpen &&
+            portalRoot &&
+            menuPos.appearance &&
+            createPortal(
+              <div
+                ref={appearanceDropdownRef}
+                className="fixed w-44 rounded-panel p-1.5 wb-acrylic-menu z-50 mf-animate-in space-y-0.5 overflow-hidden"
+                style={{ top: menuPos.appearance.top, right: menuPos.appearance.right }}
+              >
+                {(
+                  [
+                    { id: 'system', icon: <Monitor size={14} />, label: t('titlebar.appearanceSystem') },
+                    { id: 'light', icon: <Sun size={14} />, label: t('titlebar.appearanceLight') },
+                    { id: 'dark', icon: <Moon size={14} />, label: t('titlebar.appearanceDark') }
+                  ] as Array<{ id: AppearanceMode; icon: React.ReactNode; label: string }>
+                ).map((opt) => {
+                  const active = appearanceMode === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      onClick={() => {
+                        setAppearanceMode(opt.id);
+                        setAppearanceMenuOpen(false);
+                      }}
+                      className="wb-btn w-full px-2.5 py-1.5 rounded-ctl text-[13px] flex items-center justify-between"
+                      style={{
+                        background: active ? 'var(--wb-accent-soft)' : undefined,
+                        color: active ? 'var(--wb-accent)' : 'var(--wb-text)'
+                      }}
+                    >
+                      <span className="flex items-center gap-2">
+                        {opt.icon}
+                        <span>{opt.label}</span>
+                      </span>
+                      {active && <Check size={14} />}
+                    </button>
+                  );
+                })}
+              </div>,
+              portalRoot
+            )}
+        </div>
+
+        {/* Language Quick Switcher */}
+        <div className="relative hidden xl:block" ref={langMenuRef}>
+          <button
+            onClick={() => setLangMenuOpen((v) => !v)}
+            className="wb-btn w-8 h-8 rounded-ctl flex items-center justify-center shrink-0"
+            style={{
+              color: langMenuOpen ? 'var(--wb-accent)' : 'var(--wb-text-secondary)',
+              background: langMenuOpen ? 'var(--wb-accent-soft)' : undefined
+            }}
+            title={t('titlebar.languageTooltip', { lang: currentLangLabel })}
+            aria-label={t('titlebar.languageTooltip', { lang: currentLangLabel })}
+          >
+            <Globe size={16} />
+          </button>
+          {langMenuOpen &&
+            portalRoot &&
+            menuPos.lang &&
+            createPortal(
+              <div
+                ref={langDropdownRef}
+                className="fixed w-48 rounded-panel p-1.5 wb-acrylic-menu z-50 mf-animate-in space-y-0.5 overflow-hidden"
+                style={{ top: menuPos.lang.top, right: menuPos.lang.right }}
+              >
+                <button
+                  onClick={() => {
+                    setLocalePreference('system');
+                    setLangMenuOpen(false);
+                  }}
+                  className="wb-btn w-full px-2.5 py-1.5 rounded-ctl text-[13px] flex items-center justify-between"
+                  style={{
+                    background: localePref === 'system' ? 'var(--wb-accent-soft)' : undefined,
+                    color: localePref === 'system' ? 'var(--wb-accent)' : 'var(--wb-text)'
+                  }}
+                >
+                  <span className="flex items-center gap-2">
+                    <Monitor size={14} />
+                    <span>{t('titlebar.languageSystem')}</span>
+                  </span>
+                  {localePref === 'system' && <Check size={14} />}
+                </button>
+                <div className="h-px my-1" style={{ background: 'var(--wb-border)' }} />
+                {LOCALE_OPTIONS.map((opt) => {
+                  const active = localePref === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      onClick={() => {
+                        setLocalePreference(opt.id);
+                        setLangMenuOpen(false);
+                      }}
+                      className="wb-btn w-full px-2.5 py-1.5 rounded-ctl text-[13px] flex items-center justify-between"
+                      style={{
+                        background: active ? 'var(--wb-accent-soft)' : undefined,
+                        color: active ? 'var(--wb-accent)' : 'var(--wb-text)'
+                      }}
+                    >
+                      <span className="flex items-center gap-2">
+                        <Globe size={14} className="opacity-70" />
+                        <span>{opt.nativeName}</span>
+                      </span>
+                      {active && <Check size={14} />}
+                    </button>
+                  );
+                })}
+              </div>,
+              portalRoot
+            )}
+        </div>
+
+        <button
+          onClick={() => toggleModal('pluginManager')}
+          className="wb-btn w-8 h-8 rounded-ctl hidden 2xl:flex items-center justify-center shrink-0"
+          style={{
+            color:
+              activeModal === 'pluginManager' || openModalWindows.includes('pluginManager')
+                ? 'var(--wb-accent)'
+                : 'var(--wb-text-secondary)',
+            background:
+              activeModal === 'pluginManager' || openModalWindows.includes('pluginManager')
+                ? 'var(--wb-accent-soft)'
+                : undefined
+          }}
+          title={t('titlebar.pluginsTooltip')}
+        >
+          <Puzzle size={16} />
+        </button>
+
+        <button
+          onClick={() => toggleModal('settings')}
+          className="wb-btn w-8 h-8 rounded-ctl flex items-center justify-center shrink-0"
+          style={{
+            color:
+              activeModal === 'settings' ||
+              activeModal === 'licenses' ||
+              openModalWindows.includes('settings') ||
+              openModalWindows.includes('licenses')
+                ? 'var(--wb-accent)'
+                : 'var(--wb-text-secondary)',
+            background:
+              activeModal === 'settings' ||
+              activeModal === 'licenses' ||
+              openModalWindows.includes('settings') ||
+              openModalWindows.includes('licenses')
+                ? 'var(--wb-accent-soft)'
+                : undefined
+          }}
+          title={t('titlebar.settingsTooltip', { mod: modSymbol })}
+          aria-label={t('common.settings')}
+        >
+          <Settings size={16} />
+        </button>
+
+        <div className="h-5 w-px mx-1 shrink-0" style={{ background: 'var(--wb-border)' }} />
+
+        <button
+          onClick={() => toggleModal('shareModal')}
+          className="wb-btn w-8 h-8 rounded-ctl flex items-center justify-center shrink-0"
+          style={{
+            color: activeModal === 'shareModal' ? 'var(--wb-accent)' : 'var(--wb-text-secondary)',
+            background: activeModal === 'shareModal' ? 'var(--wb-accent-soft)' : undefined
+          }}
+          title={t('titlebar.shareTooltip')}
+          aria-label={t('titlebar.shareTooltip')}
+        >
+          <Share2 size={16} />
+        </button>
+
+        <button
+          onClick={() => toggleModal('exportCenter')}
+          className={`h-8 px-2.5 rounded-ctl text-[13px] font-medium whitespace-nowrap flex items-center gap-1.5 shrink-0 ${
+            activeModal === 'exportCenter' ? 'wb-btn wb-btn-active border' : 'wb-secondary-btn'
+          }`}
+          title={t('titlebar.export')}
+        >
+          <Download size={15} />
+          <span className="hidden lg:inline">{t('titlebar.export')}</span>
+        </button>
+
+        <button
+          onClick={() => setInspectorOpen(!inspectorOpen)}
+          className="wb-btn w-8 h-8 rounded-ctl flex items-center justify-center shrink-0"
+          style={{
+            color: inspectorOpen ? 'var(--wb-accent)' : 'var(--wb-text-secondary)',
+            background: inspectorOpen ? 'var(--wb-accent-soft)' : undefined
+          }}
+          title={t('titlebar.inspectorTooltip')}
+        >
+          <PanelRight size={17} />
+        </button>
+
+        {isWinLinuxDesktop && (
+          <div
+            className="flex items-center gap-0.5 ml-1 pl-1.5 border-l"
+            style={{ borderColor: 'var(--wb-border)' }}
+          >
+            <button
+              onClick={() => void window.electronAPI?.windowMinimize()}
+              className="wb-btn w-8 h-8 rounded-ctl flex items-center justify-center"
+              style={{ color: 'var(--wb-text-secondary)' }}
+              title={t('titlebar.minimize')}
+            >
+              <Minus size={15} />
+            </button>
+            <button
+              onClick={() => void window.electronAPI?.windowMaximizeToggle()}
+              className="wb-btn w-8 h-8 rounded-ctl flex items-center justify-center"
+              style={{ color: 'var(--wb-text-secondary)' }}
+              title={isMaximized ? t('titlebar.restore') : t('titlebar.maximize')}
+            >
+              <Square size={12} />
+            </button>
+            <button
+              onClick={() => void window.electronAPI?.windowClose()}
+              className="wb-btn wb-win-close-btn w-8 h-8 rounded-ctl flex items-center justify-center"
+              title={t('titlebar.close')}
+            >
+              <X size={15} />
+            </button>
+          </div>
+        )}
+        </div>
+      </div>
+    </header>
+  );
+};

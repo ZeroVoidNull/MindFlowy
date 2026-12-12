@@ -1,0 +1,776 @@
+import React, { useState } from 'react';
+import {
+  Bold,
+  BoxSelect,
+  Braces,
+  ClipboardPaste,
+  Italic,
+  Layers,
+  Minus,
+  Paintbrush,
+  Pipette,
+  Plus,
+  RotateCcw,
+  Strikethrough,
+  Trash2,
+  Underline,
+  X
+} from 'lucide-react';
+import { useI18n } from '../../core/i18n';
+import { findTopicWithParent } from '../../core/model/treeUtils';
+import type { Boundary, LineStyle, NodeShape, Relationship, StructureType, Summary } from '../../core/model/types';
+import { useUIStore } from '../../store/useUIStore';
+import { getActiveSheetFromWorkbook, useWorkbookStore } from '../../store/useWorkbookStore';
+
+const FILL_SWATCHES = ['#2563eb', '#0ea5e9', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6', '#ffffff', '#1e293b'];
+const TEXT_SWATCHES = ['#0f172a', '#475569', '#ffffff', '#2563eb', '#059669', '#d97706', '#dc2626', '#7c3aed'];
+
+const ShapePreviewGlyph: React.FC<{ shape: NodeShape }> = ({ shape }) => {
+  if (shape === 'capsule') {
+    return (
+      <svg width="22" height="14" viewBox="0 0 18 12" fill="none" className="shrink-0">
+        <rect x="1.5" y="1.5" width="15" height="9" rx="4.5" stroke="currentColor" strokeWidth="1.45" />
+      </svg>
+    );
+  }
+  if (shape === 'rect') {
+    return (
+      <svg width="22" height="14" viewBox="0 0 18 12" fill="none" className="shrink-0">
+        <rect x="1.5" y="1.5" width="15" height="9" rx="0.5" stroke="currentColor" strokeWidth="1.45" />
+      </svg>
+    );
+  }
+  if (shape === 'ellipse') {
+    return (
+      <svg width="22" height="14" viewBox="0 0 18 12" fill="none" className="shrink-0">
+        <ellipse cx="9" cy="6" rx="7.5" ry="4.5" stroke="currentColor" strokeWidth="1.45" />
+      </svg>
+    );
+  }
+  if (shape === 'diamond') {
+    return (
+      <svg width="22" height="14" viewBox="0 0 18 12" fill="none" className="shrink-0">
+        <polygon points="9,1.2 16.8,6 9,10.8 1.2,6" stroke="currentColor" strokeWidth="1.45" />
+      </svg>
+    );
+  }
+  if (shape === 'underline') {
+    return (
+      <svg width="22" height="14" viewBox="0 0 18 12" fill="none" className="shrink-0">
+        <line x1="2" y1="10" x2="16" y2="10" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (shape === 'none') {
+    return (
+      <svg width="22" height="14" viewBox="0 0 18 12" fill="none" className="shrink-0">
+        <rect x="1.5" y="1.5" width="15" height="9" rx="2" stroke="currentColor" strokeWidth="1.25" strokeDasharray="2.5 2" />
+      </svg>
+    );
+  }
+  return (
+    <svg width="22" height="14" viewBox="0 0 18 12" fill="none" className="shrink-0">
+      <rect x="1.5" y="1.5" width="15" height="9" rx="2.5" stroke="currentColor" strokeWidth="1.45" />
+    </svg>
+  );
+};
+
+export const StyleTab: React.FC = () => {
+  const { t } = useI18n();
+  const workbook = useWorkbookStore((s) => s.workbook);
+  const selectedTopicIds = useWorkbookStore((s) => s.selectedTopicIds);
+  const selectedBoundary = useWorkbookStore((s) => s.selectedBoundary);
+  const selectedSummary = useWorkbookStore((s) => s.selectedSummary);
+  const selectedRelationshipId = useWorkbookStore((s) => s.selectedRelationshipId);
+
+  const setTopicStyle = useWorkbookStore((s) => s.setTopicStyle);
+  const resetTopicStyle = useWorkbookStore((s) => s.resetTopicStyle);
+  const copiedTopicStyle = useWorkbookStore((s) => s.copiedTopicStyle);
+  const copyTopicStyle = useWorkbookStore((s) => s.copyTopicStyle);
+  const pasteTopicStyle = useWorkbookStore((s) => s.pasteTopicStyle);
+  const applyStyleToSiblings = useWorkbookStore((s) => s.applyStyleToSiblings);
+  const applyStyleToSameDepth = useWorkbookStore((s) => s.applyStyleToSameDepth);
+  const setTopicStructure = useWorkbookStore((s) => s.setTopicStructure);
+  const showToast = useUIStore((s) => s.showToast);
+  const toggleBoundaryOnSelected = useWorkbookStore((s) => s.toggleBoundaryOnSelected);
+  const toggleSummaryOnSelected = useWorkbookStore((s) => s.toggleSummaryOnSelected);
+  const updateBoundary = useWorkbookStore((s) => s.updateBoundary);
+  const updateSummary = useWorkbookStore((s) => s.updateSummary);
+  const updateRelationship = useWorkbookStore((s) => s.updateRelationship);
+  const deleteSelected = useWorkbookStore((s) => s.deleteSelected);
+  const addLabel = useWorkbookStore((s) => s.addLabel);
+  const removeLabel = useWorkbookStore((s) => s.removeLabel);
+
+  const [labelInput, setLabelInput] = useState('');
+  const sheet = getActiveSheetFromWorkbook(workbook);
+
+  const shapes: Array<{ id: NodeShape; label: string }> = [
+    { id: 'rounded-rect', label: t('styleTab.shapeRounded') },
+    { id: 'capsule', label: t('styleTab.shapeCapsule') },
+    { id: 'rect', label: t('styleTab.shapeRect') },
+    { id: 'ellipse', label: t('styleTab.shapeEllipse') },
+    { id: 'diamond', label: t('styleTab.shapeDiamond') },
+    { id: 'underline', label: t('styleTab.shapeUnderline') },
+    { id: 'none', label: t('styleTab.shapeNone') }
+  ];
+
+  const branchStructures: Array<{ id: StructureType | 'inherit'; label: string }> = [
+    { id: 'inherit', label: t('styleTab.followParent') },
+    { id: 'logic-right', label: t('structures.logic-right') },
+    { id: 'logic-left', label: t('structures.logic-left') },
+    { id: 'org-down', label: t('structures.org-down') },
+    { id: 'org-up', label: t('structures.org-up') },
+    { id: 'tree-right', label: t('structures.tree-right') },
+    { id: 'brace-right', label: t('structures.brace-right') },
+    { id: 'tree-table', label: t('structures.tree-table') },
+    { id: 'fishbone-left', label: t('structures.fishbone-left') },
+    { id: 'timeline-horizontal', label: t('structures.timeline-horizontal') },
+    { id: 'timeline-vertical', label: t('structures.timeline-vertical') }
+  ];
+
+  // Selected Boundary Inspector
+  if (selectedBoundary) {
+    const found = findTopicWithParent(sheet.rootTopic, selectedBoundary.parentId);
+    const b = found?.topic.boundaries?.find((x) => x.id === selectedBoundary.id);
+    if (b) {
+      return (
+        <div className="min-h-full flex flex-col gap-4 text-[13px]">
+          <div className="p-3 rounded-card border" style={{ background: 'var(--wb-well)', borderColor: 'var(--wb-border)' }}>
+            <div className="text-[12px] mb-0.5" style={{ color: 'var(--wb-text-muted)' }}>{t('styleTab.currentElement')}</div>
+            <div className="text-[14.5px] font-semibold">{t('styleTab.boundaryElement')}</div>
+          </div>
+          <div>
+            <label className="text-[13px] font-semibold block mb-2" style={{ color: 'var(--wb-text-secondary)' }}>{t('styleTab.boundaryTitle')}</label>
+            <input
+              value={b.title || ''}
+              onChange={(e) => updateBoundary(selectedBoundary.parentId, b.id, { title: e.target.value })}
+              placeholder={t('styleTab.boundaryPlaceholder')}
+              className="wb-input w-full h-9 px-3 text-[13.5px]"
+            />
+          </div>
+          <div>
+            <div className="text-[13px] font-semibold mb-2" style={{ color: 'var(--wb-text-secondary)' }}>{t('styleTab.boundaryShape')}</div>
+            <div className="grid grid-cols-2 gap-2">
+              {(['rounded-rect', 'rect', 'wave', 'scallop'] as Array<NonNullable<Boundary['shape']>>).map((sp) => (
+                <button
+                  key={sp}
+                  onClick={() => updateBoundary(selectedBoundary.parentId, b.id, { shape: sp })}
+                  className="wb-btn h-9 px-3 rounded-ctl border text-[13px] font-medium"
+                  style={{
+                    borderColor: (b.shape || 'rounded-rect') === sp ? 'var(--wb-accent)' : 'var(--wb-border)',
+                    background: (b.shape || 'rounded-rect') === sp ? 'var(--wb-accent-soft)' : 'transparent',
+                    color: (b.shape || 'rounded-rect') === sp ? 'var(--wb-accent)' : 'var(--wb-text-secondary)'
+                  }}
+                >
+                  {sp === 'rounded-rect'
+                    ? t('styleTab.boundaryShapeRounded')
+                    : sp === 'rect'
+                      ? t('styleTab.boundaryShapeRect')
+                      : sp === 'wave'
+                        ? t('styleTab.boundaryShapeWave')
+                        : t('styleTab.boundaryShapeScallop')}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="mt-auto pt-3 border-t" style={{ borderColor: 'var(--wb-border)' }}>
+            <button
+              onClick={deleteSelected}
+              className="wb-btn w-full h-9 rounded-ctl font-medium text-[13.5px] flex items-center justify-center gap-1.5"
+              style={{ background: 'var(--wb-danger-soft)', color: 'var(--wb-danger)' }}
+            >
+              <Trash2 size={15} />
+              <span>{t('styleTab.deleteBoundary')}</span>
+            </button>
+          </div>
+        </div>
+      );
+    }
+  }
+
+  // Selected Summary Inspector
+  if (selectedSummary) {
+    const found = findTopicWithParent(sheet.rootTopic, selectedSummary.parentId);
+    const sm = found?.topic.summaries?.find((x) => x.id === selectedSummary.id);
+    if (sm) {
+      return (
+        <div className="min-h-full flex flex-col gap-4 text-[13px]">
+          <div className="p-3 rounded-card border" style={{ background: 'var(--wb-well)', borderColor: 'var(--wb-border)' }}>
+            <div className="text-[12px] mb-0.5" style={{ color: 'var(--wb-text-muted)' }}>{t('styleTab.currentElement')}</div>
+            <div className="text-[14.5px] font-semibold">{t('styleTab.summaryElement')}</div>
+          </div>
+          <div>
+            <div className="text-[13px] font-semibold mb-2" style={{ color: 'var(--wb-text-secondary)' }}>{t('styleTab.braceStyle')}</div>
+            <div className="grid grid-cols-3 gap-2">
+              {(['curly', 'round', 'square'] as Array<NonNullable<Summary['braceStyle']>>).map((bs) => (
+                <button
+                  key={bs}
+                  onClick={() => updateSummary(selectedSummary.parentId, sm.id, { braceStyle: bs })}
+                  className="wb-btn h-9 px-2.5 rounded-ctl border text-[13px] font-medium"
+                  style={{
+                    borderColor: (sm.braceStyle || 'curly') === bs ? 'var(--wb-accent)' : 'var(--wb-border)',
+                    background: (sm.braceStyle || 'curly') === bs ? 'var(--wb-accent-soft)' : 'transparent',
+                    color: (sm.braceStyle || 'curly') === bs ? 'var(--wb-accent)' : 'var(--wb-text-secondary)'
+                  }}
+                >
+                  {bs === 'curly'
+                    ? t('styleTab.braceCurly')
+                    : bs === 'round'
+                      ? t('styleTab.braceRound')
+                      : t('styleTab.braceSquare')}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="mt-auto pt-3 border-t" style={{ borderColor: 'var(--wb-border)' }}>
+            <button
+              onClick={deleteSelected}
+              className="wb-btn w-full h-9 rounded-ctl font-medium text-[13.5px] flex items-center justify-center gap-1.5"
+              style={{ background: 'var(--wb-danger-soft)', color: 'var(--wb-danger)' }}
+            >
+              <Trash2 size={15} />
+              <span>{t('styleTab.deleteSummary')}</span>
+            </button>
+          </div>
+        </div>
+      );
+    }
+  }
+
+  // Selected Relationship Inspector
+  if (selectedRelationshipId) {
+    const rel = sheet.relationships.find((r) => r.id === selectedRelationshipId);
+    if (rel) {
+      return (
+        <div className="min-h-full flex flex-col gap-4 text-[13px]">
+          <div className="p-3 rounded-card border" style={{ background: 'var(--wb-well)', borderColor: 'var(--wb-border)' }}>
+            <div className="text-[12px] mb-0.5" style={{ color: 'var(--wb-text-muted)' }}>{t('styleTab.currentElement')}</div>
+            <div className="text-[14.5px] font-semibold">{t('styleTab.relElement')}</div>
+          </div>
+          <div>
+            <label className="text-[13px] font-semibold block mb-2" style={{ color: 'var(--wb-text-secondary)' }}>{t('styleTab.relLabel')}</label>
+            <input
+              value={rel.title || ''}
+              onChange={(e) => updateRelationship(rel.id, { title: e.target.value })}
+              className="wb-input w-full h-9 px-3 text-[13.5px]"
+            />
+          </div>
+          <div>
+            <div className="text-[13px] font-semibold mb-2" style={{ color: 'var(--wb-text-secondary)' }}>{t('styleTab.relLineStyle')}</div>
+            <div className="grid grid-cols-2 gap-2">
+              {([
+                { label: t('styleTab.relDashed'), val: '6 4' },
+                { label: t('styleTab.relSolid'), val: 'none' }
+              ] as Array<{ label: string; val: Relationship['strokeDasharray'] }>).map((opt) => (
+                <button
+                  key={opt.val || 'solid'}
+                  onClick={() => updateRelationship(rel.id, { strokeDasharray: opt.val })}
+                  className="wb-btn h-9 px-3 rounded-ctl border text-[13px] font-medium"
+                  style={{
+                    borderColor: (rel.strokeDasharray ?? '6 4') === opt.val ? 'var(--wb-accent)' : 'var(--wb-border)',
+                    background: (rel.strokeDasharray ?? '6 4') === opt.val ? 'var(--wb-accent-soft)' : 'transparent',
+                    color: (rel.strokeDasharray ?? '6 4') === opt.val ? 'var(--wb-accent)' : 'var(--wb-text-secondary)'
+                  }}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="mt-auto pt-3 border-t" style={{ borderColor: 'var(--wb-border)' }}>
+            <button
+              onClick={deleteSelected}
+              className="wb-btn w-full h-9 rounded-ctl font-medium text-[13.5px] flex items-center justify-center gap-1.5"
+              style={{ background: 'var(--wb-danger-soft)', color: 'var(--wb-danger)' }}
+            >
+              <Trash2 size={15} />
+              <span>{t('styleTab.deleteRel')}</span>
+            </button>
+          </div>
+        </div>
+      );
+    }
+  }
+
+  // Topic Style Inspector
+  const targetIds = selectedTopicIds.length > 0 ? selectedTopicIds : [sheet.rootTopic.id];
+  const primaryFound = findTopicWithParent(sheet.rootTopic, targetIds[0]);
+  const topic = primaryFound?.topic || sheet.rootTopic;
+  const isRoot = topic.id === sheet.rootTopic.id;
+  const curShape = topic.style?.shape || 'rounded-rect';
+  const curFontSize = topic.style?.fontSize || (isRoot ? 19 : 15);
+  const isBold = topic.style?.fontWeight === 'bold' || (topic.style?.fontWeight === undefined && isRoot);
+  const curStrokeWidth = topic.style?.strokeWidth;
+  const curStrokeDashed = Boolean(topic.style?.strokeDasharray && topic.style.strokeDasharray !== 'none');
+  const curLineStyle = topic.style?.lineStyle;
+
+  const borderWidths: Array<{ label: string; value: number }> = [
+    { label: t('styleTab.borderNone'), value: 0 },
+    { label: t('styleTab.borderThin'), value: 1.5 },
+    { label: t('styleTab.borderMedium'), value: 2.5 },
+    { label: t('styleTab.borderThick'), value: 3.5 }
+  ];
+
+  const lineStyles: Array<{ id: LineStyle; label: string }> = [
+    { id: 'bezier', label: t('styleTab.lineBezier') },
+    { id: 'rounded-elbow', label: t('styleTab.lineRoundedElbow') },
+    { id: 'polyline', label: t('styleTab.linePolyline') },
+    { id: 'straight', label: t('styleTab.lineStraight') }
+  ];
+
+  return (
+    <div className="space-y-4">
+      <div className="p-3 rounded-card border space-y-2.5" style={{ background: 'var(--wb-well)', borderColor: 'var(--wb-border)' }}>
+        <div>
+          <div className="text-[12px] mb-0.5" style={{ color: 'var(--wb-text-muted)' }}>
+            {targetIds.length > 1
+              ? t('styleTab.multiSelected', { count: targetIds.length })
+              : t('styleTab.selectedTopic')}
+          </div>
+          <div className="text-[14.5px] font-semibold truncate">{topic.title}</div>
+        </div>
+        {/* Format Painter & Batch Style Sync */}
+        <div className="grid grid-cols-2 gap-1.5 pt-2 border-t" style={{ borderColor: 'var(--wb-border)' }}>
+          <button
+            type="button"
+            onClick={() => {
+              if (copyTopicStyle(topic.id)) {
+                showToast(t('toasts.styleCopied'));
+              }
+            }}
+            className="wb-btn h-8 px-2 rounded-ctl border text-[12px] font-medium flex items-center justify-center gap-1.5"
+            style={{ borderColor: 'var(--wb-border)' }}
+            title={t('styleTab.copyStyleHint')}
+          >
+            <Paintbrush size={13} />
+            <span className="truncate">{t('styleTab.copyStyle')}</span>
+          </button>
+          <button
+            type="button"
+            disabled={copiedTopicStyle === null}
+            onClick={() => {
+              if (pasteTopicStyle(targetIds)) {
+                showToast(t('toasts.stylePasted'));
+              }
+            }}
+            className="wb-btn h-8 px-2 rounded-ctl border text-[12px] font-medium flex items-center justify-center gap-1.5 disabled:opacity-40 disabled:pointer-events-none"
+            style={{
+              borderColor: copiedTopicStyle !== null ? 'var(--wb-accent)' : 'var(--wb-border)',
+              color: copiedTopicStyle !== null ? 'var(--wb-accent)' : undefined
+            }}
+            title={t('styleTab.pasteStyleHint')}
+          >
+            <ClipboardPaste size={13} />
+            <span className="truncate">{t('styleTab.pasteStyle')}</span>
+          </button>
+          {!isRoot && (
+            <button
+              type="button"
+              onClick={() => {
+                const count = applyStyleToSiblings(topic.id);
+                if (count > 0) {
+                  showToast(t('toasts.styleSyncedSiblings', { count }));
+                }
+              }}
+              className="wb-btn h-8 px-2 rounded-ctl border text-[12px] font-medium flex items-center justify-center gap-1.5"
+              style={{ borderColor: 'var(--wb-border)' }}
+            >
+              <Layers size={13} />
+              <span className="truncate">{t('styleTab.syncSiblings')}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              const count = applyStyleToSameDepth(topic.id);
+              if (count > 0) {
+                showToast(t('toasts.styleSyncedDepth', { count }));
+              }
+            }}
+            className={`wb-btn h-8 px-2 rounded-ctl border text-[12px] font-medium flex items-center justify-center gap-1.5 ${
+              isRoot ? 'col-span-2' : ''
+            }`}
+            style={{ borderColor: 'var(--wb-border)' }}
+          >
+            <Layers size={13} />
+            <span className="truncate">{t('styleTab.syncSameDepth')}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Mixed Structure Override */}
+      <div>
+        <div className="text-[13px] font-semibold mb-2" style={{ color: 'var(--wb-text-secondary)' }}>
+          {t('styleTab.branchStructure')}
+        </div>
+        <select
+          value={topic.structure || 'inherit'}
+          onChange={(e) => {
+            const val = e.target.value;
+            setTopicStructure(topic.id, val === 'inherit' ? undefined : (val as StructureType));
+          }}
+          className="wb-select w-full h-9 pl-3 text-[13.5px]"
+        >
+          {isRoot && <option value="mind-map">{t('styleTab.mindMapLR')}</option>}
+          {branchStructures.filter((s) => !(isRoot && s.id === 'inherit')).map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.label}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {/* Node Shape */}
+      <div>
+        <div className="text-[13px] font-semibold mb-2" style={{ color: 'var(--wb-text-secondary)' }}>
+          {t('styleTab.nodeShape')}
+        </div>
+        <div className="grid grid-cols-3 gap-2">
+          {shapes.map((sp) => {
+            const active = curShape === sp.id;
+            const isFullSpan = sp.id === 'none';
+            return (
+              <button
+                key={sp.id}
+                onClick={() => setTopicStyle(targetIds, { shape: sp.id })}
+                className={`wb-btn rounded-ctl border text-[12.5px] font-medium flex items-center justify-center ${
+                  isFullSpan ? 'col-span-3 flex-row gap-2 py-2 px-3' : 'flex-col gap-1.5 py-2.5 px-2'
+                }`}
+                style={{
+                  borderColor: active ? 'var(--wb-accent)' : 'var(--wb-border)',
+                  background: active ? 'var(--wb-accent-soft)' : 'transparent',
+                  color: active ? 'var(--wb-accent)' : 'var(--wb-text-secondary)'
+                }}
+              >
+                <ShapePreviewGlyph shape={sp.id} />
+                <span className="truncate max-w-full">{sp.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Fill Color & Border */}
+      <div className="pt-3.5 border-t space-y-3.5" style={{ borderColor: 'var(--wb-border)' }}>
+        <div>
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-[13px] font-semibold" style={{ color: 'var(--wb-text-secondary)' }}>
+              {t('styleTab.fillColor')}
+            </span>
+            <button
+              onClick={() => resetTopicStyle(targetIds)}
+              className="text-[12.5px] hover:underline flex items-center gap-1"
+              style={{ color: 'var(--wb-accent)' }}
+            >
+              <RotateCcw size={13} />
+              <span>{t('styleTab.resetStyle')}</span>
+            </button>
+          </div>
+          <div className="flex items-center justify-between gap-1.5">
+            {FILL_SWATCHES.map((color) => (
+              <button
+                key={color}
+                onClick={() => setTopicStyle(targetIds, { fill: color })}
+                className="w-[26px] h-[26px] rounded-full border border-black/15 transition-transform hover:scale-110 shrink-0"
+                style={{ background: color }}
+              />
+            ))}
+            <label
+              className="w-[26px] h-[26px] rounded-full border flex items-center justify-center cursor-pointer shrink-0"
+              style={{ borderColor: 'var(--wb-border-strong)', color: 'var(--wb-text-secondary)' }}
+              title={t('styleTab.customColor')}
+            >
+              <Pipette size={13} />
+              <input
+                type="color"
+                value={topic.style?.fill || '#007aff'}
+                onChange={(e) => setTopicStyle(targetIds, { fill: e.target.value })}
+                className="sr-only"
+              />
+            </label>
+          </div>
+        </div>
+
+        {/* Border Width, Dash & Color */}
+        <div>
+          <div className="text-[13px] font-semibold mb-2" style={{ color: 'var(--wb-text-secondary)' }}>
+            {t('styleTab.borderStyle')}
+          </div>
+          <div className="flex items-center gap-1.5">
+            <div className="flex-1 grid grid-cols-4 gap-1">
+              {borderWidths.map((bw) => {
+                const active = curStrokeWidth === bw.value;
+                return (
+                  <button
+                    key={bw.value}
+                    onClick={() => setTopicStyle(targetIds, { strokeWidth: bw.value })}
+                    className="wb-btn h-8 rounded-ctl border text-[12px] font-medium"
+                    style={{
+                      borderColor: active ? 'var(--wb-accent)' : 'var(--wb-border)',
+                      background: active ? 'var(--wb-accent-soft)' : 'transparent',
+                      color: active ? 'var(--wb-accent)' : 'var(--wb-text-secondary)'
+                    }}
+                  >
+                    {bw.label}
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              onClick={() =>
+                setTopicStyle(targetIds, {
+                  strokeDasharray: curStrokeDashed ? undefined : '5 3'
+                })
+              }
+              className="wb-btn h-8 px-2.5 rounded-ctl border text-[12px] font-medium shrink-0"
+              style={{
+                borderColor: curStrokeDashed ? 'var(--wb-accent)' : 'var(--wb-border)',
+                background: curStrokeDashed ? 'var(--wb-accent-soft)' : 'transparent',
+                color: curStrokeDashed ? 'var(--wb-accent)' : 'var(--wb-text-secondary)'
+              }}
+            >
+              {curStrokeDashed ? t('styleTab.relDashed') : t('styleTab.relSolid')}
+            </button>
+            <label
+              className="w-8 h-8 rounded-ctl border flex items-center justify-center cursor-pointer shrink-0"
+              style={{ borderColor: 'var(--wb-border-strong)' }}
+              title={t('styleTab.customColor')}
+            >
+              <span
+                className="w-4 h-4 rounded-full border border-black/15"
+                style={{ background: topic.style?.stroke || '#007aff' }}
+              />
+              <input
+                type="color"
+                value={topic.style?.stroke || '#007aff'}
+                onChange={(e) => setTopicStyle(targetIds, { stroke: e.target.value })}
+                className="sr-only"
+              />
+            </label>
+          </div>
+        </div>
+      </div>
+
+      {/* Typography & Text Color */}
+      <div className="pt-3.5 border-t space-y-3" style={{ borderColor: 'var(--wb-border)' }}>
+        <div className="text-[13px] font-semibold" style={{ color: 'var(--wb-text-secondary)' }}>
+          {t('styleTab.typography')}
+        </div>
+        <div className="flex items-center gap-1.5">
+          <div className="flex-1 flex items-center justify-between rounded-ctl border overflow-hidden h-9" style={{ borderColor: 'var(--wb-border)' }}>
+            <button
+              onClick={() => setTopicStyle(targetIds, { fontSize: Math.max(10, curFontSize - 1) })}
+              className="wb-btn w-8 h-full flex items-center justify-center"
+            >
+              <Minus size={14} />
+            </button>
+            <span className="wb-num px-1.5 text-[13px] font-mono font-medium">{Math.round(curFontSize)}px</span>
+            <button
+              onClick={() => setTopicStyle(targetIds, { fontSize: Math.min(30, curFontSize + 1) })}
+              className="wb-btn w-8 h-full flex items-center justify-center"
+            >
+              <Plus size={14} />
+            </button>
+          </div>
+          <button
+            onClick={() => setTopicStyle(targetIds, { fontWeight: isBold ? 'normal' : 'bold' })}
+            className="wb-btn w-9 h-9 rounded-ctl border flex items-center justify-center shrink-0"
+            style={{
+              borderColor: isBold ? 'var(--wb-accent)' : 'var(--wb-border)',
+              background: isBold ? 'var(--wb-accent-soft)' : 'transparent',
+              color: isBold ? 'var(--wb-accent)' : 'var(--wb-text-secondary)'
+            }}
+          >
+            <Bold size={15} />
+          </button>
+          <button
+            onClick={() =>
+              setTopicStyle(targetIds, {
+                fontStyle: topic.style?.fontStyle === 'italic' ? 'normal' : 'italic'
+              })
+            }
+            className="wb-btn w-9 h-9 rounded-ctl border flex items-center justify-center shrink-0"
+            style={{
+              borderColor: topic.style?.fontStyle === 'italic' ? 'var(--wb-accent)' : 'var(--wb-border)',
+              background: topic.style?.fontStyle === 'italic' ? 'var(--wb-accent-soft)' : 'transparent',
+              color: topic.style?.fontStyle === 'italic' ? 'var(--wb-accent)' : 'var(--wb-text-secondary)'
+            }}
+          >
+            <Italic size={15} />
+          </button>
+          <button
+            onClick={() =>
+              setTopicStyle(targetIds, {
+                textDecoration:
+                  topic.style?.textDecoration === 'underline' ? 'none' : 'underline'
+              })
+            }
+            className="wb-btn w-9 h-9 rounded-ctl border flex items-center justify-center shrink-0"
+            style={{
+              borderColor:
+                topic.style?.textDecoration === 'underline' ? 'var(--wb-accent)' : 'var(--wb-border)',
+              background:
+                topic.style?.textDecoration === 'underline' ? 'var(--wb-accent-soft)' : 'transparent',
+              color:
+                topic.style?.textDecoration === 'underline'
+                  ? 'var(--wb-accent)'
+                  : 'var(--wb-text-secondary)'
+            }}
+          >
+            <Underline size={15} />
+          </button>
+          <button
+            onClick={() =>
+              setTopicStyle(targetIds, {
+                textDecoration:
+                  topic.style?.textDecoration === 'line-through' ? 'none' : 'line-through'
+              })
+            }
+            className="wb-btn w-9 h-9 rounded-ctl border flex items-center justify-center shrink-0"
+            style={{
+              borderColor:
+                topic.style?.textDecoration === 'line-through' ? 'var(--wb-accent)' : 'var(--wb-border)',
+              background:
+                topic.style?.textDecoration === 'line-through' ? 'var(--wb-accent-soft)' : 'transparent',
+              color:
+                topic.style?.textDecoration === 'line-through'
+                  ? 'var(--wb-accent)'
+                  : 'var(--wb-text-secondary)'
+            }}
+          >
+            <Strikethrough size={15} />
+          </button>
+        </div>
+
+        {/* Text Color */}
+        <div>
+          <div className="text-[12.5px] font-medium mb-2" style={{ color: 'var(--wb-text-muted)' }}>
+            {t('styleTab.textColor')}
+          </div>
+          <div className="flex items-center justify-between gap-1.5">
+            {TEXT_SWATCHES.map((color) => (
+              <button
+                key={color}
+                onClick={() => setTopicStyle(targetIds, { textColor: color })}
+                className="w-[26px] h-[26px] rounded-full border border-black/15 transition-transform hover:scale-110 shrink-0"
+                style={{ background: color }}
+              />
+            ))}
+            <label
+              className="w-[26px] h-[26px] rounded-full border flex items-center justify-center cursor-pointer shrink-0"
+              style={{ borderColor: 'var(--wb-border-strong)', color: 'var(--wb-text-secondary)' }}
+              title={t('styleTab.customColor')}
+            >
+              <Pipette size={13} />
+              <input
+                type="color"
+                value={topic.style?.textColor || '#0f172a'}
+                onChange={(e) => setTopicStyle(targetIds, { textColor: e.target.value })}
+                className="sr-only"
+              />
+            </label>
+          </div>
+        </div>
+      </div>
+
+      {/* Branch Line Style */}
+      <div className="pt-3.5 border-t space-y-2" style={{ borderColor: 'var(--wb-border)' }}>
+        <div className="text-[13px] font-semibold" style={{ color: 'var(--wb-text-secondary)' }}>
+          {t('styleTab.branchLine')}
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          {lineStyles.map((ls) => {
+            const active = curLineStyle === ls.id;
+            return (
+              <button
+                key={ls.id}
+                onClick={() => setTopicStyle(targetIds, { lineStyle: ls.id })}
+                className="wb-btn h-9 px-2.5 rounded-ctl border text-[12.5px] font-medium"
+                style={{
+                  borderColor: active ? 'var(--wb-accent)' : 'var(--wb-border)',
+                  background: active ? 'var(--wb-accent-soft)' : 'transparent',
+                  color: active ? 'var(--wb-accent)' : 'var(--wb-text-secondary)'
+                }}
+              >
+                {ls.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Boundary & Summary (Dedicated Section) */}
+      <div className="pt-3.5 border-t space-y-2.5" style={{ borderColor: 'var(--wb-border)' }}>
+        <div className="text-[13px] font-semibold" style={{ color: 'var(--wb-text-secondary)' }}>
+          {t('styleTab.boundaryAndSummary')}
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            onClick={toggleBoundaryOnSelected}
+            className="wb-btn h-9 px-3 rounded-ctl border text-[13px] font-medium flex items-center justify-center gap-1.5"
+            style={{ borderColor: 'var(--wb-border)' }}
+          >
+            <BoxSelect size={15} />
+            <span>{t('styleTab.boundarySwitch')}</span>
+          </button>
+          <button
+            onClick={toggleSummaryOnSelected}
+            className="wb-btn h-9 px-3 rounded-ctl border text-[13px] font-medium flex items-center justify-center gap-1.5"
+            style={{ borderColor: 'var(--wb-border)' }}
+          >
+            <Braces size={15} />
+            <span>{t('styleTab.summarySwitch')}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Labels (Dedicated Section) */}
+      <div className="pt-3.5 border-t space-y-2.5" style={{ borderColor: 'var(--wb-border)' }}>
+        <div className="text-[13px] font-semibold" style={{ color: 'var(--wb-text-secondary)' }}>
+          {t('styleTab.labelsSection')}
+        </div>
+        {(topic.labels || []).length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {(topic.labels || []).map((lb, idx) => (
+              <span
+                key={idx}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-chip text-[12px] font-medium"
+                style={{ background: 'var(--wb-accent-soft)', color: 'var(--wb-accent)' }}
+              >
+                {lb}
+                <button onClick={() => removeLabel(topic.id, idx)} className="hover:opacity-70 flex items-center">
+                  <X size={12} />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+        <div className="flex gap-2">
+          <input
+            value={labelInput}
+            onChange={(e) => setLabelInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && labelInput.trim()) {
+                addLabel(topic.id, labelInput);
+                setLabelInput('');
+              }
+            }}
+            placeholder={t('styleTab.labelPlaceholder')}
+            className="wb-input flex-1 min-w-0 h-9 px-3 text-[13px]"
+          />
+          <button
+            onClick={() => {
+              if (labelInput.trim()) {
+                addLabel(topic.id, labelInput);
+                setLabelInput('');
+              }
+            }}
+            className="wb-primary-btn h-9 px-3.5 rounded-ctl text-[13px] font-medium shrink-0"
+          >
+            {t('common.add')}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};

@@ -1,0 +1,10 @@
+{
+  "id": "example.hello-world",
+  "name": "Hello World",
+  "version": "1.0.0",
+  "description": "Example plugin: adds a command, a status bar counter, a context menu item and a node badge.",
+  "author": "MindFlowy",
+  "minAppVersion": "1.0.0",
+  "permissions": ["workbook:read", "workbook:write", "ui:mount", "storage"],
+  "entry": "main.js"
+}

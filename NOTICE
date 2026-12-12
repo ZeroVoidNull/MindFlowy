@@ -1,0 +1,22 @@
+MindFlowy
+Copyright 2026 ZeroVoidNull
+
+This product is licensed under the Apache License, Version 2.0
+(see the LICENSE file in the project root).
+
+This product includes or depends on third-party open source software,
+each distributed under its own license terms, including but not limited to:
+
+  - React / React DOM (MIT)
+  - Electron (MIT)
+  - Zustand (MIT)
+  - Immer (MIT)
+  - JSZip (MIT or GPL-3.0, used under MIT)
+  - fast-xml-parser (MIT)
+  - nanoid (MIT)
+  - Lucide icons (ISC)
+  - Tailwind CSS (MIT)
+
+The FreeMind (.mm) and XMind (.xmind) file formats are referenced for
+interoperability purposes only. FreeMind and XMind are trademarks of their
+respective owners. MindFlowy is not affiliated with or endorsed by them.

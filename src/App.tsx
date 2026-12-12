@@ -1,0 +1,582 @@
+import React, { useEffect, useRef } from 'react';
+import { MindMapCanvas } from './components/canvas/MindMapCanvas';
+import { ErrorBoundary } from './components/layout/ErrorBoundary';
+import { SheetTabs } from './components/layout/SheetTabs';
+import { TitleBar } from './components/layout/TitleBar';
+import { Toolbar } from './components/layout/Toolbar';
+import { WorkspaceSidebar } from './components/layout/WorkspaceSidebar';
+import { ZenModeBar } from './components/layout/ZenModeBar';
+import { OutlineView } from './components/outline/OutlineView';
+import { PitchOverlay } from './components/pitch/PitchOverlay';
+import { AIAssistantPanel } from './components/panels/AIAssistantPanel';
+import { AIGenerateModal } from './components/panels/AIGenerateModal';
+import { CommentPopover } from './components/panels/CommentPopover';
+import { CustomMarkerModal } from './components/panels/CustomMarkerModal';
+import { DecryptModal } from './components/panels/DecryptModal';
+import { EquationModal } from './components/panels/EquationModal';
+import { ExportModal } from './components/panels/ExportModal';
+import { FilterBar } from './components/panels/FilterBar';
+import { HomeDashboardModal } from './components/panels/HomeDashboardModal';
+import { ImageModal } from './components/panels/ImageModal';
+import { InspectorPanel } from './components/panels/InspectorPanel';
+import { LicensesModal } from './components/panels/LicensesModal';
+import { LinkPopover } from './components/panels/LinkPopover';
+import { NotePopover } from './components/panels/NotePopover';
+import { PluginManagerModal } from './components/panels/PluginManagerModal';
+import { QuickSwitcherModal } from './components/panels/QuickSwitcherModal';
+import { SearchReplaceBar } from './components/panels/SearchReplaceBar';
+import { ServerFilesDrawer } from './components/panels/ServerFilesDrawer';
+import { SettingsModal } from './components/panels/SettingsModal';
+import { ShareModal } from './components/panels/ShareModal';
+import { ShortcutsModal } from './components/panels/ShortcutsModal';
+import { ThemeEditorModal } from './components/panels/ThemeEditorModal';
+import { UnsavedGuardModal } from './components/panels/UnsavedGuardModal';
+import { VersionHistoryModal } from './components/panels/VersionHistoryModal';
+import { TemplateModal } from './components/welcome/TemplateModal';
+import { GanttView } from './components/views/GanttView';
+import { KanbanView } from './components/views/KanbanView';
+import { getLocaleMeta, t } from './core/i18n';
+import {
+  createDefaultSheet,
+  createEmptyWorkbook,
+  createWorkbookFromTemplate
+} from './core/model/factory';
+import { useGlobalKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
+import { initPlatformAdapter } from './platform';
+import { useAIStore } from './store/useAIStore';
+import { useMarkerStore } from './store/useMarkerStore';
+import { usePluginStore } from './store/usePluginStore';
+import { useUIStore, type ActiveModalKind } from './store/useUIStore';
+import { getActiveSheetFromWorkbook, useWorkbookStore } from './store/useWorkbookStore';
+import { useWorkspaceStore } from './store/useWorkspaceStore';
+import {
+  broadcastWindowSync,
+  type MainWindowAction,
+  type WindowSyncMessage
+} from './window/windowSync';
+
+export const App: React.FC = () => {
+  const appearanceMode = useUIStore((s) => s.appearanceMode);
+  const workbench = useUIStore((s) => s.workbench);
+  const glassStyle = useUIStore((s) => s.glassStyle);
+  const resolvedLocale = useUIStore((s) => s.resolvedLocale);
+  const viewMode = useUIStore((s) => s.viewMode);
+  const zenMode = useUIStore((s) => s.zenMode);
+  const splitOutlineWidth = useUIStore((s) => s.splitOutlineWidth);
+  const setSplitOutlineWidth = useUIStore((s) => s.setSplitOutlineWidth);
+  const toast = useUIStore((s) => s.toast);
+  const openModalWindows = useUIStore((s) => s.openModalWindows);
+  const docTitle = useWorkbookStore((s) => s.docTitle);
+  const dirty = useWorkbookStore((s) => s.dirty);
+  const appRef = useRef<HTMLDivElement | null>(null);
+  const splitDragRef = useRef<{ startX: number; startW: number } | null>(null);
+
+  useGlobalKeyboardShortcuts();
+
+  // Keep independent Home window footer synced with current document title & dirty status
+  useEffect(() => {
+    if (openModalWindows.includes('home')) {
+      broadcastWindowSync({ domain: 'doc-meta', docTitle, dirty });
+    }
+  }, [docTitle, dirty, openModalWindows]);
+
+  // Listen to OS prefers-color-scheme changes for 'system' appearance mode
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    useUIStore.getState().syncSystemAppearance(mq.matches);
+    const onChange = (ev: MediaQueryListEvent) => {
+      useUIStore.getState().syncSystemAppearance(ev.matches);
+    };
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  // Sync HTML attributes, dynamic favicon, theme-color meta & Electron native theme/menu locale
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.workbench = workbench;
+    root.dataset.glass = glassStyle;
+    root.style.colorScheme = workbench;
+    root.lang = getLocaleMeta(resolvedLocale).htmlLang;
+
+    const iconLink = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    if (iconLink) {
+      iconLink.href = workbench === 'dark' ? './favicon-light.svg' : './favicon-dark.svg';
+    }
+
+    let metaTheme = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    if (!metaTheme) {
+      metaTheme = document.createElement('meta');
+      metaTheme.name = 'theme-color';
+      document.head.appendChild(metaTheme);
+    }
+    metaTheme.content = workbench === 'dark' ? '#141519' : '#f5f5f7';
+
+    void window.electronAPI?.setAppearance?.(appearanceMode, workbench);
+    void window.electronAPI?.setLocale?.(resolvedLocale);
+  }, [appearanceMode, glassStyle, resolvedLocale, workbench]);
+
+  useEffect(() => {
+    const cleanupFns: Array<() => void> = [];
+
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (window.electronAPI) return; // Handled by Electron native close dialog
+      if (useWorkbookStore.getState().dirty) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    cleanupFns.push(() => window.removeEventListener('beforeunload', onBeforeUnload));
+
+    const boot = async () => {
+      const adapter = await initPlatformAdapter();
+      useUIStore.getState().setPlatformInfo(adapter.kind, adapter.osPlatform);
+
+      if (adapter.kind === 'server' && adapter.isAuthRequired?.()) {
+        useUIStore.getState().openModal('authModal');
+      }
+      if (adapter.kind === 'server') {
+        void useAIStore.getState().loadServerAIConfig();
+      }
+
+      await useMarkerStore.getState().loadFromPlatform();
+      await usePluginStore.getState().bootPlugins();
+      await useWorkspaceStore.getState().refreshWorkspace();
+      useWorkbookStore.getState().restoreDraftIfAvailable();
+
+      // Wire Electron Menu & Lifecycle Events
+      const api = window.electronAPI;
+      if (api) {
+        const uiSnap = useUIStore.getState();
+        void api.setAppearance?.(uiSnap.appearanceMode, uiSnap.workbench);
+        void api.setLocale?.(uiSnap.resolvedLocale);
+        void api.windowIsMaximized?.().then((max) => useUIStore.getState().setIsMaximized(max)).catch(() => {});
+        void api.windowIsFullScreen?.().then((fs) => useUIStore.getState().setIsFullScreen(fs)).catch(() => {});
+        void api
+          .listOpenModalWindows?.()
+          .then((modals) =>
+            useUIStore.getState().setOpenModalWindows(modals as ActiveModalKind[])
+          )
+          .catch(() => useUIStore.getState().setOpenModalWindows([]));
+
+        cleanupFns.push(
+          api.onMaximizedChanged((max) => useUIStore.getState().setIsMaximized(max)),
+          ...(api.onFullScreenChanged
+            ? [api.onFullScreenChanged((fs) => useUIStore.getState().setIsFullScreen(fs))]
+            : []),
+          ...(api.onOpenModalWindowsChanged
+            ? [
+                api.onOpenModalWindowsChanged((modals) =>
+                  useUIStore.getState().setOpenModalWindows(modals as ActiveModalKind[])
+                )
+              ]
+            : []),
+          ...(api.onWindowSync
+            ? [
+                api.onWindowSync((raw) => {
+                  const msg = raw as WindowSyncMessage | null;
+                  if (!msg || typeof msg !== 'object') return;
+                  switch (msg.domain) {
+                    case 'ui-prefs':
+                      useUIStore.getState().applySyncedPreferences(msg.patch);
+                      break;
+                    case 'ai-config':
+                      useAIStore.getState().applySyncedConfig(msg.config, msg.providerCache);
+                      break;
+                    case 'markers-reload':
+                      void useMarkerStore.getState().loadFromPlatform();
+                      break;
+                    case 'plugins-reload':
+                      void usePluginStore.getState().syncPluginsFromStorage();
+                      break;
+                    case 'workspace-refresh':
+                      void useWorkspaceStore.getState().refreshWorkspace();
+                      break;
+                    case 'doc-meta-request': {
+                      const wbNow = useWorkbookStore.getState();
+                      broadcastWindowSync({
+                        domain: 'doc-meta',
+                        docTitle: wbNow.docTitle,
+                        dirty: wbNow.dirty
+                      });
+                      break;
+                    }
+                    default:
+                      break;
+                  }
+                })
+              ]
+            : []),
+          ...(api.onMainAction
+            ? [
+                api.onMainAction((raw) => {
+                  const action = raw as MainWindowAction | null;
+                  if (!action || typeof action !== 'object') return;
+                  const wb = useWorkbookStore.getState();
+                  const ui = useUIStore.getState();
+
+                  switch (action.type) {
+                    case 'doc:open-workspace-file':
+                      ui.requestWithDirtyGuard(
+                        wb.dirty,
+                        t('unsaved.actionOpenFile', { name: action.name }),
+                        async () => {
+                          await useWorkbookStore.getState().openWorkspaceFile(action.targetPath);
+                          if (action.closeHome) void api.closeModalWindow?.('home');
+                        }
+                      );
+                      break;
+                    case 'doc:create-structure':
+                      ui.requestWithDirtyGuard(
+                        wb.dirty,
+                        t('unsaved.actionCreateStructure', { name: action.label }),
+                        () => {
+                          const newWb = createEmptyWorkbook(t('defaults.centralTopic'));
+                          newWb.sheets[0] = createDefaultSheet(action.label, action.structure);
+                          useWorkbookStore
+                            .getState()
+                            .loadWorkbook(newWb, t('home.untitledStructure', { label: action.label }));
+                          ui.closeAllModals();
+                          ui.showToast(t('toasts.createdQuickStructure', { name: action.label }));
+                          if (action.closeHome) void api.closeModalWindow?.('home');
+                        }
+                      );
+                      break;
+                    case 'doc:create-template':
+                      ui.requestWithDirtyGuard(
+                        wb.dirty,
+                        t('unsaved.actionFromTemplate', { name: action.templateName }),
+                        () => {
+                          const newWb = createWorkbookFromTemplate(action.templateId);
+                          useWorkbookStore.getState().loadWorkbook(newWb, action.templateName);
+                          ui.closeAllModals();
+                          ui.showToast(
+                            t('toasts.createdFromTemplate', { name: action.templateName })
+                          );
+                          if (action.closeHome) void api.closeModalWindow?.('home');
+                        }
+                      );
+                      break;
+                    case 'doc:open-picker':
+                      ui.requestWithDirtyGuard(wb.dirty, t('unsaved.actionOpenPicker'), async () => {
+                        const ok = await useWorkbookStore.getState().openWorkbookFromPicker();
+                        if (ok) {
+                          ui.closeAllModals();
+                          if (action.closeHome) void api.closeModalWindow?.('home');
+                        }
+                      });
+                      break;
+                    case 'marker:apply-to-selected':
+                      void useMarkerStore
+                        .getState()
+                        .loadFromPlatform()
+                        .then(() => {
+                          const curWb = useWorkbookStore.getState();
+                          const curSheet = getActiveSheetFromWorkbook(curWb.workbook);
+                          const targetTopicId = curWb.selectedTopicIds[0] || curSheet.rootTopic.id;
+                          curWb.toggleMarker(targetTopicId, action.markerId);
+                          ui.setInspectorTab('marker');
+                          ui.showToast(t('toasts.markerApplied', { name: action.markerName }));
+                          if (action.closeMarkerStudio) void api.closeModalWindow?.('markerStudio');
+                        });
+                      break;
+                    case 'modal:open-in-main':
+                      ui.openModal(action.modal);
+                      break;
+                    default:
+                      break;
+                  }
+                })
+              ]
+            : []),
+          api.onBeforeClose(async () => {
+            const wb = useWorkbookStore.getState();
+            const choice = await api.confirmClose(wb.dirty);
+            if (choice === 'save') {
+              const saved = await wb.saveWorkbook(false);
+              if (saved) {
+                await api.forceClose();
+              }
+            }
+          }),
+          api.onOpenFile((filePath) => {
+            const wb = useWorkbookStore.getState();
+            const ui = useUIStore.getState();
+            const name = filePath.split(/[/\\]/).pop() || 'document.mm';
+            ui.requestWithDirtyGuard(wb.dirty, t('unsaved.actionOpenFile', { name }), async () => {
+              const res = await api.readFile(filePath);
+              await useWorkbookStore
+                .getState()
+                .openWorkbookFromBytes(res.data, name, res.filePath);
+              await api.addRecentFile(res.filePath);
+              void useWorkspaceStore.getState().refreshWorkspace();
+            });
+          }),
+          api.onMenuAction((action) => {
+            const wb = useWorkbookStore.getState();
+            const ui = useUIStore.getState();
+            const ws = useWorkspaceStore.getState();
+            const sheet = getActiveSheetFromWorkbook(wb.workbook);
+            const selId = wb.selectedTopicIds[0] || sheet.rootTopic.id;
+
+            switch (action) {
+              case 'view:home':
+                ui.openModal('home');
+                break;
+              case 'file:quick-switch':
+                ui.openModal('quickSwitcher');
+                break;
+              case 'workspace:choose-root':
+                void ws.chooseWorkspaceDirectory().then((ok) => {
+                  if (ok) ui.showToast(t('toasts.workspaceChanged'));
+                });
+                break;
+              case 'file:history':
+                ui.openModal('versionHistory');
+                break;
+              case 'file:new':
+                ui.requestWithDirtyGuard(wb.dirty, t('unsaved.actionNewBlank'), () => {
+                  wb.loadWorkbook(
+                    createEmptyWorkbook(t('defaults.centralTopic')),
+                    t('defaults.untitledMap')
+                  );
+                  ui.closeAllModals();
+                });
+                break;
+              case 'file:templates':
+                ui.openModal('templates');
+                break;
+              case 'file:open':
+                ui.requestWithDirtyGuard(wb.dirty, t('unsaved.actionOpenPicker'), async () => {
+                  const ok = await wb.openWorkbookFromPicker();
+                  if (ok) ui.closeAllModals();
+                });
+                break;
+              case 'file:save':
+                void wb.saveWorkbook(false);
+                break;
+              case 'file:save-as':
+                void wb.saveWorkbook(true);
+                break;
+              case 'file:export':
+                ui.openModal('exportCenter');
+                break;
+              case 'edit:undo':
+                wb.undo();
+                break;
+              case 'edit:redo':
+                wb.redo();
+                break;
+              case 'edit:search':
+                ui.setSearchOpen(true);
+                break;
+              case 'insert:child':
+                wb.addChildTopic(selId, true);
+                break;
+              case 'insert:sibling':
+                wb.addSiblingTopic(selId, false, true);
+                break;
+              case 'insert:parent':
+                wb.addParentTopic(selId);
+                break;
+              case 'insert:floating':
+                wb.addFloatingTopic({ x: -240, y: 200 }, true);
+                break;
+              case 'insert:boundary':
+                wb.toggleBoundaryOnSelected();
+                break;
+              case 'insert:summary':
+                wb.toggleSummaryOnSelected();
+                break;
+              case 'insert:relationship':
+                ui.setRelationDraftFromId(selId);
+                break;
+              case 'ai:copilot':
+                ui.toggleAiPanel();
+                break;
+              case 'ai:generate':
+                ui.openModal('aiGenerate');
+                break;
+              case 'ai:expand':
+                void useAIStore.getState().runExpandTopic(selId, { depth: 1 });
+                break;
+              case 'ai:settings':
+                ui.openSettingsSection('ai');
+                break;
+              case 'view:toggle-workspace':
+                ui.toggleWorkspaceSidebar();
+                break;
+              case 'view:toggle-outline':
+                ui.setViewMode(ui.viewMode === 'mindmap' ? 'outline' : 'mindmap');
+                break;
+              case 'view:fit':
+                ui.requestFocusNode(sheet.rootTopic.id);
+                break;
+              case 'view:zoom-reset':
+                ui.setViewport({ panX: 0, panY: 0, scale: 1 });
+                break;
+              case 'view:plugins':
+                ui.openModal('pluginManager');
+                break;
+              case 'view:shortcuts':
+                ui.openModal('shortcuts');
+                break;
+              case 'view:settings':
+                ui.openModal('settings');
+                break;
+              case 'view:licenses':
+                ui.openModal('licenses');
+                break;
+              default:
+                break;
+            }
+          })
+        );
+      }
+    };
+
+    void boot();
+    return () => cleanupFns.forEach((fn) => fn());
+  }, []);
+
+  return (
+    <ErrorBoundary>
+      <div
+        ref={appRef}
+        id="mindflowy-app"
+        data-workbench={workbench}
+        data-glass={glassStyle}
+        className="h-screen w-screen overflow-hidden relative select-none"
+        style={{ background: 'var(--wb-bg)', color: 'var(--wb-text)' }}
+      >
+        <main className="absolute inset-0 overflow-hidden">
+          {!zenMode && <WorkspaceSidebar />}
+
+          {(viewMode === 'mindmap' || zenMode) && (
+            <div key="mindmap" className="absolute inset-0 mf-view-enter">
+              <MindMapCanvas />
+              {!zenMode && <Toolbar />}
+              <SearchReplaceBar />
+              <FilterBar />
+              <NotePopover />
+              <LinkPopover />
+              <CommentPopover />
+              {!zenMode && <SheetTabs />}
+              {!zenMode && <InspectorPanel />}
+            </div>
+          )}
+          {!zenMode && viewMode === 'split' && (
+            <div key="split" className="absolute inset-0 flex overflow-hidden mf-view-enter">
+              <div
+                className="relative h-full shrink-0 overflow-hidden"
+                style={{ width: `${splitOutlineWidth}px` }}
+              >
+                <OutlineView embedded />
+                <div
+                  role="separator"
+                  aria-orientation="vertical"
+                  onPointerDown={(e) => {
+                    if (e.button !== 0) return;
+                    e.preventDefault();
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                    splitDragRef.current = { startX: e.clientX, startW: splitOutlineWidth };
+                  }}
+                  onPointerMove={(e) => {
+                    const st = splitDragRef.current;
+                    if (!st) return;
+                    setSplitOutlineWidth(st.startW + (e.clientX - st.startX));
+                  }}
+                  onPointerUp={(e) => {
+                    if (!splitDragRef.current) return;
+                    splitDragRef.current = null;
+                    try {
+                      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                        e.currentTarget.releasePointerCapture(e.pointerId);
+                      }
+                    } catch {
+                      // ignore
+                    }
+                  }}
+                  onDoubleClick={() => setSplitOutlineWidth(340)}
+                  className="group/split absolute top-0 bottom-0 right-0 w-[7px] z-30 cursor-ew-resize flex items-center justify-center touch-none"
+                  title="拖动调整分栏宽度 · 双击恢复默认"
+                >
+                  <span
+                    className="w-[2.5px] h-12 rounded-full opacity-0 group-hover/split:opacity-85 transition-opacity"
+                    style={{ background: 'var(--wb-accent)' }}
+                  />
+                </div>
+              </div>
+              <div className="relative flex-1 min-w-0 h-full overflow-hidden">
+                <MindMapCanvas />
+                <Toolbar />
+                <SearchReplaceBar />
+                <FilterBar />
+                <NotePopover />
+                <LinkPopover />
+                <CommentPopover />
+                <SheetTabs />
+                <InspectorPanel />
+              </div>
+            </div>
+          )}
+          {!zenMode && viewMode === 'outline' && (
+            <div key="outline" className="absolute inset-0 mf-view-enter">
+              <OutlineView />
+            </div>
+          )}
+          {!zenMode && viewMode === 'gantt' && (
+            <div key="gantt" className="absolute inset-0 mf-view-enter">
+              <GanttView />
+            </div>
+          )}
+          {!zenMode && viewMode === 'kanban' && (
+            <div key="kanban" className="absolute inset-0 mf-view-enter">
+              <KanbanView />
+            </div>
+          )}
+          {!zenMode && <AIAssistantPanel />}
+        </main>
+
+        {!zenMode && <TitleBar />}
+        <ZenModeBar />
+        <PitchOverlay />
+
+        {/* Modals */}
+        <HomeDashboardModal />
+        <AIGenerateModal />
+        <EquationModal />
+        <ThemeEditorModal />
+        <SettingsModal />
+        <LicensesModal />
+        <UnsavedGuardModal />
+        <QuickSwitcherModal />
+        <VersionHistoryModal />
+        <CustomMarkerModal />
+        <ExportModal />
+        <ShareModal />
+        <DecryptModal />
+        <PluginManagerModal />
+        <ImageModal />
+        <ShortcutsModal />
+        <TemplateModal />
+        <ServerFilesDrawer />
+
+        {/* Compact Status Toast */}
+        {toast && (
+          <div
+            className="wb-island pointer-events-none fixed bottom-5 left-1/2 -translate-x-1/2 z-[60] px-3.5 py-1.5 rounded-full text-[12.5px] font-medium flex items-center gap-2 mf-island-in"
+          >
+            <span
+              className="w-1.5 h-1.5 rounded-full shrink-0"
+              style={{ background: 'var(--wb-success)' }}
+            />
+            <span>{toast}</span>
+          </div>
+        )}
+      </div>
+    </ErrorBoundary>
+  );
+};

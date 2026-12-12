@@ -1,0 +1,68 @@
+{
+  "name": "mindflowy",
+  "version": "1.0.0",
+  "description": "Cross-platform desktop and self-hosted mind mapping application with native FreeMind (.mm) and XMind (.xmind) support",
+  "main": "./out/main/index.js",
+  "type": "module",
+  "author": "ZeroVoidNull",
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/ZeroVoidNull/MindFlowy#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ZeroVoidNull/MindFlowy.git"
+  },
+  "bugs": {
+    "url": "https://github.com/ZeroVoidNull/MindFlowy/issues"
+  },
+  "keywords": [
+    "mindmap",
+    "mind-map",
+    "freemind",
+    "xmind",
+    "outliner",
+    "electron",
+    "react",
+    "self-hosted"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "electron-vite dev",
+    "dev:web": "vite --config vite.web.config.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
+    "test": "vitest run",
+    "build": "electron-vite build",
+    "build:web": "vite build --config vite.web.config.ts",
+    "build:server": "esbuild server/index.ts --bundle --platform=node --format=esm --outfile=dist-server/index.mjs",
+    "start:server": "node dist-server/index.mjs",
+    "build:mac": "pnpm build && electron-builder --mac",
+    "build:win": "pnpm build && electron-builder --win --x64 && electron-builder --win --arm64",
+    "build:linux": "pnpm build && electron-builder --linux"
+  },
+  "dependencies": {
+    "fast-xml-parser": "^4.5.0",
+    "immer": "^10.1.1",
+    "jszip": "^3.10.1",
+    "lucide-react": "^0.475.0",
+    "nanoid": "^5.1.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "zustand": "^5.0.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.0.0",
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "electron": "^34.0.0",
+    "electron-builder": "^25.1.8",
+    "electron-vite": "^3.0.0",
+    "esbuild": "^0.25.0",
+    "tailwindcss": "^4.0.0",
+    "typescript": "^5.7.3",
+    "vite": "^6.0.0",
+    "vitest": "^3.0.0"
+  }
+}

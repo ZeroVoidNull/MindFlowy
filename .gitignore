@@ -1,0 +1,11 @@
+node_modules
+out
+dist-web
+dist-server
+dist-electron
+data
+.DS_Store
+*.log
+.env
+.env.*
+coverage

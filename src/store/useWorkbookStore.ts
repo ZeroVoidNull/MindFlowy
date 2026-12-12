@@ -1,0 +1,1780 @@
+import { create } from 'zustand';
+import { t } from '../core/i18n';
+import { CommandManager } from '../core/history/commandManager';
+import { codecRegistry } from '../core/io/codecRegistry';
+import { isEncryptedMindFlowyEnvelope } from '../core/io/cryptoIO';
+import { exportToFreeMindMM, importFromFreeMindMM } from '../core/io/freemindIO';
+import {
+  cycleMarkerOnTopic,
+  mergeMarkerGroups,
+  toggleMarkerOnTopic
+} from '../core/markers/customMarkerStore';
+import {
+  createDefaultSheet,
+  createTopic,
+  createWorkbookFromTemplate,
+  makeId
+} from '../core/model/factory';
+import {
+  canMoveTopic,
+  cloneSubtreeWithNewIds,
+  findTopicWithParent,
+  moveTopic,
+  parseIndentedTextToTopics,
+  pruneDescendantTopicIds,
+  reconcileRangesAfterRemove,
+  walkTopics
+} from '../core/model/treeUtils';
+import type {
+  Boundary,
+  CustomMarkerGroup,
+  Relationship,
+  ResourceEntry,
+  Sheet,
+  StructureType,
+  Summary,
+  TaskStatus,
+  Topic,
+  TopicAttachment,
+  TopicCallout,
+  TopicImage,
+  TopicStyle,
+  TopicTask,
+  Workbook
+} from '../core/model/types';
+import { getPlatformAdapter } from '../platform';
+import { useMarkerStore } from './useMarkerStore';
+import { useUIStore } from './useUIStore';
+import { useWorkspaceStore } from './useWorkspaceStore';
+
+const AUTOSAVE_DRAFT_KEY = 'mf_autosave_draft_v1';
+
+const commandManager = new CommandManager<Workbook>(150);
+const workbookListeners = new Map<'change' | 'selectionChange' | 'sheetChange', Set<() => void>>();
+
+let draftSaveTimer: ReturnType<typeof setTimeout> | null = null;
+let autoFileSaveTimer: ReturnType<typeof setTimeout> | null = null;
+
+function emitWorkbookEvent(event: 'change' | 'selectionChange' | 'sheetChange'): void {
+  const set = workbookListeners.get(event);
+  if (!set) return;
+  for (const fn of set) {
+    try {
+      fn();
+    } catch {
+      // ignore
+    }
+  }
+}
+
+export function subscribeWorkbookEvent(
+  event: 'change' | 'selectionChange' | 'sheetChange',
+  handler: () => void
+): () => void {
+  let set = workbookListeners.get(event);
+  if (!set) {
+    set = new Set();
+    workbookListeners.set(event, set);
+  }
+  set.add(handler);
+  return () => set!.delete(handler);
+}
+
+export function getActiveSheetFromWorkbook(wb: Workbook): Sheet {
+  return wb.sheets.find((s) => s.id === wb.activeSheetId) || wb.sheets[0];
+}
+
+function getAllCustomGroups(wb: Workbook): CustomMarkerGroup[] {
+  const mStore = useMarkerStore.getState();
+  return mergeMarkerGroups(
+    wb.embeddedCustomMarkers || [],
+    mStore.userGroups,
+    mStore.pluginGroups
+  );
+}
+
+export function serializeTopicsToIndentedText(topics: Topic[], depth = 0): string {
+  const lines: string[] = [];
+  const pad = '  '.repeat(depth);
+  for (const t of topics) {
+    lines.push(`${pad}${t.title.replace(/\r?\n/g, ' ')}`);
+    if (t.children?.attached?.length) {
+      lines.push(serializeTopicsToIndentedText(t.children.attached, depth + 1));
+    }
+  }
+  return lines.join('\n');
+}
+
+function findAncestorChain(root: Topic, targetId: string, chain: Topic[] = []): Topic[] | null {
+  if (root.id === targetId) return chain;
+  for (const c of root.children?.attached || []) {
+    const res = findAncestorChain(c, targetId, [...chain, root]);
+    if (res) return res;
+  }
+  for (const d of root.children?.detached || []) {
+    const res = findAncestorChain(d, targetId, [...chain, root]);
+    if (res) return res;
+  }
+  for (const s of root.children?.summary || []) {
+    const res = findAncestorChain(s, targetId, [...chain, root]);
+    if (res) return res;
+  }
+  return null;
+}
+
+interface WorkbookState {
+  workbook: Workbook;
+  docTitle: string;
+  dirty: boolean;
+  lastSavedAt: string | null;
+  canUndo: boolean;
+  canRedo: boolean;
+  selectedTopicIds: string[];
+  selectedBoundary: { parentId: string; id: string } | null;
+  selectedSummary: { parentId: string; id: string } | null;
+  selectedRelationshipId: string | null;
+  editingTopicId: string | null;
+  clipboardTopics: Topic[];
+  clipboardTextSignature: string;
+  copiedTopicStyle: TopicStyle | null;
+
+  setDocTitle: (title: string) => void;
+  mutate: (reason: string, updater: (draft: Workbook) => void) => void;
+  undo: () => void;
+  redo: () => void;
+
+  selectTopic: (id: string, additive?: boolean) => void;
+  revealAndSelectTopic: (id: string) => void;
+  selectMultiple: (ids: string[]) => void;
+  selectAllTopics: () => string[];
+  selectBoundary: (parentId: string, id: string) => void;
+  selectSummary: (parentId: string, id: string) => void;
+  selectRelationship: (id: string) => void;
+  clearSelection: () => void;
+  setEditingTopic: (id: string | null) => void;
+
+  addChildTopic: (parentId: string, startEdit?: boolean) => string | null;
+  addSiblingTopic: (targetId: string, before?: boolean, startEdit?: boolean) => string | null;
+  addParentTopic: (targetId: string) => string | null;
+  addFloatingTopic: (position?: { x: number; y: number }, startEdit?: boolean) => string;
+  updateTopicTitle: (id: string, title: string, opts?: { allowEmpty?: boolean }) => void;
+  deleteSelected: () => void;
+  toggleFold: (id: string) => void;
+  setFoldOnTopics: (ids: string[], folded: boolean) => void;
+  foldAll: (folded: boolean) => void;
+  moveNode: (
+    sourceId: string,
+    targetId: string,
+    position: 'inside' | 'before' | 'after',
+    preferredSide?: 'left' | 'right'
+  ) => boolean;
+  moveNodes: (
+    sourceIds: string[],
+    targetId: string,
+    position: 'inside' | 'before' | 'after',
+    preferredSide?: 'left' | 'right'
+  ) => boolean;
+  reorderSibling: (id: string, delta: -1 | 1) => boolean;
+  indentTopic: (id: string) => boolean;
+  outdentTopic: (id: string) => boolean;
+  detachToFloating: (id: string, position: { x: number; y: number }) => void;
+  detachNodesToFloating: (items: Array<{ id: string; position: { x: number; y: number } }>) => void;
+  updateFloatingPosition: (id: string, position: { x: number; y: number }) => void;
+
+  toggleBoundaryOnSelected: () => void;
+  updateBoundary: (parentId: string, id: string, patch: Partial<Boundary>) => void;
+  toggleSummaryOnSelected: () => void;
+  updateSummary: (parentId: string, id: string, patch: Partial<Summary>) => void;
+  addRelationship: (end1Id: string, end2Id: string) => string;
+  updateRelationship: (id: string, patch: Partial<Relationship>) => void;
+  deleteRelationship: (id: string) => void;
+
+  setTopicStyle: (ids: string[], patch: Partial<TopicStyle>) => void;
+  resetTopicStyle: (ids: string[]) => void;
+  copyTopicStyle: (topicId?: string) => boolean;
+  pasteTopicStyle: (ids?: string[]) => boolean;
+  applyStyleToSiblings: (topicId: string) => number;
+  applyStyleToSameDepth: (topicId: string) => number;
+  setTopicStructure: (id: string, structure: StructureType | undefined) => void;
+  toggleMarker: (topicId: string, markerId: string) => void;
+  cycleMarker: (topicId: string, markerId: string) => string | null;
+  addLabel: (topicId: string, label: string) => void;
+  removeLabel: (topicId: string, index: number) => void;
+  setNotes: (topicId: string, plain: string, markdown?: string) => void;
+  setHref: (topicId: string, href: string) => void;
+  setTopicLink: (topicId: string, targetRef: string | null) => void;
+  navigateToTopicLink: (targetRef: string) => boolean;
+  setImage: (topicId: string, image: TopicImage | undefined, resource?: ResourceEntry) => void;
+  setCallout: (topicId: string, patch: Partial<TopicCallout> | null) => void;
+  setEquation: (topicId: string, latex: string | null) => void;
+  addAttachment: (topicId: string, attachment: TopicAttachment, resource: ResourceEntry) => void;
+  removeAttachment: (topicId: string, attachmentId: string) => void;
+  setTopicTask: (topicId: string, patch: Partial<TopicTask> | null) => void;
+  batchSetTaskStatus: (topicIds: string[], status: TaskStatus) => void;
+  addTopicComment: (topicId: string, content: string, author?: string) => void;
+  toggleResolveComment: (topicId: string, commentId: string) => void;
+  deleteTopicComment: (topicId: string, commentId: string) => void;
+  insertChildrenFromList: (topicId: string, titles: string[]) => number;
+
+  copySelected: () => void;
+  cutSelected: () => void;
+  pasteToSelected: (externalText?: string) => void;
+
+  switchSheet: (sheetId: string) => void;
+  addSheet: () => void;
+  renameSheet: (sheetId: string, title: string) => void;
+  duplicateSheet: (sheetId: string) => void;
+  deleteSheet: (sheetId: string) => void;
+  setSheetConfig: (
+    patch: Partial<
+      Pick<
+        Sheet,
+        | 'themeId'
+        | 'rainbowBranches'
+        | 'taperedLines'
+        | 'sketchMode'
+        | 'autoNumbering'
+        | 'backgroundColor'
+      >
+    >
+  ) => void;
+
+  loadWorkbook: (wb: Workbook, docTitle?: string) => void;
+  saveWorkbook: (
+    saveAs?: boolean,
+    opts?: { silent?: boolean; targetFolderRelPath?: string }
+  ) => Promise<boolean>;
+  createManualSnapshot: () => void;
+  restoreFromSnapshotXml: (xmlContent: string, docTitle: string, filePath?: string) => void;
+  restoreDraftIfAvailable: () => boolean;
+  openWorkbookFromPicker: () => Promise<boolean>;
+  openWorkspaceFile: (targetPath: string) => Promise<boolean>;
+  openWorkbookFromBytes: (
+    data: Uint8Array | string,
+    fileName: string,
+    filePath?: string
+  ) => Promise<void>;
+}
+
+const initialWorkbook = createWorkbookFromTemplate('product-roadmap');
+const initialSheet = getActiveSheetFromWorkbook(initialWorkbook);
+
+function scheduleDraftAndAutoSave(get: () => WorkbookState): void {
+  if (draftSaveTimer) clearTimeout(draftSaveTimer);
+  draftSaveTimer = setTimeout(() => {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        const s = get();
+        localStorage.setItem(
+          AUTOSAVE_DRAFT_KEY,
+          JSON.stringify({
+            workbook: s.workbook,
+            docTitle: s.docTitle,
+            dirty: s.dirty,
+            savedAt: new Date().toISOString()
+          })
+        );
+      }
+    } catch {
+      // ignore quota error
+    }
+  }, 800);
+
+  if (autoFileSaveTimer) clearTimeout(autoFileSaveTimer);
+  autoFileSaveTimer = setTimeout(() => {
+    const s = get();
+    const ui = useUIStore.getState();
+    const fp = s.workbook.filePath;
+    if (
+      ui.autoSaveEnabled &&
+      s.dirty &&
+      fp &&
+      fp.toLowerCase().endsWith('.mm')
+    ) {
+      void s.saveWorkbook(false, { silent: true });
+    }
+  }, 2200);
+}
+
+export const useWorkbookStore = create<WorkbookState>((set, get) => ({
+  workbook: initialWorkbook,
+  docTitle: '产品研发规划',
+  dirty: false,
+  lastSavedAt: null,
+  canUndo: false,
+  canRedo: false,
+  selectedTopicIds: [initialSheet.rootTopic.id],
+  selectedBoundary: null,
+  selectedSummary: null,
+  selectedRelationshipId: null,
+  editingTopicId: null,
+  clipboardTopics: [],
+  clipboardTextSignature: '',
+  copiedTopicStyle: null,
+
+  setDocTitle: (docTitle) => {
+    set({ docTitle, dirty: true });
+    scheduleDraftAndAutoSave(get);
+  },
+
+  mutate: (reason, updater) => {
+    const cur = get().workbook;
+    const next = commandManager.execute(cur, reason, updater);
+    if (next === cur) return;
+    set({
+      workbook: next,
+      dirty: true,
+      canUndo: commandManager.canUndo(),
+      canRedo: commandManager.canRedo()
+    });
+    emitWorkbookEvent('change');
+    scheduleDraftAndAutoSave(get);
+  },
+
+  undo: () => {
+    const res = commandManager.undo(get().workbook);
+    if (!res.reason) return;
+    const sheet = getActiveSheetFromWorkbook(res.state);
+    set((s) => {
+      const validIds = s.selectedTopicIds.filter((id) =>
+        Boolean(findTopicWithParent(sheet.rootTopic, id))
+      );
+      return {
+        workbook: res.state,
+        dirty: true,
+        canUndo: commandManager.canUndo(),
+        canRedo: commandManager.canRedo(),
+        selectedTopicIds: validIds.length > 0 ? validIds : [sheet.rootTopic.id],
+        editingTopicId: null
+      };
+    });
+    emitWorkbookEvent('change');
+    scheduleDraftAndAutoSave(get);
+  },
+
+  redo: () => {
+    const res = commandManager.redo(get().workbook);
+    if (!res.reason) return;
+    set({
+      workbook: res.state,
+      dirty: true,
+      canUndo: commandManager.canUndo(),
+      canRedo: commandManager.canRedo(),
+      editingTopicId: null
+    });
+    emitWorkbookEvent('change');
+    scheduleDraftAndAutoSave(get);
+  },
+
+  selectTopic: (id, additive = false) => {
+    set((s) => {
+      let nextIds: string[];
+      if (additive) {
+        nextIds = s.selectedTopicIds.includes(id)
+          ? s.selectedTopicIds.filter((x) => x !== id)
+          : [...s.selectedTopicIds, id];
+        if (nextIds.length === 0) nextIds = [id];
+      } else {
+        nextIds = [id];
+      }
+      return {
+        selectedTopicIds: nextIds,
+        selectedBoundary: null,
+        selectedSummary: null,
+        selectedRelationshipId: null
+      };
+    });
+    emitWorkbookEvent('selectionChange');
+  },
+
+  revealAndSelectTopic: (id) => {
+    const sheet = getActiveSheetFromWorkbook(get().workbook);
+    const chain = findAncestorChain(sheet.rootTopic, id);
+    if (chain && chain.some((anc) => anc.folded)) {
+      get().mutate(t('mutations.expandBranch'), (draft) => {
+        const ds = getActiveSheetFromWorkbook(draft);
+        const draftChain = findAncestorChain(ds.rootTopic, id);
+        if (draftChain) {
+          for (const anc of draftChain) {
+            anc.folded = false;
+          }
+        }
+      });
+    }
+    get().selectTopic(id, false);
+    useUIStore.getState().requestFocusNode(id);
+  },
+
+  selectMultiple: (ids) => {
+    if (ids.length === 0) return;
+    set({
+      selectedTopicIds: ids,
+      selectedBoundary: null,
+      selectedSummary: null,
+      selectedRelationshipId: null
+    });
+    emitWorkbookEvent('selectionChange');
+  },
+
+  selectAllTopics: () => {
+    const sheet = getActiveSheetFromWorkbook(get().workbook);
+    const ids: string[] = [];
+    const collectVisible = (tp: Topic, isRoot = false) => {
+      ids.push(tp.id);
+      if (!isRoot && tp.folded) return;
+      for (const c of tp.children?.attached || []) {
+        collectVisible(c, false);
+      }
+      for (const s of tp.children?.summary || []) {
+        collectVisible(s, false);
+      }
+      for (const d of tp.children?.detached || []) {
+        collectVisible(d, false);
+      }
+    };
+    collectVisible(sheet.rootTopic, true);
+    get().selectMultiple(ids);
+    return ids;
+  },
+
+  selectBoundary: (parentId, id) => {
+    set({
+      selectedTopicIds: [],
+      selectedBoundary: { parentId, id },
+      selectedSummary: null,
+      selectedRelationshipId: null
+    });
+    emitWorkbookEvent('selectionChange');
+  },
+
+  selectSummary: (parentId, id) => {
+    set({
+      selectedTopicIds: [],
+      selectedBoundary: null,
+      selectedSummary: { parentId, id },
+      selectedRelationshipId: null
+    });
+    emitWorkbookEvent('selectionChange');
+  },
+
+  selectRelationship: (id) => {
+    set({
+      selectedTopicIds: [],
+      selectedBoundary: null,
+      selectedSummary: null,
+      selectedRelationshipId: id
+    });
+    emitWorkbookEvent('selectionChange');
+  },
+
+  clearSelection: () => {
+    const rootId = getActiveSheetFromWorkbook(get().workbook).rootTopic.id;
+    set({
+      selectedTopicIds: [rootId],
+      selectedBoundary: null,
+      selectedSummary: null,
+      selectedRelationshipId: null
+    });
+    emitWorkbookEvent('selectionChange');
+  },
+
+  setEditingTopic: (editingTopicId) => set({ editingTopicId }),
+
+  addChildTopic: (parentId, startEdit = true) => {
+    let createdId: string | null = null;
+    get().mutate(t('mutations.addChild'), (draft) => {
+      const sheet = getActiveSheetFromWorkbook(draft);
+      const found = findTopicWithParent(sheet.rootTopic, parentId);
+      if (!found) return;
+      found.topic.folded = false;
+      const child = createTopic(
+        found.topic.id === sheet.rootTopic.id
+          ? t('defaults.mainBranch')
+          : t('defaults.subTopic')
+      );
+      createdId = child.id;
+      found.topic.children.attached.push(child);
+    });
+    if (createdId) {
+      set({
+        selectedTopicIds: [createdId],
+        selectedBoundary: null,
+        selectedSummary: null,
+        selectedRelationshipId: null,
+        editingTopicId: startEdit ? createdId : null
+      });
+      emitWorkbookEvent('selectionChange');
+      useUIStore.getState().requestFocusNode(createdId);
+    }
+    return createdId;
+  },
+
+  addSiblingTopic: (targetId, before = false, startEdit = true) => {
+    const sheet = getActiveSheetFromWorkbook(get().workbook);
+    if (targetId === sheet.rootTopic.id) {
+      return get().addChildTopic(targetId, startEdit);
+    }
+    let createdId: string | null = null;
+    get().mutate(t('mutations.addSibling'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      const found = findTopicWithParent(ds.rootTopic, targetId);
+      if (!found || !found.parent || found.container !== 'attached') return;
+      const sibling = createTopic(
+        found.parent.id === ds.rootTopic.id
+          ? t('defaults.mainBranch')
+          : t('defaults.siblingTopic')
+      );
+      createdId = sibling.id;
+      const idx = before ? found.index : found.index + 1;
+      found.parent.children.attached.splice(idx, 0, sibling);
+    });
+    if (createdId) {
+      set({
+        selectedTopicIds: [createdId],
+        selectedBoundary: null,
+        selectedSummary: null,
+        selectedRelationshipId: null,
+        editingTopicId: startEdit ? createdId : null
+      });
+      emitWorkbookEvent('selectionChange');
+      useUIStore.getState().requestFocusNode(createdId);
+    }
+    return createdId;
+  },
+
+  addParentTopic: (targetId) => {
+    const sheet = getActiveSheetFromWorkbook(get().workbook);
+    if (targetId === sheet.rootTopic.id) return null;
+    let createdId: string | null = null;
+    get().mutate(t('mutations.addParent'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      const found = findTopicWithParent(ds.rootTopic, targetId);
+      if (!found || !found.parent || found.container !== 'attached') return;
+      const newParent = createTopic(t('defaults.parentTopic'));
+      createdId = newParent.id;
+      const [removed] = found.parent.children.attached.splice(found.index, 1, newParent);
+      newParent.children.attached.push(removed);
+    });
+    if (createdId) {
+      set({ selectedTopicIds: [createdId], editingTopicId: createdId });
+      emitWorkbookEvent('selectionChange');
+      useUIStore.getState().requestFocusNode(createdId);
+    }
+    return createdId;
+  },
+
+  addFloatingTopic: (position = { x: -240, y: 200 }, startEdit = true) => {
+    const ft = createTopic(t('defaults.floatingTopic'), { position });
+    get().mutate(t('mutations.addFloating'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      if (!ds.rootTopic.children.detached) ds.rootTopic.children.detached = [];
+      ds.rootTopic.children.detached.push(ft);
+    });
+    set({
+      selectedTopicIds: [ft.id],
+      editingTopicId: startEdit ? ft.id : null
+    });
+    emitWorkbookEvent('selectionChange');
+    return ft.id;
+  },
+
+  updateTopicTitle: (id, title, opts) => {
+    const nextTitle = opts?.allowEmpty ? title : title.trim();
+    if (!opts?.allowEmpty && !nextTitle) return;
+    get().mutate(t('mutations.editTitle'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      const found = findTopicWithParent(ds.rootTopic, id);
+      if (found) found.topic.title = nextTitle;
+    });
+  },
+
+  deleteSelected: () => {
+    const s = get();
+    if (s.selectedBoundary) {
+      const { parentId, id } = s.selectedBoundary;
+      get().mutate(t('mutations.deleteBoundary'), (draft) => {
+        const ds = getActiveSheetFromWorkbook(draft);
+        const found = findTopicWithParent(ds.rootTopic, parentId);
+        if (found?.topic.boundaries) {
+          found.topic.boundaries = found.topic.boundaries.filter((b) => b.id !== id);
+        }
+      });
+      set({ selectedBoundary: null });
+      return;
+    }
+    if (s.selectedSummary) {
+      const { parentId, id } = s.selectedSummary;
+      get().mutate(t('mutations.deleteSummary'), (draft) => {
+        const ds = getActiveSheetFromWorkbook(draft);
+        const found = findTopicWithParent(ds.rootTopic, parentId);
+        if (found?.topic.summaries) {
+          const target = found.topic.summaries.find((sm) => sm.id === id);
+          found.topic.summaries = found.topic.summaries.filter((sm) => sm.id !== id);
+          if (target && found.topic.children.summary) {
+            found.topic.children.summary = found.topic.children.summary.filter(
+              (st) => st.id !== target.topicId
+            );
+          }
+        }
+      });
+      set({ selectedSummary: null });
+      return;
+    }
+    if (s.selectedRelationshipId) {
+      get().deleteRelationship(s.selectedRelationshipId);
+      set({ selectedRelationshipId: null });
+      return;
+    }
+
+    const sheet = getActiveSheetFromWorkbook(s.workbook);
+    const idsToDelete = pruneDescendantTopicIds(
+      sheet.rootTopic,
+      s.selectedTopicIds.filter((id) => id !== sheet.rootTopic.id)
+    );
+    if (idsToDelete.length === 0) return;
+
+    let fallbackId = sheet.rootTopic.id;
+    get().mutate(t('mutations.deleteTopic'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      for (const id of idsToDelete) {
+        const found = findTopicWithParent(ds.rootTopic, id);
+        if (!found || !found.parent) continue;
+        const siblings = found.parent.children.attached;
+        if (found.container === 'attached' && siblings.length > 1) {
+          const fallbackIdx = found.index > 0 ? found.index - 1 : 1;
+          fallbackId = siblings[fallbackIdx]?.id || found.parent.id;
+        } else {
+          fallbackId = found.parent.id;
+        }
+
+        if (found.container === 'attached') {
+          found.parent.children.attached.splice(found.index, 1);
+          reconcileRangesAfterRemove(found.parent, found.index);
+        } else if (found.container === 'detached' && found.parent.children.detached) {
+          found.parent.children.detached.splice(found.index, 1);
+        } else if (found.container === 'summary' && found.parent.children.summary) {
+          found.parent.children.summary.splice(found.index, 1);
+          if (found.parent.summaries) {
+            found.parent.summaries = found.parent.summaries.filter((sm) => sm.topicId !== id);
+          }
+        }
+      }
+      if (!findTopicWithParent(ds.rootTopic, fallbackId)) {
+        fallbackId = ds.rootTopic.id;
+      }
+      ds.relationships = ds.relationships.filter(
+        (r) =>
+          Boolean(findTopicWithParent(ds.rootTopic, r.end1Id)) &&
+          Boolean(findTopicWithParent(ds.rootTopic, r.end2Id))
+      );
+    });
+
+    set({ selectedTopicIds: [fallbackId], editingTopicId: null });
+    emitWorkbookEvent('selectionChange');
+  },
+
+  toggleFold: (id) => {
+    get().mutate(t('mutations.toggleFold'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      const found = findTopicWithParent(ds.rootTopic, id);
+      if (found) found.topic.folded = !found.topic.folded;
+    });
+  },
+
+  setFoldOnTopics: (ids, folded) => {
+    if (ids.length === 0) return;
+    get().mutate(t('mutations.toggleFold'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      for (const id of ids) {
+        if (id === ds.rootTopic.id) continue;
+        const found = findTopicWithParent(ds.rootTopic, id);
+        if (found && found.topic.children.attached.length > 0) {
+          found.topic.folded = folded;
+        }
+      }
+    });
+  },
+
+  foldAll: (folded) => {
+    get().mutate(folded ? t('mutations.foldAll') : t('mutations.unfoldAll'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      walkTopics(ds.rootTopic, (tp, depth) => {
+        if (depth >= 1 && tp.children.attached.length > 0) {
+          tp.folded = folded;
+        }
+      });
+    });
+  },
+
+  moveNode: (sourceId, targetId, position, preferredSide) => {
+    let moved = false;
+    get().mutate(t('mutations.moveNode'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      moved = moveTopic(ds.rootTopic, sourceId, targetId, position, preferredSide);
+    });
+    return moved;
+  },
+
+  moveNodes: (sourceIds, targetId, position, preferredSide) => {
+    const curSheet = getActiveSheetFromWorkbook(get().workbook);
+    const curTarget = findTopicWithParent(curSheet.rootTopic, targetId);
+    if (!curTarget) return false;
+    const curDestParent = position === 'inside' ? curTarget.topic : curTarget.parent;
+    if (!curDestParent) return false;
+
+    const prunedIds = pruneDescendantTopicIds(curSheet.rootTopic, sourceIds).filter((id) => {
+      if (id === curSheet.rootTopic.id || id === targetId) return false;
+      const found = findTopicWithParent(curSheet.rootTopic, id);
+      if (!found || !found.parent || found.container === 'summary') return false;
+      return canMoveTopic(curSheet.rootTopic, id, curDestParent.id);
+    });
+    if (prunedIds.length === 0) return false;
+
+    const movedIds: string[] = [];
+    get().mutate(t('mutations.moveNode'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      if (position === 'after') {
+        let anchorId = targetId;
+        for (const id of prunedIds) {
+          if (moveTopic(ds.rootTopic, id, anchorId, 'after', preferredSide)) {
+            movedIds.push(id);
+            anchorId = id;
+          }
+        }
+      } else {
+        for (const id of prunedIds) {
+          if (moveTopic(ds.rootTopic, id, targetId, position, preferredSide)) {
+            movedIds.push(id);
+          }
+        }
+      }
+    });
+
+    if (movedIds.length > 0) {
+      set({
+        selectedTopicIds: movedIds,
+        selectedBoundary: null,
+        selectedSummary: null,
+        selectedRelationshipId: null
+      });
+      emitWorkbookEvent('selectionChange');
+    }
+    return movedIds.length > 0;
+  },
+
+  reorderSibling: (id, delta) => {
+    let moved = false;
+    get().mutate(delta < 0 ? t('mutations.moveSiblingUp') : t('mutations.moveSiblingDown'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      const found = findTopicWithParent(ds.rootTopic, id);
+      if (!found || !found.parent || found.container !== 'attached') return;
+      const arr = found.parent.children.attached;
+      const targetIdx = found.index + delta;
+      if (targetIdx < 0 || targetIdx >= arr.length) return;
+      const [item] = arr.splice(found.index, 1);
+      arr.splice(targetIdx, 0, item);
+      moved = true;
+    });
+    if (moved) {
+      useUIStore.getState().requestFocusNode(id);
+    }
+    return moved;
+  },
+
+  indentTopic: (id) => {
+    let moved = false;
+    get().mutate(t('mutations.indent'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      const found = findTopicWithParent(ds.rootTopic, id);
+      if (!found || !found.parent || found.container !== 'attached' || found.index <= 0) return;
+      const prevSibling = found.parent.children.attached[found.index - 1];
+      if (!prevSibling) return;
+      moved = moveTopic(ds.rootTopic, id, prevSibling.id, 'inside');
+    });
+    return moved;
+  },
+
+  outdentTopic: (id) => {
+    let moved = false;
+    get().mutate(t('mutations.outdent'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      const found = findTopicWithParent(ds.rootTopic, id);
+      if (!found || !found.parent || found.parent.id === ds.rootTopic.id) return;
+      moved = moveTopic(ds.rootTopic, id, found.parent.id, 'after');
+    });
+    return moved;
+  },
+
+  detachToFloating: (id, position) => {
+    const sheet = getActiveSheetFromWorkbook(get().workbook);
+    if (id === sheet.rootTopic.id) return;
+    get().mutate(t('mutations.detachFloating'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      const found = findTopicWithParent(ds.rootTopic, id);
+      if (!found || !found.parent || found.container === 'summary') return;
+      if (found.container === 'detached') {
+        found.topic.position = position;
+        return;
+      }
+      const [removed] = found.parent.children.attached.splice(found.index, 1);
+      reconcileRangesAfterRemove(found.parent, found.index);
+      removed.position = position;
+      if (!ds.rootTopic.children.detached) ds.rootTopic.children.detached = [];
+      ds.rootTopic.children.detached.push(removed);
+    });
+  },
+
+  detachNodesToFloating: (items) => {
+    const curSheet = getActiveSheetFromWorkbook(get().workbook);
+    const posMap = new Map(items.map((item) => [item.id, item.position]));
+    const prunedIds = pruneDescendantTopicIds(
+      curSheet.rootTopic,
+      items.map((i) => i.id)
+    ).filter((id) => {
+      if (id === curSheet.rootTopic.id || !posMap.has(id)) return false;
+      const found = findTopicWithParent(curSheet.rootTopic, id);
+      return Boolean(found && found.parent && found.container !== 'summary');
+    });
+    if (prunedIds.length === 0) return;
+
+    const updatedIds: string[] = [];
+    get().mutate(t('mutations.detachFloating'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      for (const id of prunedIds) {
+        const position = posMap.get(id);
+        if (!position) continue;
+        const found = findTopicWithParent(ds.rootTopic, id);
+        if (!found || !found.parent || found.container === 'summary') continue;
+        if (found.container === 'detached') {
+          found.topic.position = position;
+          updatedIds.push(id);
+          continue;
+        }
+        const [removed] = found.parent.children.attached.splice(found.index, 1);
+        reconcileRangesAfterRemove(found.parent, found.index);
+        removed.position = position;
+        if (!ds.rootTopic.children.detached) ds.rootTopic.children.detached = [];
+        ds.rootTopic.children.detached.push(removed);
+        updatedIds.push(id);
+      }
+    });
+
+    if (updatedIds.length > 0) {
+      set({
+        selectedTopicIds: updatedIds,
+        selectedBoundary: null,
+        selectedSummary: null,
+        selectedRelationshipId: null
+      });
+      emitWorkbookEvent('selectionChange');
+    }
+  },
+
+  updateFloatingPosition: (id, position) => {
+    get().mutate(t('mutations.moveFloating'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      const found = findTopicWithParent(ds.rootTopic, id);
+      if (found) found.topic.position = position;
+    });
+  },
+
+  toggleBoundaryOnSelected: () => {
+    const ids = get().selectedTopicIds;
+    if (ids.length === 0) return;
+
+    get().mutate(t('mutations.toggleBoundary'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      const topIds = ids.length > 1 ? pruneDescendantTopicIds(ds.rootTopic, ids) : ids;
+      if (topIds.length > 1) {
+        const infos = topIds.map((id) => findTopicWithParent(ds.rootTopic, id)).filter(Boolean);
+        if (infos.length > 1) {
+          const parentId = infos[0]!.parent?.id;
+          if (parentId && infos.every((i) => i!.parent?.id === parentId && i!.container === 'attached')) {
+            const indices = infos.map((i) => i!.index);
+            const minIdx = Math.min(...indices);
+            const maxIdx = Math.max(...indices);
+            const parent = infos[0]!.parent!;
+            if (!parent.boundaries) parent.boundaries = [];
+            parent.boundaries.push({
+              id: makeId('bnd'),
+              range: [minIdx, maxIdx],
+              title: t('defaults.boundary')
+            });
+            return;
+          }
+        }
+      }
+
+      const primaryId = topIds[0] || ids[0];
+      const found = findTopicWithParent(ds.rootTopic, primaryId);
+      if (!found) return;
+      if (found.topic.children.attached.length > 0) {
+        if (found.topic.boundaries && found.topic.boundaries.length > 0) {
+          found.topic.boundaries = [];
+        } else {
+          found.topic.boundaries = [
+            { id: makeId('bnd'), range: [0, found.topic.children.attached.length - 1], title: t('defaults.boundary') }
+          ];
+        }
+      } else if (found.parent && found.container === 'attached') {
+        if (!found.parent.boundaries) found.parent.boundaries = [];
+        const existingIdx = found.parent.boundaries.findIndex(
+          (b) => found.index >= b.range[0] && found.index <= b.range[1]
+        );
+        if (existingIdx >= 0) {
+          found.parent.boundaries.splice(existingIdx, 1);
+        } else {
+          found.parent.boundaries.push({
+            id: makeId('bnd'),
+            range: [found.index, found.index],
+            title: t('defaults.boundary')
+          });
+        }
+      }
+    });
+  },
+
+  updateBoundary: (parentId, id, patch) => {
+    get().mutate(t('mutations.updateBoundary'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      const found = findTopicWithParent(ds.rootTopic, parentId);
+      const b = found?.topic.boundaries?.find((x) => x.id === id);
+      if (b) Object.assign(b, patch);
+    });
+  },
+
+  toggleSummaryOnSelected: () => {
+    const ids = get().selectedTopicIds;
+    if (ids.length === 0) return;
+
+    get().mutate(t('mutations.toggleSummary'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      const topIds = ids.length > 1 ? pruneDescendantTopicIds(ds.rootTopic, ids) : ids;
+      if (topIds.length > 1) {
+        const infos = topIds.map((id) => findTopicWithParent(ds.rootTopic, id)).filter(Boolean);
+        const parentId = infos[0]?.parent?.id;
+        if (parentId && infos.every((i) => i!.parent?.id === parentId && i!.container === 'attached')) {
+          const indices = infos.map((i) => i!.index);
+          const parent = infos[0]!.parent!;
+          const sumTopic = createTopic(t('defaults.summary'));
+          if (!parent.children.summary) parent.children.summary = [];
+          if (!parent.summaries) parent.summaries = [];
+          parent.children.summary.push(sumTopic);
+          parent.summaries.push({
+            id: makeId('sum'),
+            range: [Math.min(...indices), Math.max(...indices)],
+            topicId: sumTopic.id
+          });
+          return;
+        }
+      }
+
+      const primaryId = topIds[0] || ids[0];
+      const found = findTopicWithParent(ds.rootTopic, primaryId);
+      if (!found) return;
+      const targetParent =
+        found.topic.children.attached.length > 0 ? found.topic : found.parent;
+      if (!targetParent || targetParent.children.attached.length === 0) return;
+
+      if (targetParent.summaries && targetParent.summaries.length > 0) {
+        targetParent.summaries = [];
+        targetParent.children.summary = [];
+      } else {
+        const sumTopic = createTopic(t('defaults.summary'));
+        if (!targetParent.children.summary) targetParent.children.summary = [];
+        targetParent.children.summary.push(sumTopic);
+        targetParent.summaries = [
+          {
+            id: makeId('sum'),
+            range: [0, targetParent.children.attached.length - 1],
+            topicId: sumTopic.id
+          }
+        ];
+      }
+    });
+  },
+
+  updateSummary: (parentId, id, patch) => {
+    get().mutate(t('mutations.updateSummary'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      const found = findTopicWithParent(ds.rootTopic, parentId);
+      const sm = found?.topic.summaries?.find((x) => x.id === id);
+      if (sm) Object.assign(sm, patch);
+    });
+  },
+
+  addRelationship: (end1Id, end2Id) => {
+    const id = makeId('rel');
+    get().mutate(t('mutations.addRelationship'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      ds.relationships.push({ id, end1Id, end2Id, title: t('defaults.relationship') });
+    });
+    return id;
+  },
+
+  updateRelationship: (id, patch) => {
+    get().mutate(t('mutations.updateRelationship'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      const rel = ds.relationships.find((r) => r.id === id);
+      if (rel) Object.assign(rel, patch);
+    });
+  },
+
+  deleteRelationship: (id) => {
+    get().mutate(t('mutations.deleteRelationship'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      ds.relationships = ds.relationships.filter((r) => r.id !== id);
+    });
+  },
+
+  setTopicStyle: (ids, patch) => {
+    get().mutate(t('mutations.setStyle'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      for (const id of ids) {
+        const found = findTopicWithParent(ds.rootTopic, id);
+        if (found) {
+          found.topic.style = { ...(found.topic.style || {}), ...patch };
+        }
+      }
+    });
+  },
+
+  resetTopicStyle: (ids) => {
+    get().mutate(t('mutations.resetStyle'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      for (const id of ids) {
+        const found = findTopicWithParent(ds.rootTopic, id);
+        if (found) delete found.topic.style;
+      }
+    });
+  },
+
+  copyTopicStyle: (topicId) => {
+    const s = get();
+    const sheet = getActiveSheetFromWorkbook(s.workbook);
+    const id = topicId || s.selectedTopicIds[0] || sheet.rootTopic.id;
+    const found = findTopicWithParent(sheet.rootTopic, id);
+    if (!found) return false;
+    const cloned: TopicStyle = found.topic.style ? structuredClone(found.topic.style) : {};
+    set({ copiedTopicStyle: cloned });
+    return true;
+  },
+
+  pasteTopicStyle: (ids) => {
+    const s = get();
+    if (s.copiedTopicStyle === null) return false;
+    const sheet = getActiveSheetFromWorkbook(s.workbook);
+    const targetIds =
+      ids && ids.length > 0
+        ? ids
+        : s.selectedTopicIds.length > 0
+          ? s.selectedTopicIds
+          : [sheet.rootTopic.id];
+    if (targetIds.length === 0) return false;
+    const styleToApply = s.copiedTopicStyle;
+    const hasKeys = Object.keys(styleToApply).length > 0;
+    get().mutate(t('mutations.pasteStyle'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      for (const id of targetIds) {
+        const found = findTopicWithParent(ds.rootTopic, id);
+        if (!found) continue;
+        if (hasKeys) {
+          found.topic.style = structuredClone(styleToApply);
+        } else {
+          delete found.topic.style;
+        }
+      }
+    });
+    return true;
+  },
+
+  applyStyleToSiblings: (topicId) => {
+    const sheet = getActiveSheetFromWorkbook(get().workbook);
+    const found = findTopicWithParent(sheet.rootTopic, topicId);
+    if (!found || !found.parent || found.container !== 'attached') return 0;
+    const siblingIds = found.parent.children.attached
+      .map((c) => c.id)
+      .filter((id) => id !== topicId);
+    if (siblingIds.length === 0) return 0;
+    const srcStyle = found.topic.style ? structuredClone(found.topic.style) : null;
+    const hasKeys = Boolean(srcStyle && Object.keys(srcStyle).length > 0);
+    get().mutate(t('mutations.syncSiblingStyle'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      for (const id of siblingIds) {
+        const target = findTopicWithParent(ds.rootTopic, id);
+        if (!target) continue;
+        if (hasKeys && srcStyle) {
+          target.topic.style = structuredClone(srcStyle);
+        } else {
+          delete target.topic.style;
+        }
+      }
+    });
+    return siblingIds.length;
+  },
+
+  applyStyleToSameDepth: (topicId) => {
+    const sheet = getActiveSheetFromWorkbook(get().workbook);
+    const found = findTopicWithParent(sheet.rootTopic, topicId);
+    const chain = findAncestorChain(sheet.rootTopic, topicId);
+    if (!found || !chain || found.container === 'detached' || found.container === 'summary') return 0;
+    const targetDepth = chain.length;
+    const sameDepthIds: string[] = [];
+    const walkAttached = (node: Topic, depth: number) => {
+      if (depth === targetDepth && node.id !== topicId) {
+        sameDepthIds.push(node.id);
+      }
+      for (const c of node.children?.attached || []) {
+        walkAttached(c, depth + 1);
+      }
+    };
+    walkAttached(sheet.rootTopic, 0);
+    if (sameDepthIds.length === 0) return 0;
+    const srcStyle = found.topic.style ? structuredClone(found.topic.style) : null;
+    const hasKeys = Boolean(srcStyle && Object.keys(srcStyle).length > 0);
+    get().mutate(t('mutations.syncDepthStyle'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      for (const id of sameDepthIds) {
+        const target = findTopicWithParent(ds.rootTopic, id);
+        if (!target) continue;
+        if (hasKeys && srcStyle) {
+          target.topic.style = structuredClone(srcStyle);
+        } else {
+          delete target.topic.style;
+        }
+      }
+    });
+    return sameDepthIds.length;
+  },
+
+  setTopicStructure: (id, structure) => {
+    get().mutate(t('mutations.setStructure'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      const found = findTopicWithParent(ds.rootTopic, id);
+      if (found) found.topic.structure = structure;
+    });
+  },
+
+  toggleMarker: (topicId, markerId) => {
+    const groups = getAllCustomGroups(get().workbook);
+    get().mutate(t('mutations.toggleMarker'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      const found = findTopicWithParent(ds.rootTopic, topicId);
+      if (!found) return;
+      toggleMarkerOnTopic(found.topic, markerId, groups);
+      const customGrp = groups.find((g) => g.markers.some((m) => m.id === markerId));
+      if (customGrp) {
+        const markerDef = customGrp.markers.find((m) => m.id === markerId);
+        if (markerDef) {
+          if (!draft.embeddedCustomMarkers) draft.embeddedCustomMarkers = [];
+          let targetGrp = draft.embeddedCustomMarkers.find((g) => g.id === customGrp.id);
+          if (!targetGrp) {
+            targetGrp = { ...customGrp, markers: [] };
+            draft.embeddedCustomMarkers.push(targetGrp);
+          }
+          if (!targetGrp.markers.some((m) => m.id === markerDef.id)) {
+            targetGrp.markers.push(markerDef);
+          }
+        }
+      }
+    });
+  },
+
+  cycleMarker: (topicId, markerId) => {
+    const groups = getAllCustomGroups(get().workbook);
+    let nextId: string | null = null;
+    get().mutate(t('mutations.cycleMarker'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      const found = findTopicWithParent(ds.rootTopic, topicId);
+      if (!found) return;
+      nextId = cycleMarkerOnTopic(found.topic, markerId, groups);
+    });
+    return nextId;
+  },
+
+  addLabel: (topicId, label) => {
+    const clean = label.trim();
+    if (!clean) return;
+    get().mutate(t('mutations.addLabel'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      const found = findTopicWithParent(ds.rootTopic, topicId);
+      if (!found) return;
+      const cur = found.topic.labels || [];
+      if (!cur.includes(clean)) found.topic.labels = [...cur, clean];
+    });
+  },
+
+  removeLabel: (topicId, index) => {
+    get().mutate(t('mutations.removeLabel'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      const found = findTopicWithParent(ds.rootTopic, topicId);
+      if (found?.topic.labels) {
+        found.topic.labels.splice(index, 1);
+      }
+    });
+  },
+
+  setNotes: (topicId, plain, markdown) => {
+    get().mutate(t('mutations.editNote'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      const found = findTopicWithParent(ds.rootTopic, topicId);
+      if (!found) return;
+      const content = (markdown ?? plain).trim();
+      if (content) {
+        found.topic.notes = {
+          plain: plain || content,
+          markdown: markdown ?? plain
+        };
+      } else {
+        delete found.topic.notes;
+      }
+    });
+  },
+
+  setHref: (topicId, href) => {
+    get().mutate(t('mutations.editHref'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      const found = findTopicWithParent(ds.rootTopic, topicId);
+      if (!found) return;
+      if (href.trim()) found.topic.href = href.trim();
+      else delete found.topic.href;
+    });
+  },
+
+  setTopicLink: (topicId, targetRef) => {
+    get().mutate(t('mutations.editTopicLink'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      const found = findTopicWithParent(ds.rootTopic, topicId);
+      if (!found) return;
+      if (targetRef && targetRef.trim()) found.topic.topicLinkId = targetRef.trim();
+      else delete found.topic.topicLinkId;
+    });
+  },
+
+  navigateToTopicLink: (targetRef) => {
+    const clean = targetRef.trim();
+    if (!clean) return false;
+    const wb = get().workbook;
+    let sheetId: string | undefined;
+    let topicId = clean;
+    if (clean.includes('#')) {
+      const [sId, tId] = clean.split('#');
+      sheetId = sId;
+      topicId = tId;
+    }
+
+    if (sheetId) {
+      const targetSheet = wb.sheets.find((s) => s.id === sheetId);
+      if (targetSheet && findTopicWithParent(targetSheet.rootTopic, topicId)) {
+        if (wb.activeSheetId !== targetSheet.id) {
+          get().switchSheet(targetSheet.id);
+        }
+        get().revealAndSelectTopic(topicId);
+        return true;
+      }
+    }
+
+    // Fallback: search across all sheets by topicId
+    for (const s of wb.sheets) {
+      if (findTopicWithParent(s.rootTopic, topicId)) {
+        if (wb.activeSheetId !== s.id) {
+          get().switchSheet(s.id);
+        }
+        get().revealAndSelectTopic(topicId);
+        return true;
+      }
+    }
+    return false;
+  },
+
+  setImage: (topicId, image, resource) => {
+    get().mutate(t('mutations.editImage'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      const found = findTopicWithParent(ds.rootTopic, topicId);
+      if (!found) return;
+      if (image) {
+        if (resource) draft.resources[image.resourceId] = resource;
+        found.topic.image = image;
+      } else {
+        delete found.topic.image;
+      }
+    });
+  },
+
+  setCallout: (topicId, patch) => {
+    get().mutate(t('mutations.editCallout'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      const found = findTopicWithParent(ds.rootTopic, topicId);
+      if (!found) return;
+      if (patch === null) {
+        delete found.topic.callout;
+        return;
+      }
+      const prev = found.topic.callout;
+      const nextTitle = patch.title !== undefined ? patch.title : prev?.title || t('defaults.callout');
+      if (!nextTitle.trim()) {
+        delete found.topic.callout;
+        return;
+      }
+      found.topic.callout = {
+        id: prev?.id || makeId('cal'),
+        ...prev,
+        ...patch,
+        title: nextTitle
+      };
+    });
+  },
+
+  setEquation: (topicId, latex) => {
+    get().mutate(t('mutations.editEquation'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      const found = findTopicWithParent(ds.rootTopic, topicId);
+      if (!found) return;
+      if (latex && latex.trim()) {
+        found.topic.equation = { latex: latex.trim(), displayMode: true };
+      } else {
+        delete found.topic.equation;
+      }
+    });
+  },
+
+  addAttachment: (topicId, attachment, resource) => {
+    get().mutate(t('mutations.editAttachment'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      const found = findTopicWithParent(ds.rootTopic, topicId);
+      if (!found) return;
+      draft.resources[attachment.resourceId] = resource;
+      if (!found.topic.attachments) found.topic.attachments = [];
+      found.topic.attachments.push(attachment);
+    });
+  },
+
+  removeAttachment: (topicId, attachmentId) => {
+    get().mutate(t('mutations.editAttachment'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      const found = findTopicWithParent(ds.rootTopic, topicId);
+      if (!found?.topic.attachments) return;
+      found.topic.attachments = found.topic.attachments.filter((a) => a.id !== attachmentId);
+      if (found.topic.attachments.length === 0) {
+        delete found.topic.attachments;
+      }
+    });
+  },
+
+  setTopicTask: (topicId, patch) => {
+    get().mutate(t('mutations.editTask'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      const found = findTopicWithParent(ds.rootTopic, topicId);
+      if (!found) return;
+      if (patch === null) {
+        delete found.topic.task;
+        return;
+      }
+      const next: TopicTask = { ...(found.topic.task || {}), ...patch };
+      // Normalize progress & status consistency
+      if (patch.progress !== undefined) {
+        const clamped = Math.max(0, Math.min(100, Math.round(patch.progress)));
+        next.progress = clamped;
+        if (patch.status === undefined) {
+          if (clamped >= 100) next.status = 'done';
+          else if (clamped > 0 && (!next.status || next.status === 'todo' || next.status === 'done')) {
+            next.status = 'in-progress';
+          } else if (clamped === 0 && next.status === 'done') {
+            next.status = 'todo';
+          }
+        }
+      } else if (patch.status !== undefined) {
+        if (patch.status === 'done') next.progress = 100;
+        else if (patch.status === 'todo' && (next.progress === undefined || next.progress === 100)) {
+          next.progress = 0;
+        } else if (patch.status === 'in-progress' && (!next.progress || next.progress === 100)) {
+          next.progress = 50;
+        }
+      }
+      if (!next.status) next.status = 'todo';
+      found.topic.task = next;
+    });
+  },
+
+  batchSetTaskStatus: (topicIds, status) => {
+    if (topicIds.length === 0) return;
+    get().mutate(t('mutations.editTask'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      for (const id of topicIds) {
+        const found = findTopicWithParent(ds.rootTopic, id);
+        if (!found) continue;
+        const prev = found.topic.task || {};
+        found.topic.task = {
+          ...prev,
+          status,
+          progress: status === 'done' ? 100 : status === 'todo' ? 0 : prev.progress ?? 50
+        };
+      }
+    });
+  },
+
+  addTopicComment: (topicId, content, author = 'Me') => {
+    const clean = content.trim();
+    if (!clean) return;
+    get().mutate(t('mutations.editComment'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      const found = findTopicWithParent(ds.rootTopic, topicId);
+      if (!found) return;
+      if (!found.topic.comments) found.topic.comments = [];
+      found.topic.comments.push({
+        id: makeId('cmt'),
+        author: author.trim() || 'Me',
+        content: clean,
+        createdAt: new Date().toISOString(),
+        resolved: false
+      });
+    });
+  },
+
+  toggleResolveComment: (topicId, commentId) => {
+    get().mutate(t('mutations.editComment'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      const found = findTopicWithParent(ds.rootTopic, topicId);
+      const cmt = found?.topic.comments?.find((c) => c.id === commentId);
+      if (cmt) cmt.resolved = !cmt.resolved;
+    });
+  },
+
+  deleteTopicComment: (topicId, commentId) => {
+    get().mutate(t('mutations.editComment'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      const found = findTopicWithParent(ds.rootTopic, topicId);
+      if (!found?.topic.comments) return;
+      found.topic.comments = found.topic.comments.filter((c) => c.id !== commentId);
+      if (found.topic.comments.length === 0) delete found.topic.comments;
+    });
+  },
+
+  insertChildrenFromList: (topicId, titles) => {
+    const cleanTitles = titles.map((s) => s.trim()).filter(Boolean);
+    if (cleanTitles.length === 0) return 0;
+    get().mutate(t('mutations.addChild'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      const found = findTopicWithParent(ds.rootTopic, topicId);
+      if (!found) return;
+      found.topic.folded = false;
+      for (const title of cleanTitles) {
+        found.topic.children.attached.push(createTopic(title));
+      }
+    });
+    return cleanTitles.length;
+  },
+
+  copySelected: () => {
+    const sheet = getActiveSheetFromWorkbook(get().workbook);
+    const topIds = pruneDescendantTopicIds(sheet.rootTopic, get().selectedTopicIds);
+    const copied: Topic[] = [];
+    for (const id of topIds) {
+      const found = findTopicWithParent(sheet.rootTopic, id);
+      if (found) copied.push(cloneSubtreeWithNewIds(found.topic));
+    }
+    if (copied.length > 0) {
+      const textSig = serializeTopicsToIndentedText(copied).trim();
+      set({ clipboardTopics: copied, clipboardTextSignature: textSig });
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        void navigator.clipboard.writeText(textSig).catch(() => {
+          // ignore permission errors
+        });
+      }
+    }
+  },
+
+  cutSelected: () => {
+    get().copySelected();
+    get().deleteSelected();
+  },
+
+  pasteToSelected: (externalText) => {
+    const s = get();
+    const sheet = getActiveSheetFromWorkbook(s.workbook);
+    const targetId = s.selectedTopicIds[0] || sheet.rootTopic.id;
+
+    const cleanExt = externalText?.trim() || '';
+    let toInsert: Topic[] = [];
+
+    if (
+      s.clipboardTopics.length > 0 &&
+      (!cleanExt || cleanExt === s.clipboardTextSignature)
+    ) {
+      toInsert = s.clipboardTopics.map(cloneSubtreeWithNewIds);
+    } else if (cleanExt) {
+      toInsert = parseIndentedTextToTopics(cleanExt);
+    }
+    if (toInsert.length === 0) return;
+
+    get().mutate(t('mutations.pasteTopic'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      const found = findTopicWithParent(ds.rootTopic, targetId);
+      if (!found) return;
+      found.topic.folded = false;
+      found.topic.children.attached.push(...toInsert);
+    });
+  },
+
+  switchSheet: (sheetId) => {
+    const wb = get().workbook;
+    const target = wb.sheets.find((s) => s.id === sheetId);
+    if (!target) return;
+    set({
+      workbook: { ...wb, activeSheetId: sheetId },
+      selectedTopicIds: [target.rootTopic.id],
+      selectedBoundary: null,
+      selectedSummary: null,
+      selectedRelationshipId: null,
+      editingTopicId: null
+    });
+    useUIStore.getState().setDrillRootTopicId(null);
+    emitWorkbookEvent('sheetChange');
+    emitWorkbookEvent('selectionChange');
+  },
+
+  addSheet: () => {
+    const idx = get().workbook.sheets.length + 1;
+    const newSheet = createDefaultSheet(t('defaults.sheetName', { n: idx }));
+    get().mutate(t('mutations.addSheet'), (draft) => {
+      draft.sheets.push(newSheet);
+      draft.activeSheetId = newSheet.id;
+    });
+    set({ selectedTopicIds: [newSheet.rootTopic.id], editingTopicId: null });
+    emitWorkbookEvent('sheetChange');
+  },
+
+  renameSheet: (sheetId, title) => {
+    const clean = title.trim();
+    if (!clean) return;
+    get().mutate(t('mutations.renameSheet'), (draft) => {
+      const s = draft.sheets.find((x) => x.id === sheetId);
+      if (s) s.title = clean;
+    });
+  },
+
+  duplicateSheet: (sheetId) => {
+    const src = get().workbook.sheets.find((x) => x.id === sheetId);
+    if (!src) return;
+    const dup: Sheet = {
+      ...structuredClone(src),
+      id: makeId('sheet'),
+      title: t('defaults.sheetCopy', { title: src.title }),
+      rootTopic: cloneSubtreeWithNewIds(src.rootTopic),
+      relationships: []
+    };
+    get().mutate(t('mutations.duplicateSheet'), (draft) => {
+      draft.sheets.push(dup);
+      draft.activeSheetId = dup.id;
+    });
+    set({ selectedTopicIds: [dup.rootTopic.id] });
+    emitWorkbookEvent('sheetChange');
+  },
+
+  deleteSheet: (sheetId) => {
+    if (get().workbook.sheets.length <= 1) return;
+    let nextActiveId = '';
+    let nextRootId = '';
+    get().mutate(t('mutations.deleteSheet'), (draft) => {
+      const idx = draft.sheets.findIndex((s) => s.id === sheetId);
+      if (idx === -1) return;
+      draft.sheets.splice(idx, 1);
+      const fallback = draft.sheets[Math.max(0, idx - 1)];
+      draft.activeSheetId = fallback.id;
+      nextActiveId = fallback.id;
+      nextRootId = fallback.rootTopic.id;
+    });
+    if (nextActiveId) {
+      set({ selectedTopicIds: [nextRootId] });
+      emitWorkbookEvent('sheetChange');
+    }
+  },
+
+  setSheetConfig: (patch) => {
+    get().mutate(t('mutations.updateSheetConfig'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      Object.assign(ds, patch);
+    });
+  },
+
+  loadWorkbook: (wb, docTitle) => {
+    commandManager.clear();
+    const sheet = getActiveSheetFromWorkbook(wb);
+    const derivedTitle =
+      docTitle ||
+      (wb.filePath
+        ? wb.filePath.split(/[/\\]/).pop()?.replace(/\.[^.]+$/, '')
+        : undefined) ||
+      sheet.rootTopic.title ||
+      t('defaults.untitledMap');
+
+    if (wb.embeddedCustomMarkers && wb.embeddedCustomMarkers.length > 0) {
+      useMarkerStore.getState().archiveImportedGroups(wb.embeddedCustomMarkers);
+    }
+
+    set({
+      workbook: wb,
+      docTitle: derivedTitle,
+      dirty: false,
+      canUndo: false,
+      canRedo: false,
+      selectedTopicIds: [sheet.rootTopic.id],
+      selectedBoundary: null,
+      selectedSummary: null,
+      selectedRelationshipId: null,
+      editingTopicId: null
+    });
+    useUIStore.getState().setDrillRootTopicId(null);
+    emitWorkbookEvent('change');
+    emitWorkbookEvent('sheetChange');
+    scheduleDraftAndAutoSave(get);
+  },
+
+  saveWorkbook: async (saveAs = false, opts) => {
+    const s = get();
+    const adapter = getPlatformAdapter();
+    const availableCustomGroups = getAllCustomGroups(s.workbook);
+    const includeHook = useUIStore.getState().mmIncludeHookDefault;
+    const xml = exportToFreeMindMM(s.workbook, {
+      includeHook,
+      availableCustomGroups
+    });
+
+    const targetFolderRelPath =
+      opts?.targetFolderRelPath ??
+      (!s.workbook.filePath ? useWorkspaceStore.getState().activeFolderRelPath : undefined);
+
+    const res = await adapter.saveFile(`${s.docTitle}.mm`, xml, {
+      existingPath: s.workbook.filePath,
+      saveAs,
+      ext: '.mm',
+      mimeType: 'application/xml;charset=utf-8',
+      targetFolderRelPath
+    });
+    if (!res) return false;
+
+    const nowIso = new Date().toISOString();
+    const updatedWb: Workbook = {
+      ...s.workbook,
+      filePath: res.filePath || res.savedName,
+      sourceFormat: 'mm'
+    };
+    const nextTitle = res.savedName.replace(/\.[^.]+$/, '');
+
+    set({
+      dirty: false,
+      lastSavedAt: nowIso,
+      docTitle: nextTitle,
+      workbook: updatedWb
+    });
+
+    useWorkspaceStore.getState().recordSnapshot(updatedWb, nextTitle, xml);
+    void useWorkspaceStore.getState().refreshWorkspace();
+
+    if (!opts?.silent) {
+      useUIStore.getState().showToast(t('toasts.saved', { name: res.savedName }));
+    }
+    return true;
+  },
+
+  createManualSnapshot: () => {
+    const s = get();
+    const availableCustomGroups = getAllCustomGroups(s.workbook);
+    const xml = exportToFreeMindMM(s.workbook, {
+      includeHook: true,
+      availableCustomGroups
+    });
+    useWorkspaceStore.getState().recordSnapshot(s.workbook, s.docTitle, xml);
+    useUIStore.getState().showToast(t('toasts.snapshotCreated'));
+  },
+
+  restoreFromSnapshotXml: (xmlContent, docTitle, filePath) => {
+    const wb = importFromFreeMindMM(xmlContent, filePath);
+    get().loadWorkbook(wb, docTitle);
+    set({ dirty: true });
+    useUIStore.getState().closeAllModals();
+    useUIStore.getState().showToast(t('toasts.snapshotRestored', { title: docTitle }));
+  },
+
+  restoreDraftIfAvailable: () => {
+    try {
+      if (typeof localStorage === 'undefined') return false;
+      const raw = localStorage.getItem(AUTOSAVE_DRAFT_KEY);
+      if (!raw) return false;
+      const parsed = JSON.parse(raw) as {
+        workbook?: Workbook;
+        docTitle?: string;
+        dirty?: boolean;
+      };
+      if (parsed?.workbook && Array.isArray(parsed.workbook.sheets) && parsed.workbook.sheets.length > 0) {
+        get().loadWorkbook(parsed.workbook, parsed.docTitle);
+        set({ dirty: Boolean(parsed.dirty) });
+        return true;
+      }
+    } catch {
+      // ignore corrupted draft
+    }
+    return false;
+  },
+
+  openWorkbookFromPicker: async () => {
+    const adapter = getPlatformAdapter();
+    const picked = await adapter.openFile();
+    if (!picked) return false;
+    await get().openWorkbookFromBytes(picked.data, picked.fileName, picked.filePath);
+    if (picked.filePath) {
+      await adapter.addRecentFile(picked.filePath);
+      void useWorkspaceStore.getState().refreshWorkspace();
+    }
+    return true;
+  },
+
+  openWorkspaceFile: async (targetPath) => {
+    const adapter = getPlatformAdapter();
+    if (!adapter.readWorkspaceFile) return false;
+    try {
+      const res = await adapter.readWorkspaceFile(targetPath);
+      await get().openWorkbookFromBytes(res.data, res.fileName, res.filePath || targetPath);
+      await adapter.addRecentFile(res.filePath || targetPath);
+      void useWorkspaceStore.getState().refreshWorkspace();
+      const ui = useUIStore.getState();
+      ui.closeAllModals();
+      return true;
+    } catch (err) {
+      useUIStore
+        .getState()
+        .showToast(
+          t('toasts.openFailed', {
+            err: err instanceof Error ? err.message : String(err)
+          })
+        );
+      return false;
+    }
+  },
+
+  openWorkbookFromBytes: async (data, fileName, filePath) => {
+    const textProbe = typeof data === 'string' ? data : new TextDecoder().decode(data);
+    if (fileName.toLowerCase().endsWith('.mfenc') || isEncryptedMindFlowyEnvelope(textProbe)) {
+      let hint: string | undefined;
+      try {
+        const parsed = JSON.parse(textProbe) as { hint?: string };
+        hint = parsed.hint;
+      } catch {
+        // ignore
+      }
+      useUIStore.getState().openDecryptModal({
+        raw: textProbe,
+        fileName,
+        filePath,
+        hint
+      });
+      return;
+    }
+    const wb = await codecRegistry.importFile(data, fileName);
+    wb.filePath = filePath || fileName;
+    get().loadWorkbook(wb, fileName.replace(/\.[^.]+$/, ''));
+    const ui = useUIStore.getState();
+    ui.closeAllModals();
+    ui.showToast(t('toasts.fileOpened', { name: fileName }));
+  }
+}));
