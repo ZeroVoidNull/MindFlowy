@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Self-hosted multi-user cloud workspaces, team spaces, live SSE sync, 3-way conflict resolution, OIDC/SSO, TOTP 2FA, audit logs, deep links (`mindflowy://`), and user-configurable local storage policies.
 - Refreshed MindFlowy brand icons (`resources/icon*.png`, `resources/icon*.svg`, `public/favicon*.svg`, and `BrandLogo`).
 
+### Changed
+- Upgraded Electron (`34` → `45`), `electron-vite` (`3` → `6`), `vitest` (`3` → `5`), `lucide-react` (`0.475` → `1.91`), `fast-xml-parser` (`4` → `5`), `nanoid` (`5` → `6`), `@vitejs/plugin-react` (`4` → `5`), `esbuild` (`0.25` → `0.28`), `@types/react` (`19.3.3`), Docker base image (`node:25-alpine`), and GitHub Actions workflows.
+
 ### Fixed
 - Fixed Windows TitleBar layout collision where right-side controls and window buttons overlapped the centered view switcher ("Kanban" / "AI Assistant") on `1280px` and `1536px` viewports.
 - Fixed right InspectorPanel segmented tab truncation (`样.` / `任.` / `画.` / `标.`) by compacting full-width segmented tab padding and sizing.
