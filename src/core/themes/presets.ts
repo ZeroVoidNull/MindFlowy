@@ -419,6 +419,35 @@ export function getUserThemes(): ThemeConfig[] {
   return Array.from(userThemes.values());
 }
 
+export function replaceUserThemes(themes: ThemeConfig[]): void {
+  ensureUserThemesLoaded();
+  userThemes.clear();
+  for (const th of themes) {
+    if (th && typeof th.id === 'string' && th.root && th.mainBranch) {
+      userThemes.set(th.id, structuredClone(th));
+    }
+  }
+  persistUserThemes();
+}
+
+export function mergeUserThemeLists(
+  primary: ThemeConfig[],
+  secondary: ThemeConfig[]
+): ThemeConfig[] {
+  const map = new Map<string, ThemeConfig>();
+  for (const th of secondary) {
+    if (th && typeof th.id === 'string' && th.root && th.mainBranch) {
+      map.set(th.id, structuredClone(th));
+    }
+  }
+  for (const th of primary) {
+    if (th && typeof th.id === 'string' && th.root && th.mainBranch) {
+      map.set(th.id, structuredClone(th));
+    }
+  }
+  return Array.from(map.values());
+}
+
 export function isUserTheme(themeId: string): boolean {
   ensureUserThemesLoaded();
   return userThemes.has(themeId);

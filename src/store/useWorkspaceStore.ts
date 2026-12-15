@@ -7,6 +7,7 @@ import type { Workbook } from '../core/model/types';
 import { getPlatformAdapter } from '../platform';
 import type { VersionSnapshot, WorkspaceEntry } from '../platform/adapter';
 import { broadcastWindowSync } from '../window/windowSync';
+import { useRemoteServerStore } from './useRemoteServerStore';
 
 const FAVORITES_KEY = 'mf_favorite_files_v1';
 const SNAPSHOTS_KEY = 'mf_version_snapshots_v1';
@@ -54,6 +55,13 @@ function writeSnapshots(list: VersionSnapshot[]): void {
   }
 }
 
+function isUsingDesktopRemoteWorkspace(): boolean {
+  const adapter = getPlatformAdapter();
+  if (adapter.kind !== 'electron') return false;
+  const remote = useRemoteServerStore.getState();
+  return remote.activeWorkspaceScope === 'remote' && remote.isRemoteConnected();
+}
+
 export interface WorkspaceStoreState {
   workspaceInfo: { rootPath: string; label: string; canChangeRoot: boolean };
   entries: WorkspaceEntry[];
@@ -67,6 +75,7 @@ export interface WorkspaceStoreState {
   activeFolderRelPath: string;
 
   refreshWorkspace: () => Promise<void>;
+  refreshSnapshots: () => Promise<void>;
   chooseWorkspaceDirectory: () => Promise<boolean>;
   createFolder: (folderRelPath: string) => Promise<boolean>;
   renameEntry: (
@@ -76,6 +85,9 @@ export interface WorkspaceStoreState {
   duplicateFile: (targetPath: string) => Promise<{ newPath: string; newName: string } | null>;
   deleteEntry: (targetPath: string) => Promise<boolean>;
   revealEntry: (targetPath: string) => Promise<void>;
+
+  pushLocalFileToRemote: (localPath: string, remoteFolderRelPath?: string) => Promise<string | null>;
+  pullRemoteFileToLocal: (remotePath: string, localFolderRelPath?: string) => Promise<string | null>;
 
   toggleFavorite: (filePath: string) => void;
   removeRecent: (filePath: string) => Promise<void>;
@@ -107,10 +119,57 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => ({
   expandedFolders: {},
   activeFolderRelPath: '',
 
+  refreshSnapshots: async () => {
+    try {
+      const list = await useRemoteServerStore
+        .getState()
+        .loadSyncedSnapshots(readSnapshots());
+      set({ snapshots: list });
+    } catch {
+      // keep existing snapshots
+    }
+  },
+
   refreshWorkspace: async () => {
     const adapter = getPlatformAdapter();
     set({ loading: true });
     try {
+      // Desktop connected to self-hosted remote workspace
+      if (isUsingDesktopRemoteWorkspace()) {
+        const remote = useRemoteServerStore.getState();
+        const client = remote.getConnectedClient();
+        if (client) {
+          const profile = remote.getActiveProfile();
+          const activeSpace = remote.getActiveTeamSpace();
+          const entries = await client.listEntries(remote.activeRemoteSpaceId);
+          const userLabel = remote.currentUser
+            ? ` · ${remote.currentUser.displayName || remote.currentUser.username}`
+            : '';
+          const info = {
+            rootPath: profile?.url || 'remote',
+            label: activeSpace
+              ? `${profile?.name || '自部署云端'} · ${activeSpace.name}`
+              : `${profile?.name || '自部署云端'}${userLabel}`,
+            canChangeRoot: false
+          };
+          set((s) => {
+            const nextExpanded = { ...s.expandedFolders };
+            for (const e of entries) {
+              if (e.kind === 'directory' && nextExpanded[e.relPath] === undefined) {
+                nextExpanded[e.relPath] = true;
+              }
+            }
+            return {
+              workspaceInfo: info,
+              entries,
+              favoritePaths: readFavorites(),
+              expandedFolders: nextExpanded
+            };
+          });
+          return;
+        }
+      }
+
       // Seed default sample in Browser-Local mode on first visit so workspace isn't blank
       if (
         adapter.kind === 'browser-local' &&
@@ -140,6 +199,21 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => ({
         adapter.getRecentFiles()
       ]);
 
+      const remoteState = useRemoteServerStore.getState();
+      const activeTeamSpace = remoteState.getActiveTeamSpace();
+      const enrichedInfo =
+        adapter.kind === 'server' && activeTeamSpace
+          ? {
+              ...info,
+              label: activeTeamSpace.name
+            }
+          : adapter.kind === 'server' && remoteState.currentUser
+            ? {
+                ...info,
+                label: `${remoteState.currentUser.displayName || remoteState.currentUser.username} (@${remoteState.currentUser.username})`
+              }
+            : info;
+
       set((s) => {
         const nextExpanded = { ...s.expandedFolders };
         for (const e of entries) {
@@ -148,7 +222,7 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => ({
           }
         }
         return {
-          workspaceInfo: info,
+          workspaceInfo: enrichedInfo,
           entries,
           recentFiles,
           favoritePaths: readFavorites(),
@@ -167,18 +241,34 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => ({
     if (!adapter.chooseWorkspaceRoot) return false;
     const chosen = await adapter.chooseWorkspaceRoot();
     if (!chosen) return false;
+    // Keep mindmaps custom storage directory in sync with workspace root
+    const api = typeof window !== 'undefined' ? window.electronAPI : undefined;
+    if (api?.storagePolicyUpdate) {
+      await api.storagePolicyUpdate({ mindmaps: { localDir: chosen } }).catch(() => {});
+      await useRemoteServerStore.getState().refreshStoragePolicy();
+    }
     set({ activeFolderRelPath: '' });
     await get().refreshWorkspace();
     broadcastWindowSync({ domain: 'workspace-refresh' });
+    broadcastWindowSync({ domain: 'storage-policy-refresh' });
     return true;
   },
 
   createFolder: async (folderRelPath) => {
-    const adapter = getPlatformAdapter();
-    if (!adapter.createWorkspaceFolder) return false;
     const clean = folderRelPath.trim().replace(/^\/+|\/+$/g, '');
     if (!clean) return false;
-    const ok = await adapter.createWorkspaceFolder(clean);
+
+    let ok = false;
+    if (isUsingDesktopRemoteWorkspace()) {
+      const client = useRemoteServerStore.getState().getConnectedClient();
+      if (!client) return false;
+      ok = await client.createFolder(clean);
+    } else {
+      const adapter = getPlatformAdapter();
+      if (!adapter.createWorkspaceFolder) return false;
+      ok = await adapter.createWorkspaceFolder(clean);
+    }
+
     if (ok) {
       set((s) => ({
         expandedFolders: { ...s.expandedFolders, [clean]: true },
@@ -191,14 +281,21 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => ({
   },
 
   renameEntry: async (targetPath, newName) => {
-    const adapter = getPlatformAdapter();
-    if (!adapter.renameWorkspaceEntry) return null;
-    const res = await adapter.renameWorkspaceEntry(targetPath, newName);
+    let res: { newPath: string; newName: string } | null = null;
+    if (isUsingDesktopRemoteWorkspace()) {
+      const client = useRemoteServerStore.getState().getConnectedClient();
+      if (!client) return null;
+      res = await client.renameEntry(targetPath, newName).catch(() => null);
+    } else {
+      const adapter = getPlatformAdapter();
+      if (!adapter.renameWorkspaceEntry) return null;
+      res = await adapter.renameWorkspaceEntry(targetPath, newName);
+    }
+
     if (res) {
-      // Update favorites if renamed
       const favs = get().favoritePaths;
       if (favs.includes(targetPath)) {
-        const nextFavs = favs.map((f) => (f === targetPath ? res.newPath : f));
+        const nextFavs = favs.map((f) => (f === targetPath ? res!.newPath : f));
         writeFavorites(nextFavs);
         set({ favoritePaths: nextFavs });
       }
@@ -209,9 +306,17 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => ({
   },
 
   duplicateFile: async (targetPath) => {
-    const adapter = getPlatformAdapter();
-    if (!adapter.duplicateWorkspaceFile) return null;
-    const res = await adapter.duplicateWorkspaceFile(targetPath);
+    let res: { newPath: string; newName: string } | null = null;
+    if (isUsingDesktopRemoteWorkspace()) {
+      const client = useRemoteServerStore.getState().getConnectedClient();
+      if (!client) return null;
+      res = await client.duplicateFile(targetPath).catch(() => null);
+    } else {
+      const adapter = getPlatformAdapter();
+      if (!adapter.duplicateWorkspaceFile) return null;
+      res = await adapter.duplicateWorkspaceFile(targetPath);
+    }
+
     if (res) {
       await get().refreshWorkspace();
       broadcastWindowSync({ domain: 'workspace-refresh' });
@@ -220,9 +325,18 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => ({
   },
 
   deleteEntry: async (targetPath) => {
-    const adapter = getPlatformAdapter();
-    if (!adapter.deleteWorkspaceEntry) return false;
-    const ok = await adapter.deleteWorkspaceEntry(targetPath);
+    let ok = false;
+    if (isUsingDesktopRemoteWorkspace()) {
+      const client = useRemoteServerStore.getState().getConnectedClient();
+      if (!client) return false;
+      await client.deleteEntry(targetPath);
+      ok = true;
+    } else {
+      const adapter = getPlatformAdapter();
+      if (!adapter.deleteWorkspaceEntry) return false;
+      ok = await adapter.deleteWorkspaceEntry(targetPath);
+    }
+
     if (ok) {
       const nextFavs = get().favoritePaths.filter(
         (f) => f !== targetPath && !f.startsWith(`${targetPath}/`)
@@ -243,8 +357,44 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => ({
   },
 
   revealEntry: async (targetPath) => {
+    if (isUsingDesktopRemoteWorkspace()) return;
     const adapter = getPlatformAdapter();
     await adapter.revealInFileManager?.(targetPath);
+  },
+
+  pushLocalFileToRemote: async (localPath, remoteFolderRelPath) => {
+    const adapter = getPlatformAdapter();
+    const client = useRemoteServerStore.getState().getConnectedClient();
+    if (adapter.kind !== 'electron' || !adapter.readWorkspaceFile || !client) return null;
+
+    const opened = await adapter.readWorkspaceFile(localPath);
+    const leaf = opened.fileName || localPath.split(/[/\\]/).pop() || 'document.mm';
+    const cleanFolder = (remoteFolderRelPath || '').trim().replace(/^\/+|\/+$/g, '');
+    const targetRel = cleanFolder ? `${cleanFolder}/${leaf}` : leaf;
+    await client.writeFile(targetRel, opened.data);
+    if (isUsingDesktopRemoteWorkspace()) {
+      await get().refreshWorkspace();
+    }
+    return targetRel;
+  },
+
+  pullRemoteFileToLocal: async (remotePath, localFolderRelPath) => {
+    const adapter = getPlatformAdapter();
+    const client = useRemoteServerStore.getState().getConnectedClient();
+    if (adapter.kind !== 'electron' || !client) return null;
+
+    const { data } = await client.readFileWithMeta(remotePath);
+    const parts = remotePath.split('/');
+    const fileName = parts[parts.length - 1] || 'document.mm';
+    const parentFolder = localFolderRelPath ?? parts.slice(0, -1).join('/');
+    const saved = await adapter.saveFile(fileName, data, {
+      targetFolderRelPath: parentFolder
+    });
+    if (!saved) return null;
+    if (!isUsingDesktopRemoteWorkspace()) {
+      await get().refreshWorkspace();
+    }
+    return saved.filePath || saved.savedName;
   },
 
   toggleFavorite: (filePath) => {
@@ -300,19 +450,22 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => ({
       size: new Blob([xmlContent]).size,
       xmlContent
     };
-    const next = [snap, ...get().snapshots.filter((x) => x.xmlContent !== xmlContent)].slice(0, 15);
+    const next = [snap, ...get().snapshots.filter((x) => x.xmlContent !== xmlContent)].slice(0, 60);
     writeSnapshots(next);
     set({ snapshots: next });
+    void useRemoteServerStore.getState().persistSnapshotAsset(snap);
   },
 
   deleteSnapshot: (id) => {
     const next = get().snapshots.filter((s) => s.id !== id);
     writeSnapshots(next);
     set({ snapshots: next });
+    void useRemoteServerStore.getState().deleteSnapshotAsset(id);
   },
 
   clearSnapshots: () => {
     writeSnapshots([]);
     set({ snapshots: [] });
+    void useRemoteServerStore.getState().clearSnapshotAssets();
   }
 }));

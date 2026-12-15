@@ -28,6 +28,7 @@ export interface UIPrefsSyncPatch {
   canvasRightClickMode?: CanvasRightClickMode;
   mmIncludeHookDefault?: boolean;
   autoSaveEnabled?: boolean;
+  accountFeaturesEnabled?: boolean;
   resetAll?: boolean;
 }
 
@@ -44,6 +45,8 @@ export type WindowSyncMessage =
   | { domain: 'markers-reload' }
   | { domain: 'plugins-reload' }
   | { domain: 'workspace-refresh' }
+  | { domain: 'remote-server-refresh' }
+  | { domain: 'storage-policy-refresh' }
   | { domain: 'doc-meta'; docTitle: string; dirty: boolean }
   | { domain: 'doc-meta-request' };
 

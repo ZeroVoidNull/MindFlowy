@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { MindMapCanvas } from './components/canvas/MindMapCanvas';
 import { ErrorBoundary } from './components/layout/ErrorBoundary';
+import { LiveSyncBanner } from './components/layout/LiveSyncBanner';
 import { SheetTabs } from './components/layout/SheetTabs';
 import { TitleBar } from './components/layout/TitleBar';
 import { Toolbar } from './components/layout/Toolbar';
@@ -29,6 +30,8 @@ import { ServerFilesDrawer } from './components/panels/ServerFilesDrawer';
 import { SettingsModal } from './components/panels/SettingsModal';
 import { ShareModal } from './components/panels/ShareModal';
 import { ShortcutsModal } from './components/panels/ShortcutsModal';
+import { SyncConflictModal } from './components/panels/SyncConflictModal';
+import { TeamSpacesModal } from './components/panels/TeamSpacesModal';
 import { ThemeEditorModal } from './components/panels/ThemeEditorModal';
 import { UnsavedGuardModal } from './components/panels/UnsavedGuardModal';
 import { VersionHistoryModal } from './components/panels/VersionHistoryModal';
@@ -41,11 +44,18 @@ import {
   createEmptyWorkbook,
   createWorkbookFromTemplate
 } from './core/model/factory';
+import {
+  parseMindFlowyDeepLink,
+  parseWebQueryOpenParams,
+  parseWebSsoTicket
+} from './core/sync/deepLink';
+import type { RemoteSyncEvent } from './platform/remoteServerClient';
 import { useGlobalKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { initPlatformAdapter } from './platform';
 import { useAIStore } from './store/useAIStore';
 import { useMarkerStore } from './store/useMarkerStore';
 import { usePluginStore } from './store/usePluginStore';
+import { useRemoteServerStore } from './store/useRemoteServerStore';
 import { useUIStore, type ActiveModalKind } from './store/useUIStore';
 import { getActiveSheetFromWorkbook, useWorkbookStore } from './store/useWorkbookStore';
 import { useWorkspaceStore } from './store/useWorkspaceStore';
@@ -66,12 +76,132 @@ export const App: React.FC = () => {
   const setSplitOutlineWidth = useUIStore((s) => s.setSplitOutlineWidth);
   const toast = useUIStore((s) => s.toast);
   const openModalWindows = useUIStore((s) => s.openModalWindows);
+  const platformKind = useUIStore((s) => s.platformKind);
+  const accountFeaturesEnabled = useUIStore((s) => s.accountFeaturesEnabled);
   const docTitle = useWorkbookStore((s) => s.docTitle);
   const dirty = useWorkbookStore((s) => s.dirty);
+  const workbookFilePath = useWorkbookStore((s) => s.workbook.filePath);
+  const docOrigin = useWorkbookStore((s) => s.docOrigin);
+  const connectionStatus = useRemoteServerStore((s) => s.connectionStatus);
+  const activeServerId = useRemoteServerStore((s) => s.activeServerId);
   const appRef = useRef<HTMLDivElement | null>(null);
   const splitDragRef = useRef<{ startX: number; startW: number } | null>(null);
 
   useGlobalKeyboardShortcuts();
+
+  // Manage Live SSE stream + server-managed AI discovery whenever connected (Desktop opt-in & Web)
+  useEffect(() => {
+    const remoteAllowed = platformKind !== 'electron' || accountFeaturesEnabled;
+    if (!remoteAllowed) {
+      useRemoteServerStore.getState().stopLiveSyncSubscription();
+      if (useRemoteServerStore.getState().activeWorkspaceScope !== 'local') {
+        useRemoteServerStore.getState().setActiveWorkspaceScope('local');
+        void useWorkspaceStore.getState().refreshWorkspace();
+      }
+      void useAIStore.getState().loadServerAIConfig();
+      return;
+    }
+    if (connectionStatus !== 'connected') {
+      useRemoteServerStore.getState().stopLiveSyncSubscription();
+      void useAIStore.getState().loadServerAIConfig();
+      return;
+    }
+
+    useRemoteServerStore.getState().startLiveSyncSubscription();
+    void useAIStore.getState().loadServerAIConfig();
+
+    const handleSyncEvent = (ev: RemoteSyncEvent) => {
+      const wb = useWorkbookStore.getState();
+      useRemoteServerStore.getState().handleIncomingSyncEvent(ev, {
+        openDocPath: wb.workbook.filePath,
+        openDocScope: wb.docOrigin.scope,
+        openDocSpaceId: wb.docOrigin.spaceId,
+        openDocEtag: wb.docOrigin.etag,
+        onWorkspaceChanged: () => {
+          const rs = useRemoteServerStore.getState();
+          if (rs.getAssetPolicy('mindmaps') === 'sync' && !rs.activeRemoteSpaceId) {
+            void rs.runMindmapsBidirectionalSync().then(() => {
+              void useWorkspaceStore.getState().refreshWorkspace();
+            });
+          } else {
+            void useWorkspaceStore.getState().refreshWorkspace();
+          }
+        },
+        onAssetChanged: (cat) => {
+          if (cat === 'markers') void useMarkerStore.getState().loadFromPlatform();
+          if (cat === 'themes') void useRemoteServerStore.getState().syncThemesAsset();
+          if (cat === 'templates') void useRemoteServerStore.getState().refreshUserTemplates();
+          if (cat === 'history') void useWorkspaceStore.getState().refreshSnapshots();
+        }
+      });
+    };
+
+    const onWebEvent = (evt: Event) => {
+      const detail = (evt as CustomEvent<RemoteSyncEvent>).detail;
+      if (detail) handleSyncEvent(detail);
+    };
+    window.addEventListener('mf:remote-event', onWebEvent);
+    const unsubElectron = window.electronAPI?.onRemoteEvent?.((payload) => {
+      if (payload?.event) handleSyncEvent(payload.event);
+    });
+
+    // Trigger initial mindmaps bidirectional sync when policy is 'sync'
+    if (useRemoteServerStore.getState().getAssetPolicy('mindmaps') === 'sync') {
+      void useRemoteServerStore.getState().runMindmapsBidirectionalSync().then(() => {
+        void useWorkspaceStore.getState().refreshWorkspace();
+      });
+    }
+
+    return () => {
+      window.removeEventListener('mf:remote-event', onWebEvent);
+      unsubElectron?.();
+      useRemoteServerStore.getState().stopLiveSyncSubscription();
+    };
+  }, [connectionStatus, activeServerId, platformKind, accountFeaturesEnabled]);
+
+  // Soft edit lock / presence heartbeats while editing a writable cloud document
+  useEffect(() => {
+    if (
+      connectionStatus !== 'connected' ||
+      docOrigin.scope !== 'remote' ||
+      docOrigin.readOnly ||
+      !workbookFilePath
+    ) {
+      return;
+    }
+    const targetPath = workbookFilePath;
+    const targetSpaceId = docOrigin.spaceId ?? null;
+    void useRemoteServerStore.getState().sendPresenceHeartbeat(targetPath, true, targetSpaceId);
+    const timer = setInterval(() => {
+      void useRemoteServerStore.getState().sendPresenceHeartbeat(targetPath, true, targetSpaceId);
+    }, 20_000);
+    return () => {
+      clearInterval(timer);
+      void useRemoteServerStore.getState().sendPresenceHeartbeat(targetPath, false, targetSpaceId);
+    };
+  }, [connectionStatus, docOrigin.scope, docOrigin.spaceId, docOrigin.readOnly, workbookFilePath]);
+
+  // Open Web handoff URL (?mf_open=<path>&mf_space=<spaceId>&mf_topic=<topicId>) once connected
+  useEffect(() => {
+    if (connectionStatus !== 'connected' || typeof window === 'undefined') return;
+    if (window.electronAPI) return;
+    const params = parseWebQueryOpenParams(window.location.search);
+    if (!params?.filePath) return;
+    const cleanUrl = `${window.location.pathname}${window.location.hash}`;
+    window.history.replaceState({}, '', cleanUrl);
+    if (params.spaceId) {
+      useRemoteServerStore.getState().setActiveRemoteSpaceId(params.spaceId);
+    }
+    void useWorkbookStore
+      .getState()
+      .openWorkspaceFile(params.filePath, params.spaceId)
+      .then((ok) => {
+        if (ok && params.topicId) {
+          useWorkbookStore.getState().revealAndSelectTopic(params.topicId);
+          useUIStore.getState().requestFocusNode(params.topicId);
+        }
+      });
+  }, [connectionStatus]);
 
   // Keep independent Home window footer synced with current document title & dirty status
   useEffect(() => {
@@ -102,7 +232,7 @@ export const App: React.FC = () => {
 
     const iconLink = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
     if (iconLink) {
-      iconLink.href = workbench === 'dark' ? './favicon-light.svg' : './favicon-dark.svg';
+      iconLink.href = './favicon-dark.svg';
     }
 
     let metaTheme = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
@@ -134,16 +264,48 @@ export const App: React.FC = () => {
       const adapter = await initPlatformAdapter();
       useUIStore.getState().setPlatformInfo(adapter.kind, adapter.osPlatform);
 
-      if (adapter.kind === 'server' && adapter.isAuthRequired?.()) {
+      // Handle Self-Hosted Web OIDC/SSO callback ticket (?mf_sso_ticket=...)
+      if (adapter.kind === 'server' && typeof window !== 'undefined') {
+        const ssoTicket = parseWebSsoTicket(window.location.search);
+        if (ssoTicket) {
+          const cleanUrl = `${window.location.pathname}${window.location.hash}`;
+          window.history.replaceState({}, '', cleanUrl);
+          const ssoRes = await useRemoteServerStore.getState().webCompleteSsoTicket(ssoTicket);
+          if (ssoRes.ok) {
+            useUIStore.getState().showToast(t('toasts.authSuccess'));
+          } else if (ssoRes.requires2FA) {
+            useUIStore.getState().openModal('authModal');
+          } else if (ssoRes.error) {
+            useUIStore.getState().showToast(ssoRes.error);
+          }
+        }
+      }
+
+      await useRemoteServerStore.getState().initRemoteState();
+
+      // Auto-enable account features for existing Desktop users who already saved server profiles
+      if (adapter.kind === 'electron' && typeof localStorage !== 'undefined') {
+        const explicitPref = localStorage.getItem('mf_account_features_enabled');
+        if (explicitPref === null && useRemoteServerStore.getState().profiles.length > 0) {
+          useUIStore.getState().setAccountFeaturesEnabled(true);
+        } else if (!useUIStore.getState().accountFeaturesEnabled) {
+          useRemoteServerStore.getState().setActiveWorkspaceScope('local');
+        }
+      }
+
+      const remoteStatus = useRemoteServerStore.getState().connectionStatus;
+
+      if (adapter.kind === 'server' && (remoteStatus === 'auth_required' || adapter.isAuthRequired?.())) {
         useUIStore.getState().openModal('authModal');
       }
-      if (adapter.kind === 'server') {
+      if (adapter.kind === 'server' && remoteStatus === 'connected') {
         void useAIStore.getState().loadServerAIConfig();
       }
 
       await useMarkerStore.getState().loadFromPlatform();
       await usePluginStore.getState().bootPlugins();
       await useWorkspaceStore.getState().refreshWorkspace();
+      await useWorkspaceStore.getState().refreshSnapshots();
       useWorkbookStore.getState().restoreDraftIfAvailable();
 
       // Wire Electron Menu & Lifecycle Events
@@ -165,6 +327,88 @@ export const App: React.FC = () => {
           api.onMaximizedChanged((max) => useUIStore.getState().setIsMaximized(max)),
           ...(api.onFullScreenChanged
             ? [api.onFullScreenChanged((fs) => useUIStore.getState().setIsFullScreen(fs))]
+            : []),
+          ...(api.onDeepLink
+            ? [
+                api.onDeepLink((rawUrl) => {
+                  const target = parseMindFlowyDeepLink(rawUrl);
+                  if (!target) return;
+                  void (async () => {
+                    if (!useUIStore.getState().accountFeaturesEnabled) {
+                      useUIStore.getState().setAccountFeaturesEnabled(true);
+                    }
+                    const remote = useRemoteServerStore.getState();
+
+                    if (target.action === 'sso') {
+                      const targetUrl =
+                        target.serverUrl || remote.getActiveProfile()?.url || '';
+                      if (!targetUrl) {
+                        useUIStore.getState().openSettingsSection('account');
+                        useUIStore.getState().showToast(t('liveSync.deepLinkServerNotFound'));
+                        return;
+                      }
+                      const res = await remote.completeDesktopSsoExchange({
+                        url: targetUrl,
+                        ticket: target.ticket
+                      });
+                      if (res.ok) {
+                        await Promise.all([
+                          useMarkerStore.getState().loadFromPlatform(),
+                          useWorkspaceStore.getState().refreshWorkspace(),
+                          useWorkspaceStore.getState().refreshSnapshots()
+                        ]);
+                        useUIStore.getState().showToast(t('remote.connectedSuccess'));
+                      } else if (res.requires2FA) {
+                        useUIStore.getState().openSettingsSection('account');
+                        useUIStore.getState().showToast(t('security.twoFactorPromptToast'));
+                      } else {
+                        useUIStore.getState().openSettingsSection('account');
+                        useUIStore.getState().showToast(res.error || t('toasts.serverLoadFailed'));
+                      }
+                      return;
+                    }
+
+                    if (target.serverUrl) {
+                      const normTarget = target.serverUrl.replace(/\/+$/, '').toLowerCase();
+                      const matched = remote.profiles.find(
+                        (p) => p.url.replace(/\/+$/, '').toLowerCase() === normTarget
+                      );
+                      if (matched && matched.id !== remote.activeServerId) {
+                        await remote.switchActiveServer(matched.id);
+                      } else if (!matched) {
+                        useUIStore.getState().openSettingsSection('account');
+                        useUIStore.getState().showToast(t('liveSync.deepLinkServerNotFound'));
+                        return;
+                      }
+                    }
+
+                    const curRemote = useRemoteServerStore.getState();
+                    if (!curRemote.isRemoteConnected()) {
+                      useUIStore.getState().openSettingsSection('account');
+                      useUIStore.getState().showToast(t('remote.notConnected'));
+                      return;
+                    }
+
+                    curRemote.setActiveWorkspaceScope('remote');
+                    if (target.spaceId) {
+                      curRemote.setActiveRemoteSpaceId(target.spaceId);
+                    } else {
+                      curRemote.setActiveRemoteSpaceId(null);
+                    }
+                    await useWorkspaceStore.getState().refreshWorkspace();
+
+                    if (target.filePath) {
+                      const opened = await useWorkbookStore
+                        .getState()
+                        .openWorkspaceFile(target.filePath, target.spaceId ?? null);
+                      if (opened && target.topicId) {
+                        useWorkbookStore.getState().revealAndSelectTopic(target.topicId);
+                        useUIStore.getState().requestFocusNode(target.topicId);
+                      }
+                    }
+                  })();
+                })
+              ]
             : []),
           ...(api.onOpenModalWindowsChanged
             ? [
@@ -193,6 +437,30 @@ export const App: React.FC = () => {
                       break;
                     case 'workspace-refresh':
                       void useWorkspaceStore.getState().refreshWorkspace();
+                      break;
+                    case 'remote-server-refresh':
+                      void useRemoteServerStore
+                        .getState()
+                        .initRemoteState()
+                        .then(async () => {
+                          await Promise.all([
+                            useMarkerStore.getState().loadFromPlatform(),
+                            useWorkspaceStore.getState().refreshWorkspace(),
+                            useWorkspaceStore.getState().refreshSnapshots()
+                          ]);
+                        });
+                      break;
+                    case 'storage-policy-refresh':
+                      void useRemoteServerStore
+                        .getState()
+                        .refreshStoragePolicy()
+                        .then(async () => {
+                          await Promise.all([
+                            useMarkerStore.getState().loadFromPlatform(),
+                            useWorkspaceStore.getState().refreshWorkspace(),
+                            useWorkspaceStore.getState().refreshSnapshots()
+                          ]);
+                        });
                       break;
                     case 'doc-meta-request': {
                       const wbNow = useWorkbookStore.getState();
@@ -541,6 +809,7 @@ export const App: React.FC = () => {
         </main>
 
         {!zenMode && <TitleBar />}
+        <LiveSyncBanner />
         <ZenModeBar />
         <PitchOverlay />
 
@@ -562,6 +831,8 @@ export const App: React.FC = () => {
         <ImageModal />
         <ShortcutsModal />
         <TemplateModal />
+        <SyncConflictModal />
+        <TeamSpacesModal />
         <ServerFilesDrawer />
 
         {/* Compact Status Toast */}

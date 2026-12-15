@@ -8,8 +8,25 @@ services:
     environment:
       - PORT=3000
       - DATA_DIR=/data
-      # 如需公网或团队访客鉴权，取消下面注释并设置口令
+      # 鉴权模式：
+      # - none       : 免账号单人模式（适合个人内网/私有 NAS，无需登录与账号系统）
+      # - multi-user : 默认多用户独立空间模式（支持邀请码、2FA、OIDC/SSO 与团队共享空间）
+      # - token      : 兼容旧版单口令模式
+      # - MINDFLOWY_AUTH_MODE=multi-user
+      # - MINDFLOWY_ALLOW_REGISTRATION=false
+      # 可选：首次启动时免交互自动初始化管理员账号
+      # - MINDFLOWY_ADMIN_USERNAME=admin
+      # - MINDFLOWY_ADMIN_PASSWORD=change-me-strong-password
+      # 如需沿用旧版单口令鉴权，取消下面注释并设置口令
       # - MINDFLOWY_ACCESS_TOKEN=change-me-to-secret
+      # 可选：OIDC / OAuth2 单点登录（也可在管理员「设置 → 账号与云端 → SSO」界面中热配置）
+      # - MINDFLOWY_OIDC_ENABLED=true
+      # - MINDFLOWY_OIDC_PROVIDER_NAME=Authentik
+      # - MINDFLOWY_OIDC_ISSUER_URL=https://auth.example.com/application/o/mindflowy/
+      # - MINDFLOWY_OIDC_CLIENT_ID=your-client-id
+      # - MINDFLOWY_OIDC_CLIENT_SECRET=your-client-secret
+      # - MINDFLOWY_OIDC_SCOPES=openid profile email
+      # - MINDFLOWY_OIDC_AUTO_PROVISION=true
       # 如需在服务端集中托管 AI 模型密钥，取消下面注释并按需填写
       # - MINDFLOWY_AI_PROVIDER=openai
       # - MINDFLOWY_AI_PROTOCOL=openai

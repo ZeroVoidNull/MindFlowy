@@ -16,6 +16,7 @@ export interface FluidSegmentedControlProps<T extends string> {
   fullWidth?: boolean;
   accentActive?: boolean;
   className?: string;
+  buttonClassName?: string;
   labelClassName?: string;
   ariaLabel?: string;
 }
@@ -35,6 +36,7 @@ export function FluidSegmentedControl<T extends string>({
   fullWidth = false,
   accentActive = false,
   className = '',
+  buttonClassName = '',
   labelClassName = '',
   ariaLabel
 }: FluidSegmentedControlProps<T>): React.ReactElement {
@@ -71,12 +73,27 @@ export function FluidSegmentedControl<T extends string>({
     variant === 'pill' ? 'rounded-full' : size === 'xs' ? 'rounded-ctl' : 'rounded-card';
   const innerRadius =
     variant === 'pill' ? 'rounded-full' : size === 'xs' ? 'rounded-chip' : 'rounded-ctl';
-  const sizeClass =
-    size === 'xs'
-      ? 'h-[28px] px-2.5 text-[12.5px]'
+  const hasCustomPx = /\bpx-/.test(buttonClassName);
+  const hasCustomText = /\btext-/.test(buttonClassName);
+  const padClass = hasCustomPx
+    ? ''
+    : fullWidth
+      ? 'px-1.5'
+      : size === 'xs'
+        ? 'px-2.5'
+        : size === 'md'
+          ? 'px-3.5'
+          : 'px-3';
+  const textClass = hasCustomText
+    ? ''
+    : size === 'xs'
+      ? 'text-[12.5px]'
       : size === 'md'
-        ? 'h-[32px] px-3.5 text-[13.5px]'
-        : 'h-[30px] px-3 text-[13px]';
+        ? 'text-[13.5px]'
+        : 'text-[13px]';
+  const heightClass = size === 'xs' ? 'h-[28px]' : size === 'md' ? 'h-[32px]' : 'h-[30px]';
+  const sizeClass = `${heightClass} ${padClass} ${textClass}`;
+  const gapClass = fullWidth ? 'gap-1' : 'gap-1.5';
 
   return (
     <div
@@ -109,9 +126,9 @@ export function FluidSegmentedControl<T extends string>({
             aria-selected={active}
             title={opt.title}
             onClick={() => onChange(opt.id)}
-            className={`relative z-10 cursor-pointer ${sizeClass} ${innerRadius} whitespace-nowrap flex items-center justify-center gap-1.5 transition-colors duration-150 ${
+            className={`relative z-10 cursor-pointer ${sizeClass} ${innerRadius} whitespace-nowrap flex items-center justify-center ${gapClass} transition-colors duration-150 ${
               fullWidth ? 'flex-1 min-w-0' : ''
-            } ${active ? 'font-semibold' : 'font-medium'}`}
+            } ${active ? 'font-semibold' : 'font-medium'} ${buttonClassName}`}
             style={{
               color: active
                 ? accentActive

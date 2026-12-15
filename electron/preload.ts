@@ -184,6 +184,64 @@ const electronAPI = {
     const listener = (_evt: Electron.IpcRendererEvent, modals: string[]) => cb(modals);
     ipcRenderer.on('win:open-modals-changed', listener);
     return () => ipcRenderer.removeListener('win:open-modals-changed', listener);
+  },
+
+  // Self-Hosted Remote Server Bridge & User-Chosen Local Asset Storage Policy
+  remoteListProfiles: () => ipcRenderer.invoke('remote:profiles-list'),
+  remoteSaveProfile: (input: unknown) => ipcRenderer.invoke('remote:profile-save', input),
+  remoteSetActiveProfile: (serverId: string | null) =>
+    ipcRenderer.invoke('remote:profile-set-active', serverId),
+  remoteDeleteProfile: (serverId: string) =>
+    ipcRenderer.invoke('remote:profile-delete', serverId),
+  remoteProbeServer: (url: string) => ipcRenderer.invoke('remote:probe', url),
+  remoteRequest: (payload: unknown) => ipcRenderer.invoke('remote:request', payload),
+
+  storagePolicyGet: () => ipcRenderer.invoke('storage-policy:get'),
+  storagePolicyUpdate: (patch: unknown) => ipcRenderer.invoke('storage-policy:update', patch),
+  storagePolicyChooseDir: (category: string) =>
+    ipcRenderer.invoke('storage-policy:choose-dir', category),
+  storagePolicyOpenDir: (category: string) =>
+    ipcRenderer.invoke('storage-policy:open-dir', category),
+  storagePolicyReadJson: (category: 'markers' | 'themes') =>
+    ipcRenderer.invoke('storage-policy:read-json', category),
+  storagePolicyWriteJson: (category: 'markers' | 'themes', jsonText: string) =>
+    ipcRenderer.invoke('storage-policy:write-json', category, jsonText),
+  storagePolicyListTemplates: () => ipcRenderer.invoke('storage-policy:list-templates'),
+  storagePolicyReadTemplate: (name: string) =>
+    ipcRenderer.invoke('storage-policy:read-template', name),
+  storagePolicyWriteTemplate: (name: string, xmlContent: string) =>
+    ipcRenderer.invoke('storage-policy:write-template', name, xmlContent),
+  storagePolicyDeleteTemplate: (name: string) =>
+    ipcRenderer.invoke('storage-policy:delete-template', name),
+  storagePolicyListSnapshots: () => ipcRenderer.invoke('storage-policy:list-snapshots'),
+  storagePolicySaveSnapshot: (snap: unknown) =>
+    ipcRenderer.invoke('storage-policy:save-snapshot', snap),
+  storagePolicyDeleteSnapshot: (id: string) =>
+    ipcRenderer.invoke('storage-policy:delete-snapshot', id),
+  storagePolicyClearSnapshots: () => ipcRenderer.invoke('storage-policy:clear-snapshots'),
+
+  // Phase 2: Server-Managed AI Streaming, Live SSE, 3-Way Bidirectional Sync & Deep Links
+  remoteAiChatStream: (requestId: string, payload: unknown) =>
+    ipcRenderer.invoke('remote:ai-stream', requestId, payload),
+  remoteAiChatAbort: (requestId: string) =>
+    ipcRenderer.invoke('remote:ai-abort', requestId),
+  remoteEventsStart: (serverId: string, clientId: string, spaceId?: string | null) =>
+    ipcRenderer.invoke('remote:events-start', serverId, clientId, spaceId),
+  remoteEventsStop: () => ipcRenderer.invoke('remote:events-stop'),
+  onRemoteEvent: (cb: (payload: unknown) => void): (() => void) => {
+    const listener = (_evt: Electron.IpcRendererEvent, payload: unknown) => cb(payload);
+    ipcRenderer.on('remote:event', listener);
+    return () => ipcRenderer.removeListener('remote:event', listener);
+  },
+  syncRunMindmaps: (serverId: string, clientId?: string) =>
+    ipcRenderer.invoke('sync:run-mindmaps', serverId, clientId),
+  syncGetLastSummary: (serverId: string) =>
+    ipcRenderer.invoke('sync:get-last-summary', serverId),
+  openExternalUrl: (url: string) => ipcRenderer.invoke('app:open-external', url),
+  onDeepLink: (cb: (url: string) => void): (() => void) => {
+    const listener = (_evt: Electron.IpcRendererEvent, url: string) => cb(url);
+    ipcRenderer.on('app:open-deep-link', listener);
+    return () => ipcRenderer.removeListener('app:open-deep-link', listener);
   }
 };
 

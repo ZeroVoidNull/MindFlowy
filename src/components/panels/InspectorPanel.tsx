@@ -43,14 +43,14 @@ export const InspectorPanel: React.FC = () => {
   if (!inspectorOpen || (viewMode !== 'mindmap' && viewMode !== 'split')) return null;
 
   const baseTabs = [
-    { id: 'style', title: t('inspector.style'), icon: <Palette size={15} /> },
-    { id: 'task', title: t('inspector.task'), icon: <CheckSquare size={15} /> },
-    { id: 'map', title: t('inspector.map'), icon: <MapIcon size={15} /> },
-    { id: 'marker', title: t('inspector.marker'), icon: <Tag size={15} /> },
+    { id: 'style', title: t('inspector.style'), icon: <Palette size={14} /> },
+    { id: 'task', title: t('inspector.task'), icon: <CheckSquare size={14} /> },
+    { id: 'map', title: t('inspector.map'), icon: <MapIcon size={14} /> },
+    { id: 'marker', title: t('inspector.marker'), icon: <Tag size={14} /> },
     ...pluginTabs.map((pt) => ({
       id: `${pt.pluginId}:${pt.id}`,
       title: pt.title,
-      icon: <Puzzle size={15} />
+      icon: <Puzzle size={14} />
     }))
   ];
 
@@ -76,14 +76,16 @@ export const InspectorPanel: React.FC = () => {
       <div className="p-2.5 shrink-0 border-b" style={{ borderColor: 'var(--wb-border)' }}>
         <FluidSegmentedControl
           variant="rounded"
-          size="md"
+          size="sm"
           fullWidth
+          buttonClassName="px-1 text-[12.5px]"
           value={inspectorTab}
           onChange={setInspectorTab}
           className="overflow-x-auto"
           options={baseTabs.map((tab) => ({
             id: tab.id,
             label: tab.title,
+            title: tab.title,
             icon: tab.icon
           }))}
         />

@@ -1,62 +1,79 @@
 import React, { useEffect, useState } from 'react';
-import { Code2, Copy, Download, ExternalLink, Globe, Lock, Share2, Trash2 } from 'lucide-react';
+import {
+  Code2,
+  Copy,
+  Download,
+  ExternalLink,
+  Globe,
+  Link2,
+  Lock,
+  RefreshCw,
+  Share2,
+  Trash2
+} from 'lucide-react';
 import { useI18n } from '../../core/i18n';
 import { exportToInteractiveHTML } from '../../core/io/htmlExporter';
 import { mergeMarkerGroups } from '../../core/markers/customMarkerStore';
+import { buildMindFlowyDeepLink } from '../../core/sync/deepLink';
+import { getActiveRemoteClient } from '../../platform';
 import { triggerBrowserDownload } from '../../platform/browserLocalAdapter';
+import type { RemoteShareItem } from '../../platform/remoteServerClient';
 import { useMarkerStore } from '../../store/useMarkerStore';
+import { useRemoteServerStore } from '../../store/useRemoteServerStore';
 import { useUIStore } from '../../store/useUIStore';
 import { getActiveSheetFromWorkbook, useWorkbookStore } from '../../store/useWorkbookStore';
 import { ModalFooter, ModalHeader, ModalShell } from '../common/ModalShell';
-
-interface ServerShareItem {
-  id: string;
-  title: string;
-  createdAt: string;
-  expiresAt?: string;
-  hasPassword: boolean;
-}
 
 export const ShareModal: React.FC = () => {
   const { t, formatDate } = useI18n();
   const activeModal = useUIStore((s) => s.activeModal);
   const platformKind = useUIStore((s) => s.platformKind);
+  const accountFeaturesEnabled = useUIStore((s) => s.accountFeaturesEnabled);
   const closeModal = useUIStore((s) => s.closeModal);
   const showToast = useUIStore((s) => s.showToast);
 
   const workbook = useWorkbookStore((s) => s.workbook);
   const docTitle = useWorkbookStore((s) => s.docTitle);
+  const docOrigin = useWorkbookStore((s) => s.docOrigin);
+  const selectedTopicIds = useWorkbookStore((s) => s.selectedTopicIds);
   const userGroups = useMarkerStore((s) => s.userGroups);
   const pluginGroups = useMarkerStore((s) => s.pluginGroups);
+  const connectionStatus = useRemoteServerStore((s) => s.connectionStatus);
+  const activeServerId = useRemoteServerStore((s) => s.activeServerId);
+  const profiles = useRemoteServerStore((s) => s.profiles);
+  const currentUser = useRemoteServerStore((s) => s.currentUser);
+  const canCreateShare =
+    !currentUser || currentUser.role === 'admin' || currentUser.permissions?.canShare !== false;
 
   const [password, setPassword] = useState('');
   const [expiresDays, setExpiresDays] = useState<number>(7);
-  const [shares, setShares] = useState<ServerShareItem[]>([]);
+  const [shares, setShares] = useState<RemoteShareItem[]>([]);
   const [creating, setCreating] = useState(false);
+  const [updatingShareId, setUpdatingShareId] = useState<string | null>(null);
   const [latestUrl, setLatestUrl] = useState('');
 
-  const isServer = platformKind === 'server';
-
-  const getServerAuthHeaders = (): Record<string, string> => {
-    try {
-      const token = localStorage.getItem('mf_server_token');
-      return token ? { Authorization: `Bearer ${token}` } : {};
-    } catch {
-      return {};
-    }
-  };
+  const remoteClient = getActiveRemoteClient();
+  const isServer =
+    platformKind === 'server' ||
+    (accountFeaturesEnabled && connectionStatus === 'connected' && Boolean(remoteClient));
+  const activeProfile = profiles.find((p) => p.id === activeServerId);
+  const shareOrigin =
+    platformKind === 'server'
+      ? typeof window !== 'undefined'
+        ? window.location.origin
+        : ''
+      : (activeProfile?.url || '').replace(/\/+$/, '');
 
   useEffect(() => {
     if (activeModal !== 'shareModal') return;
     setLatestUrl('');
-    if (!isServer) return;
-    void fetch('/api/shares', { headers: getServerAuthHeaders() })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data: { shares?: ServerShareItem[] } | null) => {
-        if (data?.shares) setShares(data.shares);
-      })
+    const client = getActiveRemoteClient();
+    if (!isServer || !client) return;
+    void client
+      .listShares()
+      .then((list) => setShares(list))
       .catch(() => {});
-  }, [activeModal, isServer]);
+  }, [activeModal, isServer, activeServerId]);
 
   if (activeModal !== 'shareModal') return null;
 
@@ -69,48 +86,74 @@ export const ShareModal: React.FC = () => {
 
   const buildShareHtml = () => exportToInteractiveHTML(workbook, customMarkers, sheet);
 
+  const currentRemoteSourcePath =
+    docOrigin.scope === 'remote' ? workbook.filePath : undefined;
+
+  const desktopDeepLink =
+    isServer && shareOrigin && currentRemoteSourcePath
+      ? buildMindFlowyDeepLink({
+          serverUrl: shareOrigin,
+          spaceId: docOrigin.spaceId || undefined,
+          filePath: currentRemoteSourcePath,
+          topicId: selectedTopicIds[0]
+        })
+      : '';
+
   const handleCreateServerShare = async () => {
+    const client = getActiveRemoteClient();
+    if (!client) return;
     setCreating(true);
     try {
-      const res = await fetch('/api/shares', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...getServerAuthHeaders()
-        },
-        body: JSON.stringify({
-          title: docTitle || sheet.title,
-          htmlContent: buildShareHtml(),
-          password: password.trim() || undefined,
-          expiresInDays: expiresDays > 0 ? expiresDays : undefined
-        })
+      const data = await client.createShare({
+        title: docTitle || sheet.title,
+        htmlContent: buildShareHtml(),
+        password: password.trim() || undefined,
+        expiresInDays: expiresDays > 0 ? expiresDays : undefined,
+        sourcePath: currentRemoteSourcePath,
+        sourceSpaceId: docOrigin.spaceId || undefined
       });
-      if (!res.ok) throw new Error('Failed to create share link');
-      const data = (await res.json()) as { share: ServerShareItem; url: string };
-      const fullUrl =
-        typeof window !== 'undefined' ? `${window.location.origin}${data.url}` : data.url;
+      const fullUrl = shareOrigin ? `${shareOrigin}${data.url}` : data.url;
       setLatestUrl(fullUrl);
       setShares((prev) => [data.share, ...prev]);
       setPassword('');
       void navigator.clipboard?.writeText(fullUrl);
       showToast(t('toasts.shareLinkCreated'));
-    } catch {
-      showToast(t('toasts.shareLinkFailed'));
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : t('toasts.shareLinkFailed'));
     } finally {
       setCreating(false);
     }
   };
 
-  const handleDeleteShare = async (id: string) => {
+  const handleRefreshExistingShare = async (shareId: string) => {
+    const client = getActiveRemoteClient();
+    if (!client) return;
+    setUpdatingShareId(shareId);
     try {
-      const res = await fetch(`/api/shares/${id}`, {
-        method: 'DELETE',
-        headers: getServerAuthHeaders()
+      const data = await client.updateShare(shareId, {
+        title: docTitle || sheet.title,
+        htmlContent: buildShareHtml(),
+        sourcePath: currentRemoteSourcePath,
+        sourceSpaceId: docOrigin.spaceId || undefined
       });
-      if (res.ok) {
-        setShares((prev) => prev.filter((s) => s.id !== id));
-        showToast(t('toasts.shareLinkDeleted'));
-      }
+      setShares((prev) => prev.map((item) => (item.id === shareId ? data.share : item)));
+      const fullUrl = shareOrigin ? `${shareOrigin}${data.url}` : data.url;
+      setLatestUrl(fullUrl);
+      showToast(t('liveSync.shareUpdatedToast'));
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : t('toasts.shareLinkFailed'));
+    } finally {
+      setUpdatingShareId(null);
+    }
+  };
+
+  const handleDeleteShare = async (id: string) => {
+    const client = getActiveRemoteClient();
+    if (!client) return;
+    try {
+      await client.deleteShare(id);
+      setShares((prev) => prev.filter((s) => s.id !== id));
+      showToast(t('toasts.shareLinkDeleted'));
     } catch {
       // ignore
     }
@@ -143,6 +186,18 @@ export const ShareModal: React.FC = () => {
             className="p-3.5 rounded-card border space-y-3"
             style={{ borderColor: 'var(--wb-border)', background: 'var(--wb-well)' }}
           >
+            {!canCreateShare && (
+              <div
+                className="px-2.5 py-2 rounded-ctl border text-[12px]"
+                style={{
+                  borderColor: 'rgba(245, 158, 11, 0.4)',
+                  background: 'rgba(245, 158, 11, 0.1)',
+                  color: '#d97706'
+                }}
+              >
+                {t('identity.sharePermissionDenied')}
+              </div>
+            )}
             <div className="flex items-center gap-2 font-semibold">
               <Globe size={15} style={{ color: 'var(--wb-accent)' }} />
               <span>{t('share.createServerLink')}</span>
@@ -176,14 +231,30 @@ export const ShareModal: React.FC = () => {
                 </select>
               </div>
             </div>
-            <button
-              type="button"
-              disabled={creating}
-              onClick={() => void handleCreateServerShare()}
-              className="wb-primary-btn h-8 px-4 rounded-ctl text-[12.5px] font-medium disabled:opacity-45"
-            >
-              {creating ? t('share.creating') : t('share.createBtn')}
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={creating}
+                onClick={() => void handleCreateServerShare()}
+                className="wb-primary-btn h-8 px-4 rounded-ctl text-[12.5px] font-medium disabled:opacity-45"
+              >
+                {creating ? t('share.creating') : t('share.createBtn')}
+              </button>
+              {desktopDeepLink && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(desktopDeepLink);
+                    showToast(t('liveSync.copiedDeepLink'));
+                  }}
+                  className="wb-secondary-btn h-8 px-3 rounded-ctl text-[12px] font-medium flex items-center gap-1.5"
+                  title={desktopDeepLink}
+                >
+                  <Link2 size={13} />
+                  <span>{t('liveSync.copyDeepLinkBtn')}</span>
+                </button>
+              )}
+            </div>
 
             {latestUrl && (
               <div
@@ -274,10 +345,7 @@ export const ShareModal: React.FC = () => {
             </div>
             <div className="space-y-1.5">
               {shares.map((s) => {
-                const url =
-                  typeof window !== 'undefined'
-                    ? `${window.location.origin}/s/${s.id}`
-                    : `/s/${s.id}`;
+                const url = shareOrigin ? `${shareOrigin}/s/${s.id}` : `/s/${s.id}`;
                 return (
                   <div
                     key={s.id}
@@ -288,13 +356,44 @@ export const ShareModal: React.FC = () => {
                       <div className="font-medium truncate flex items-center gap-1.5">
                         {s.hasPassword && <Lock size={12} style={{ color: 'var(--wb-accent)' }} />}
                         <span className="truncate">{s.title}</span>
+                        {s.sourcePath && (
+                          <span
+                            className="text-[10px] px-1.5 py-[1px] rounded-chip shrink-0"
+                            style={{
+                              background:
+                                s.sourcePath === currentRemoteSourcePath
+                                  ? 'var(--wb-accent-soft)'
+                                  : 'var(--wb-surface)',
+                              color:
+                                s.sourcePath === currentRemoteSourcePath
+                                  ? 'var(--wb-accent)'
+                                  : 'var(--wb-text-muted)'
+                            }}
+                            title={s.sourcePath}
+                          >
+                            {t('liveSync.liveShareBadge')}
+                          </span>
+                        )}
                       </div>
                       <div className="text-[11px]" style={{ color: 'var(--wb-text-muted)' }}>
-                        {formatDate(s.createdAt, true)}
+                        {formatDate(s.updatedAt || s.createdAt, true)}
                         {s.expiresAt ? ` · ${formatDate(s.expiresAt)}` : ''}
                       </div>
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        disabled={updatingShareId === s.id}
+                        onClick={() => void handleRefreshExistingShare(s.id)}
+                        className="wb-btn w-7 h-7 rounded-ctl flex items-center justify-center"
+                        style={{ color: 'var(--wb-accent)' }}
+                        title={t('liveSync.updateShareBtn')}
+                      >
+                        <RefreshCw
+                          size={13}
+                          className={updatingShareId === s.id ? 'animate-spin' : ''}
+                        />
+                      </button>
                       <button
                         type="button"
                         onClick={() => {

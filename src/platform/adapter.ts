@@ -4,6 +4,11 @@ export interface OpenedFileResult {
   fileName: string;
   filePath?: string;
   data: Uint8Array;
+  etag?: string;
+  sourceScope?: 'local' | 'remote';
+  serverId?: string;
+  spaceId?: string | null;
+  canWrite?: boolean;
 }
 
 export interface ServerFileInfo {
@@ -12,6 +17,7 @@ export interface ServerFileInfo {
   updatedAt: string;
   path?: string;
   kind?: 'file' | 'directory';
+  etag?: string;
 }
 
 export interface WorkspaceEntry {
@@ -24,6 +30,7 @@ export interface WorkspaceEntry {
   ext?: string;
   size: number;
   updatedAt: string;
+  etag?: string;
 }
 
 export interface VersionSnapshot {
@@ -57,8 +64,10 @@ export interface PlatformAdapter {
       mimeType?: string;
       ext?: string;
       targetFolderRelPath?: string;
+      expectedEtag?: string;
+      spaceId?: string | null;
     }
-  ): Promise<{ savedName: string; filePath?: string } | null>;
+  ): Promise<{ savedName: string; filePath?: string; etag?: string } | null>;
   exportOtherFile(
     suggestedName: string,
     data: Uint8Array | string,
@@ -104,4 +113,16 @@ export interface PlatformAdapter {
   isAuthRequired?(): boolean;
   setAccessToken?(token: string): void;
   getAccessToken?(): string;
+
+  // Multi-user Self-Hosted Auth Metadata
+  getAuthMode?(): 'multi-user' | 'token' | 'none';
+  isSetupRequired?(): boolean;
+  isRegistrationEnabled?(): boolean;
+  setAuthRequired?(required: boolean): void;
+  updateHealthInfo?(info: {
+    authMode: 'multi-user' | 'token' | 'none';
+    authRequired: boolean;
+    setupRequired: boolean;
+    registrationEnabled: boolean;
+  }): void;
 }

@@ -1,6 +1,6 @@
 {
   "name": "mindflowy",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Cross-platform desktop and self-hosted mind mapping application with native FreeMind (.mm) and XMind (.xmind) support",
   "main": "./out/main/index.js",
   "type": "module",

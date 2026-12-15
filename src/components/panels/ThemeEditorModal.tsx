@@ -10,6 +10,7 @@ import {
   saveUserTheme
 } from '../../core/themes/presets';
 import { isColorDark } from '../../core/themes/styleResolver';
+import { useRemoteServerStore } from '../../store/useRemoteServerStore';
 import { useUIStore } from '../../store/useUIStore';
 import { getActiveSheetFromWorkbook, useWorkbookStore } from '../../store/useWorkbookStore';
 import { ModalFooter, ModalHeader, ModalShell } from '../common/ModalShell';
@@ -114,8 +115,10 @@ export const ThemeEditorModal: React.FC = () => {
     };
 
     saveUserTheme(customTheme);
+    const updatedThemes = getUserThemes();
+    void useRemoteServerStore.getState().persistThemesAsset(updatedThemes);
     setSheetConfig({ themeId: customTheme.id, backgroundColor: undefined });
-    setSavedList(getUserThemes());
+    setSavedList(updatedThemes);
     showToast(t('toasts.customThemeSaved', { name: cleanName }));
     closeModal();
   };
@@ -311,7 +314,9 @@ export const ThemeEditorModal: React.FC = () => {
                     type="button"
                     onClick={() => {
                       deleteUserTheme(th.id);
-                      setSavedList(getUserThemes());
+                      const remaining = getUserThemes();
+                      void useRemoteServerStore.getState().persistThemesAsset(remaining);
+                      setSavedList(remaining);
                       showToast(t('toasts.customThemeDeleted'));
                     }}
                     className="wb-btn w-7 h-7 rounded-ctl flex items-center justify-center shrink-0"

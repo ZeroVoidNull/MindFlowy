@@ -59,22 +59,34 @@ The server bundle is self-contained. At runtime it only needs `dist-server/` and
 | `HOST` | `0.0.0.0` | Bind address |
 | `DATA_DIR` | `./data` | Data directory |
 | `WEB_DIR` | `./dist-web` | Built web UI |
-| `MINDFLOWY_ACCESS_TOKEN` | — | Shared access token. If unset, **the API is open to everyone**. |
+| `MINDFLOWY_AUTH_MODE` | `multi-user` (or `token` if `MINDFLOWY_ACCESS_TOKEN` is set) | `multi-user`, `token`, or `none`. Set `none` for account-free personal LAN/NAS deployments. |
+| `MINDFLOWY_ALLOW_REGISTRATION` | `false` | Set `true` to allow open self-registration; invite-code registration works even when `false`. |
+| `MINDFLOWY_ADMIN_USERNAME` | — | Optional headless bootstrap username for initial admin account. |
+| `MINDFLOWY_ADMIN_PASSWORD` | — | Optional headless bootstrap password (≥6 chars) for initial admin account. |
+| `MINDFLOWY_OIDC_ENABLED` | `false` | Optional env bootstrap for OIDC/OAuth2 SSO (also live-configurable in **Settings → Account & Cloud**). |
+| `MINDFLOWY_OIDC_PROVIDER_NAME` | `SSO` | Display name on the SSO login button (e.g. `Authentik`, `Keycloak`, `GitHub`). |
+| `MINDFLOWY_OIDC_ISSUER_URL` | — | OIDC Issuer URL supporting `.well-known/openid-configuration` discovery. |
+| `MINDFLOWY_OIDC_CLIENT_ID` | — | OIDC / OAuth2 Client ID. |
+| `MINDFLOWY_OIDC_CLIENT_SECRET` | — | OIDC / OAuth2 Client Secret (stored server-side only). |
+| `MINDFLOWY_OIDC_AUTO_PROVISION` | `true` | Automatically create MindFlowy accounts on first SSO login. |
+| `MINDFLOWY_ACCESS_TOKEN` | — | Legacy shared access token (activates single-token mode when `MINDFLOWY_AUTH_MODE` is unset). |
 | `MINDFLOWY_AI_API_KEY` | — | Enables server-managed AI. Clients use the server as a proxy and never see the key. |
 | `MINDFLOWY_AI_PROTOCOL` | `openai` | `openai` (any OpenAI-compatible API) or `anthropic` |
 | `MINDFLOWY_AI_BASE_URL` | `https://api.openai.com/v1` / `https://api.anthropic.com` | API base URL |
 | `MINDFLOWY_AI_MODEL` | — | Model name |
 | `MINDFLOWY_AI_PROVIDER` | `openai` | Provider label shown in the UI |
 
-## Authentication
+## Authentication & Optional Account-Free Mode
 
-When `MINDFLOWY_ACCESS_TOKEN` is set:
-
-- Every `/api/*` request (except `/api/health`) must send `Authorization: Bearer <token>`.
-- The web UI prompts for the token once and stores it in browser `localStorage`.
-- Share pages under `/s/:id` remain publicly accessible; protect them with a per-share password if required.
-
-There are no user accounts; any client presenting the token has full access.
+- **Account-free personal use**:
+  - **Desktop App**: Account & cloud features live in their own **Settings → Account & Cloud** section behind an independent opt-in toggle (off by default for fresh local-only users), hiding all login, sync, and collaboration UI when disabled.
+  - **Self-Hosted Server**: Set `MINDFLOWY_AUTH_MODE=none` for trusted personal/LAN instances that require no accounts or login wall.
+- **Multi-user mode** (`MINDFLOWY_AUTH_MODE=multi-user`, default):
+  - On first startup with an empty user store, open the Web UI (or connect from the desktop client) to create the initial administrator account. Any legacy files under `DATA_DIR/mindmaps` and `DATA_DIR/markers` are automatically migrated into the first admin's space.
+  - Each user receives an isolated space under `DATA_DIR/spaces/<userId>/`, alongside optional **Team Shared Spaces** (`DATA_DIR/spaces/team_<id>/`) with Owner / Space Admin / Editor / Viewer roles.
+  - Supports **Invite Codes**, per-user **Storage Quotas** & fine-grained permissions (`canUseAI`, `canShare`, `canCreateSpaces`), **Device Session Management**, **RFC 6238 TOTP 2FA** (with single-use recovery codes and admin emergency reset), **OIDC / OAuth2 PKCE SSO** (for both Web and Desktop via `mindflowy://sso`), and an **Admin Audit Log** (`DATA_DIR/auth/audit.jsonl`) inside **Settings → Account & Cloud**.
+  - Legacy single-token mode (`MINDFLOWY_ACCESS_TOKEN`) remains fully supported for backward compatibility.
+  - Share pages under `/s/:id` remain publicly accessible (with optional per-share password); managing share links is scoped to each user's own shares.
 
 ## Reverse proxy and HTTPS
 
@@ -114,13 +126,26 @@ server {
 
 ```
 DATA_DIR/
-  mindmaps/        Your documents (.mm, .xmind, …). Subfolders are supported.
-  markers/
-    library.json   Custom marker library
-  plugins/         External plugins. Served to all clients (see docs/plugin-development.md).
+  auth/
+    users.json       User accounts, scrypt hashes, permissions, quotas, 2FA & OIDC links
+    sessions.json    Hashed Bearer session tokens & device activity
+    invites.json     Admin-issued invite codes
+    spaces.json      Team shared spaces & collaborator RBAC
+    oidc.json        OIDC / OAuth2 SSO configuration
+    audit.jsonl      Append-only security & admin audit log
+  spaces/
+    <userId>/
+      mindmaps/      User's isolated documents (.mm, .xmind, …) & subfolders
+      markers/
+        library.json User's custom marker library
+      themes/
+        themes.json  User's custom themes
+      templates/     User's custom templates (.mm)
+      history/       User's cloud version snapshots
+  plugins/           Server-wide external plugins
   shares/
-    index.json     Share metadata (password hashes, expiry)
-    …              Generated share pages
+    index.json       Share metadata (owner, password hashes, expiry)
+    …                Generated share pages
 ```
 
 ## Backups

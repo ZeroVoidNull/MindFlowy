@@ -85,10 +85,12 @@ describe('Self-Hosted MindFlowy Server', () => {
 
     const health = await invokeHandler(handler, 'GET', '/api/health');
     expect(health.status).toBe(200);
-    expect(health.json()).toEqual({
+    expect(health.json()).toMatchObject({
       ok: true,
       mode: 'self-hosted',
-      authRequired: false
+      authMode: 'none',
+      authRequired: false,
+      setupRequired: false
     });
 
     // Write .mm file

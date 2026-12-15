@@ -343,7 +343,10 @@ export const useAIStore = create<AIStoreState>((set, get) => ({
 
   loadServerAIConfig: async () => {
     const info = await fetchServerAIConfig();
-    if (!info) return;
+    if (!info) {
+      set({ serverAiInfo: null });
+      return;
+    }
     set({ serverAiInfo: info });
     const hasLocalSaved =
       typeof localStorage !== 'undefined' && localStorage.getItem(AI_CONFIG_KEY) !== null;

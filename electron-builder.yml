@@ -21,6 +21,11 @@ fileAssociations:
     description: XMind Mind Map Document
     role: Editor
 
+protocols:
+  - name: MindFlowy Deep Link
+    schemes:
+      - mindflowy
+
 mac:
   category: public.app-category.productivity
   identity: null
@@ -55,6 +60,7 @@ linux:
   mimeTypes:
     - application/x-freemind
     - application/vnd.xmind.workbook
+    - x-scheme-handler/mindflowy
   target:
     - target: AppImage
       arch:

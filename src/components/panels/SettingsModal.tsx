@@ -25,6 +25,7 @@ import {
   Settings,
   Sparkles,
   Sun,
+  UserCheck,
   X,
   ZoomIn
 } from 'lucide-react';
@@ -44,6 +45,7 @@ import { BrandLogo } from '../common/BrandLogo';
 import { FluidSegmentedControl } from '../common/FluidSegmentedControl';
 import { ModalFooter, ModalHeader, ModalShell } from '../common/ModalShell';
 import { SwitchControl } from '../common/SwitchControl';
+import { RemoteStorageSettingsPanel } from './RemoteStorageSettingsPanel';
 
 export const SettingsModal: React.FC = () => {
   const { localePref, setLocalePreference, t } = useI18n();
@@ -136,6 +138,16 @@ export const SettingsModal: React.FC = () => {
       desc: t('settings.secStorageDesc'),
       icon: <FolderCog size={16} />
     },
+    ...(platformKind === 'electron' || platformKind === 'server'
+      ? [
+          {
+            id: 'account' as SettingsSectionId,
+            label: t('settings.secAccount'),
+            desc: t('settings.secAccountDesc'),
+            icon: <UserCheck size={16} />
+          }
+        ]
+      : []),
     {
       id: 'about',
       label: t('settings.secAbout'),
@@ -215,15 +227,15 @@ export const SettingsModal: React.FC = () => {
         </nav>
 
         {/* Right Settings Pane */}
-        <div className="md:col-span-9 p-5 overflow-y-auto space-y-4">
+        <div className="md:col-span-9 p-5 overflow-y-auto flex flex-col gap-4">
           {settingsSection === 'appearance' && (
-            <div className="wb-card rounded-card p-4 space-y-3.5 overflow-hidden">
-              <div>
+            <div className="wb-card rounded-card p-4 flex flex-col gap-3.5 overflow-hidden">
+              <div className="flex flex-col gap-0.5">
                 <h4 className="text-[14px] font-semibold flex items-center gap-2">
                   <Monitor size={15} style={{ color: 'var(--wb-text-secondary)' }} />
                   <span>{t('settings.appearanceTitle')}</span>
                 </h4>
-                <p className="text-[12px] mt-0.5" style={{ color: 'var(--wb-text-muted)' }}>
+                <p className="text-[12px]" style={{ color: 'var(--wb-text-muted)' }}>
                   {t('settings.appearanceDesc')}
                 </p>
               </div>
@@ -233,9 +245,9 @@ export const SettingsModal: React.FC = () => {
                 className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t"
                 style={{ borderColor: 'var(--wb-border)' }}
               >
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 flex flex-col gap-0.5">
                   <div className="text-[13px] font-semibold">{t('settings.languageLabel')}</div>
-                  <div className="text-[11.5px] mt-0.5" style={{ color: 'var(--wb-text-muted)' }}>
+                  <div className="text-[11.5px]" style={{ color: 'var(--wb-text-muted)' }}>
                     {t('settings.languageDesc')}
                   </div>
                 </div>
@@ -259,9 +271,9 @@ export const SettingsModal: React.FC = () => {
                 className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t"
                 style={{ borderColor: 'var(--wb-border)' }}
               >
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 flex flex-col gap-0.5">
                   <div className="text-[13px] font-semibold">{t('settings.themeModeLabel')}</div>
-                  <div className="text-[11.5px] mt-0.5" style={{ color: 'var(--wb-text-muted)' }}>
+                  <div className="text-[11.5px]" style={{ color: 'var(--wb-text-muted)' }}>
                     {t('settings.themeModeDesc')}
                   </div>
                 </div>
@@ -297,11 +309,11 @@ export const SettingsModal: React.FC = () => {
                 className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t"
                 style={{ borderColor: 'var(--wb-border)' }}
               >
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 flex flex-col gap-0.5">
                   <div className="text-[13px] font-semibold">
                     {t('settings.glassStyleLabel')}
                   </div>
-                  <div className="text-[11.5px] mt-0.5" style={{ color: 'var(--wb-text-muted)' }}>
+                  <div className="text-[11.5px]" style={{ color: 'var(--wb-text-muted)' }}>
                     {t('settings.glassStyleDesc')}
                   </div>
                 </div>
@@ -325,11 +337,11 @@ export const SettingsModal: React.FC = () => {
                 className="flex items-center justify-between gap-4 pt-3 border-t"
                 style={{ borderColor: 'var(--wb-border)' }}
               >
-                <div>
+                <div className="min-w-0 flex-1 flex flex-col gap-0.5">
                   <div className="text-[13px] font-semibold">
                     {t('settings.canvasDarkSyncLabel')}
                   </div>
-                  <div className="text-[11.5px] mt-0.5" style={{ color: 'var(--wb-text-muted)' }}>
+                  <div className="text-[11.5px]" style={{ color: 'var(--wb-text-muted)' }}>
                     {t('settings.canvasDarkSyncDesc')}
                   </div>
                 </div>
@@ -345,9 +357,9 @@ export const SettingsModal: React.FC = () => {
                 className="flex items-center justify-between gap-4 pt-3 border-t"
                 style={{ borderColor: 'var(--wb-border)' }}
               >
-                <div>
+                <div className="min-w-0 flex-1 flex flex-col gap-0.5">
                   <div className="text-[13px] font-semibold">{t('settings.dotGridLabel')}</div>
-                  <div className="text-[11.5px] mt-0.5" style={{ color: 'var(--wb-text-muted)' }}>
+                  <div className="text-[11.5px]" style={{ color: 'var(--wb-text-muted)' }}>
                     {t('settings.dotGridDesc')}
                   </div>
                 </div>
@@ -363,9 +375,9 @@ export const SettingsModal: React.FC = () => {
                 className="flex items-center justify-between gap-4 pt-3 border-t"
                 style={{ borderColor: 'var(--wb-border)' }}
               >
-                <div>
+                <div className="min-w-0 flex-1 flex flex-col gap-0.5">
                   <div className="text-[13px] font-semibold">{t('settings.miniMapLabel')}</div>
-                  <div className="text-[11.5px] mt-0.5" style={{ color: 'var(--wb-text-muted)' }}>
+                  <div className="text-[11.5px]" style={{ color: 'var(--wb-text-muted)' }}>
                     {t('settings.miniMapDesc')}
                   </div>
                 </div>
@@ -379,20 +391,20 @@ export const SettingsModal: React.FC = () => {
           )}
 
           {settingsSection === 'ai' && (
-            <div className="wb-card rounded-card p-4 space-y-3.5 overflow-hidden">
-              <div>
+            <div className="wb-card rounded-card p-4 flex flex-col gap-3.5 overflow-hidden">
+              <div className="flex flex-col gap-0.5">
                 <h4 className="text-[14px] font-semibold flex items-center gap-2">
                   <Sparkles size={15} style={{ color: 'var(--wb-text-secondary)' }} />
                   <span>{t('ai.settingsTitle')}</span>
                 </h4>
-                <p className="text-[12px] mt-0.5" style={{ color: 'var(--wb-text-muted)' }}>
+                <p className="text-[12px]" style={{ color: 'var(--wb-text-muted)' }}>
                   {t('ai.settingsSubtitle')}
                 </p>
               </div>
 
               {serverAiInfo?.serverManagedAvailable && (
                 <div
-                  className="p-3.5 rounded-card border space-y-2"
+                  className="p-3.5 rounded-card border flex flex-col gap-2"
                   style={{
                     background: 'var(--wb-surface-muted)',
                     borderColor: 'var(--wb-border)'
@@ -418,7 +430,7 @@ export const SettingsModal: React.FC = () => {
               )}
 
               {/* Provider Presets Grid */}
-              <div className="pt-3 border-t space-y-2" style={{ borderColor: 'var(--wb-border)' }}>
+              <div className="pt-3 border-t flex flex-col gap-2" style={{ borderColor: 'var(--wb-border)' }}>
                 <div className="text-[13px] font-semibold">{t('ai.providerLabel')}</div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {AI_PROVIDER_PRESETS.map((preset) => {
@@ -426,21 +438,22 @@ export const SettingsModal: React.FC = () => {
                     return (
                       <button
                         key={preset.id}
+                        type="button"
                         onClick={() => selectProvider(preset.id)}
-                        className="wb-btn p-2.5 rounded-ctl border text-left"
+                        className="wb-btn min-w-0 overflow-hidden p-2.5 rounded-ctl border text-left flex flex-col gap-0.5"
                         style={{
                           borderColor: active ? 'var(--wb-accent)' : 'var(--wb-border)',
                           background: active ? 'var(--wb-accent-soft)' : 'var(--wb-surface-muted)'
                         }}
                       >
                         <div
-                          className="text-[12.5px] font-semibold truncate"
+                          className="w-full text-[12.5px] font-semibold truncate"
                           style={{ color: active ? 'var(--wb-accent)' : 'var(--wb-text)' }}
                         >
                           {preset.name}
                         </div>
                         <div
-                          className="text-[11.5px] truncate mt-0.5"
+                          className="w-full text-[11.5px] truncate"
                           style={{ color: 'var(--wb-text-muted)' }}
                         >
                           {preset.description}
@@ -453,7 +466,7 @@ export const SettingsModal: React.FC = () => {
 
               {/* Protocol + Base URL */}
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-                <div className="sm:col-span-4">
+                <div className="sm:col-span-4 flex flex-col">
                   <label className="text-[12.5px] font-semibold block mb-1.5">
                     {t('ai.protocolLabel')}
                   </label>
@@ -466,7 +479,7 @@ export const SettingsModal: React.FC = () => {
                     <option value="anthropic">{t('ai.protocolAnthropic')}</option>
                   </select>
                 </div>
-                <div className="sm:col-span-8">
+                <div className="sm:col-span-8 flex flex-col">
                   <label className="text-[12.5px] font-semibold block mb-1.5">
                     {t('ai.baseUrlLabel')}
                   </label>
@@ -474,14 +487,14 @@ export const SettingsModal: React.FC = () => {
                     value={aiConfig.baseUrl}
                     onChange={(e) => updateAiConfig({ baseUrl: e.target.value })}
                     placeholder={currentPreset.defaultBaseUrl}
-                    className="wb-input w-full h-8 px-2.5 rounded-ctl text-[12.5px] font-mono"
+                    className="wb-input w-full h-9 px-2.5 rounded-ctl text-[12.5px] font-mono"
                   />
                 </div>
               </div>
 
               {/* API Key */}
               {!aiConfig.useServerManagedKey && (
-                <div>
+                <div className="flex flex-col">
                   <div className="flex items-center justify-between mb-1.5">
                     <label className="text-[12.5px] font-semibold">{t('ai.apiKeyLabel')}</label>
                     {!currentPreset.requiresApiKey && (
@@ -490,19 +503,19 @@ export const SettingsModal: React.FC = () => {
                       </span>
                     )}
                   </div>
-                  <div className="wb-input flex items-center gap-2 h-8 px-2.5 rounded-ctl">
+                  <div className="wb-input flex items-center gap-2 h-9 px-2.5 rounded-ctl">
                     <input
                       type={showApiKey ? 'text' : 'password'}
                       value={aiConfig.apiKey}
                       onChange={(e) => updateAiConfig({ apiKey: e.target.value })}
                       placeholder={t('ai.apiKeyPlaceholder')}
-                      className="flex-1 bg-transparent outline-none text-[12.5px] font-mono"
+                      className="flex-1 min-w-0 bg-transparent outline-none text-[12.5px] font-mono"
                       style={{ color: 'var(--wb-text)' }}
                     />
                     <button
                       type="button"
                       onClick={() => setShowApiKey((v) => !v)}
-                      className="wb-btn p-1 rounded-chip"
+                      className="wb-btn p-1 rounded-chip shrink-0"
                       style={{ color: 'var(--wb-text-muted)' }}
                     >
                       {showApiKey ? <EyeOff size={14} /> : <Eye size={14} />}
@@ -512,7 +525,7 @@ export const SettingsModal: React.FC = () => {
               )}
 
               {/* Model Name + Fetch from API */}
-              <div>
+              <div className="flex flex-col">
                 <div className="flex items-center justify-between mb-1.5">
                   <label className="text-[12.5px] font-semibold">{t('ai.modelLabel')}</label>
                   {fetchedModels.length > 0 && (
@@ -522,7 +535,7 @@ export const SettingsModal: React.FC = () => {
                   )}
                 </div>
                 <div className="flex items-center gap-2">
-                  <div className="wb-input flex-1 min-w-0 flex items-center gap-1.5 h-8 px-2.5 rounded-ctl">
+                  <div className="wb-input flex-1 min-w-0 flex items-center gap-1.5 h-9 px-2.5 rounded-ctl">
                     <input
                       autoComplete="off"
                       value={aiConfig.model}
@@ -550,7 +563,7 @@ export const SettingsModal: React.FC = () => {
                       setModelFilter('');
                       void fetchModels();
                     }}
-                    className="wb-secondary-btn h-8 px-3 rounded-ctl text-[12.5px] font-medium flex items-center gap-1.5 shrink-0 disabled:opacity-50"
+                    className="wb-secondary-btn h-9 px-3 rounded-ctl text-[12.5px] font-medium flex items-center gap-1.5 shrink-0 disabled:opacity-50"
                   >
                     {fetchingModels ? (
                       <Loader2 size={14} className="animate-spin" />
@@ -571,7 +584,7 @@ export const SettingsModal: React.FC = () => {
                   </div>
                 ) : fetchedModels.length > 0 ? (
                   <div
-                    className="mt-2 rounded-card border p-2 space-y-2"
+                    className="mt-2 rounded-card border p-2 flex flex-col gap-2"
                     style={{
                       borderColor: 'var(--wb-border)',
                       background: 'var(--wb-surface-muted)'
@@ -621,11 +634,11 @@ export const SettingsModal: React.FC = () => {
                     </div>
                   </div>
                 ) : hasFetchedModels ? (
-                  <div className="mt-1.5 text-[11.5px]" style={{ color: 'var(--wb-text-muted)' }}>
+                  <div className="mt-1.5 text-[11.5px] block" style={{ color: 'var(--wb-text-muted)' }}>
                     {t('ai.noModelsFound')}
                   </div>
                 ) : (
-                  <div className="mt-1.5 text-[11.5px]" style={{ color: 'var(--wb-text-muted)' }}>
+                  <div className="mt-1.5 text-[11.5px] block" style={{ color: 'var(--wb-text-muted)' }}>
                     {t('ai.modelManualHint')}
                   </div>
                 )}
@@ -636,24 +649,26 @@ export const SettingsModal: React.FC = () => {
                 className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t"
                 style={{ borderColor: 'var(--wb-border)' }}
               >
-                <div>
+                <div className="flex flex-col">
                   <div className="flex items-center justify-between mb-1.5">
                     <label className="text-[12.5px] font-semibold">
                       {t('ai.temperatureLabel', { val: aiConfig.temperature.toFixed(1) })}
                     </label>
                   </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={1.5}
-                    step={0.1}
-                    value={aiConfig.temperature}
-                    onChange={(e) => updateAiConfig({ temperature: Number(e.target.value) })}
-                    className="w-full accent-[var(--wb-accent)]"
-                  />
+                  <div className="h-9 flex items-center">
+                    <input
+                      type="range"
+                      min={0}
+                      max={1.5}
+                      step={0.1}
+                      value={aiConfig.temperature}
+                      onChange={(e) => updateAiConfig({ temperature: Number(e.target.value) })}
+                      className="wb-range w-full accent-[var(--wb-accent)]"
+                    />
+                  </div>
                 </div>
 
-                <div>
+                <div className="flex flex-col">
                   <label className="text-[12.5px] font-semibold block mb-1.5">
                     {t('ai.outputLangLabel')}
                   </label>
@@ -715,20 +730,20 @@ export const SettingsModal: React.FC = () => {
                 )}
               </div>
 
-              <div className="text-[11.5px] leading-relaxed" style={{ color: 'var(--wb-text-muted)' }}>
+              <div className="block text-[11.5px] leading-relaxed" style={{ color: 'var(--wb-text-muted)' }}>
                 {t('ai.securityTip')}
               </div>
             </div>
           )}
 
           {settingsSection === 'interaction' && (
-            <div className="wb-card rounded-card p-4 space-y-3.5 overflow-hidden">
-              <div>
+            <div className="wb-card rounded-card p-4 flex flex-col gap-3.5 overflow-hidden">
+              <div className="flex flex-col gap-0.5">
                 <h4 className="text-[14px] font-semibold flex items-center gap-2">
                   <MousePointerClick size={15} style={{ color: 'var(--wb-text-secondary)' }} />
                   <span>{t('settings.interactionTitle')}</span>
                 </h4>
-                <p className="text-[12px] mt-0.5" style={{ color: 'var(--wb-text-muted)' }}>
+                <p className="text-[12px]" style={{ color: 'var(--wb-text-muted)' }}>
                   {t('settings.interactionDesc')}
                 </p>
               </div>
@@ -737,9 +752,9 @@ export const SettingsModal: React.FC = () => {
                 className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t"
                 style={{ borderColor: 'var(--wb-border)' }}
               >
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 flex flex-col gap-0.5">
                   <div className="text-[13px] font-semibold">{t('settings.wheelModeLabel')}</div>
-                  <div className="text-[11.5px] mt-0.5" style={{ color: 'var(--wb-text-muted)' }}>
+                  <div className="text-[11.5px]" style={{ color: 'var(--wb-text-muted)' }}>
                     {t('settings.wheelModeDesc')}
                   </div>
                 </div>
@@ -761,11 +776,11 @@ export const SettingsModal: React.FC = () => {
                 className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t"
                 style={{ borderColor: 'var(--wb-border)' }}
               >
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 flex flex-col gap-0.5">
                   <div className="text-[13px] font-semibold">
                     {t('settings.leftDragModeLabel')}
                   </div>
-                  <div className="text-[11.5px] mt-0.5" style={{ color: 'var(--wb-text-muted)' }}>
+                  <div className="text-[11.5px]" style={{ color: 'var(--wb-text-muted)' }}>
                     {t('settings.leftDragModeDesc')}
                   </div>
                 </div>
@@ -796,11 +811,11 @@ export const SettingsModal: React.FC = () => {
                 className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t"
                 style={{ borderColor: 'var(--wb-border)' }}
               >
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 flex flex-col gap-0.5">
                   <div className="text-[13px] font-semibold">
                     {t('settings.middleDragModeLabel')}
                   </div>
-                  <div className="text-[11.5px] mt-0.5" style={{ color: 'var(--wb-text-muted)' }}>
+                  <div className="text-[11.5px]" style={{ color: 'var(--wb-text-muted)' }}>
                     {t('settings.middleDragModeDesc')}
                   </div>
                 </div>
@@ -827,11 +842,11 @@ export const SettingsModal: React.FC = () => {
                 className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t"
                 style={{ borderColor: 'var(--wb-border)' }}
               >
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 flex flex-col gap-0.5">
                   <div className="text-[13px] font-semibold">
                     {t('settings.rightClickModeLabel')}
                   </div>
-                  <div className="text-[11.5px] mt-0.5" style={{ color: 'var(--wb-text-muted)' }}>
+                  <div className="text-[11.5px]" style={{ color: 'var(--wb-text-muted)' }}>
                     {t('settings.rightClickModeDesc')}
                   </div>
                 </div>
@@ -866,9 +881,9 @@ export const SettingsModal: React.FC = () => {
                 className="flex items-center justify-between gap-4 pt-3 border-t"
                 style={{ borderColor: 'var(--wb-border)' }}
               >
-                <div>
+                <div className="min-w-0 flex-1 flex flex-col gap-0.5">
                   <div className="text-[13px] font-semibold">{t('settings.dragDetachLabel')}</div>
-                  <div className="text-[11.5px] mt-0.5" style={{ color: 'var(--wb-text-muted)' }}>
+                  <div className="text-[11.5px]" style={{ color: 'var(--wb-text-muted)' }}>
                     {t('settings.dragDetachDesc')}
                   </div>
                 </div>
@@ -883,9 +898,9 @@ export const SettingsModal: React.FC = () => {
                 className="flex items-center justify-between gap-4 pt-3 border-t"
                 style={{ borderColor: 'var(--wb-border)' }}
               >
-                <div>
+                <div className="min-w-0 flex-1 flex flex-col gap-0.5">
                   <div className="text-[13px] font-semibold">{t('settings.shortcutsLabel')}</div>
-                  <div className="text-[11.5px] mt-0.5" style={{ color: 'var(--wb-text-muted)' }}>
+                  <div className="text-[11.5px]" style={{ color: 'var(--wb-text-muted)' }}>
                     {t('settings.shortcutsDesc')}
                   </div>
                 </div>
@@ -901,116 +916,126 @@ export const SettingsModal: React.FC = () => {
           )}
 
           {settingsSection === 'storage' && (
-            <div className="wb-card rounded-card p-4 space-y-3.5 overflow-hidden">
-              <div>
-                <h4 className="text-[14px] font-semibold flex items-center gap-2">
-                  <FolderCog size={15} style={{ color: 'var(--wb-text-secondary)' }} />
-                  <span>{t('settings.storageTitle')}</span>
-                </h4>
-                <p className="text-[12px] mt-0.5" style={{ color: 'var(--wb-text-muted)' }}>
-                  {t('settings.storageDesc')}
-                </p>
-              </div>
+            <div className="flex flex-col gap-4">
+              <RemoteStorageSettingsPanel mode="storage" />
 
-              <div
-                className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t"
-                style={{ borderColor: 'var(--wb-border)' }}
-              >
-                <div>
-                  <div className="text-[13px] font-semibold">{t('settings.defaultFormatLabel')}</div>
-                  <div className="text-[11.5px] mt-0.5" style={{ color: 'var(--wb-text-muted)' }}>
-                    {t('settings.defaultFormatDesc')}
-                  </div>
+              <div className="wb-card rounded-card p-4 flex flex-col gap-3.5 overflow-hidden">
+                <div className="flex flex-col gap-0.5">
+                  <h4 className="text-[14px] font-semibold flex items-center gap-2">
+                    <FolderCog size={15} style={{ color: 'var(--wb-text-secondary)' }} />
+                    <span>{t('settings.storageTitle')}</span>
+                  </h4>
+                  <p className="text-[12px]" style={{ color: 'var(--wb-text-muted)' }}>
+                    {t('settings.storageDesc')}
+                  </p>
                 </div>
-                <span
-                  className="px-2.5 py-1 rounded-chip text-[12px] font-mono font-semibold flex items-center gap-1.5 shrink-0"
-                  style={{ background: 'var(--wb-accent-soft)', color: 'var(--wb-accent)' }}
+
+                <div
+                  className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t"
+                  style={{ borderColor: 'var(--wb-border)' }}
                 >
-                  <FileCode2 size={14} />
-                  <span>FreeMind .mm (XML 1.0.1)</span>
-                </span>
-              </div>
-
-              <div
-                className="flex items-center justify-between gap-4 pt-3 border-t"
-                style={{ borderColor: 'var(--wb-border)' }}
-              >
-                <div>
-                  <div className="text-[13px] font-semibold">{t('settings.autoSaveLabel')}</div>
-                  <div className="text-[11.5px] mt-0.5" style={{ color: 'var(--wb-text-muted)' }}>
-                    {t('settings.autoSaveDesc')}
+                  <div className="min-w-0 flex-1 flex flex-col gap-0.5">
+                    <div className="text-[13px] font-semibold">{t('settings.defaultFormatLabel')}</div>
+                    <div className="text-[11.5px]" style={{ color: 'var(--wb-text-muted)' }}>
+                      {t('settings.defaultFormatDesc')}
+                    </div>
                   </div>
-                </div>
-                <SwitchControl
-                  checked={autoSaveEnabled}
-                  onChange={setAutoSaveEnabled}
-                  ariaLabel={t('settings.autoSaveLabel')}
-                />
-              </div>
-
-              <div
-                className="flex items-center justify-between gap-4 pt-3 border-t"
-                style={{ borderColor: 'var(--wb-border)' }}
-              >
-                <div>
-                  <div className="text-[13px] font-semibold">{t('settings.mmHookLabel')}</div>
-                  <div className="text-[11.5px] mt-0.5" style={{ color: 'var(--wb-text-muted)' }}>
-                    {t('settings.mmHookDesc')}
-                  </div>
-                </div>
-                <SwitchControl
-                  checked={mmIncludeHookDefault}
-                  onChange={setMmIncludeHookDefault}
-                  ariaLabel={t('settings.mmHookLabel')}
-                />
-              </div>
-
-              <div
-                className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t"
-                style={{ borderColor: 'var(--wb-border)' }}
-              >
-                <div className="min-w-0">
-                  <div className="text-[13px] font-semibold">{t('settings.workspaceDirLabel')}</div>
-                  <div
-                    className="text-[11.5px] truncate mt-0.5"
-                    style={{ color: 'var(--wb-text-muted)' }}
+                  <span
+                    className="px-2.5 py-1 rounded-chip text-[12px] font-mono font-semibold flex items-center gap-1.5 shrink-0"
+                    style={{ background: 'var(--wb-accent-soft)', color: 'var(--wb-accent)' }}
                   >
-                    {workspaceInfo.label || platformDescription}
-                  </div>
+                    <FileCode2 size={14} />
+                    <span>FreeMind .mm (XML 1.0.1)</span>
+                  </span>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  {workspaceInfo.canChangeRoot && (
+
+                <div
+                  className="flex items-center justify-between gap-4 pt-3 border-t"
+                  style={{ borderColor: 'var(--wb-border)' }}
+                >
+                  <div className="min-w-0 flex-1 flex flex-col gap-0.5">
+                    <div className="text-[13px] font-semibold">{t('settings.autoSaveLabel')}</div>
+                    <div className="text-[11.5px]" style={{ color: 'var(--wb-text-muted)' }}>
+                      {t('settings.autoSaveDesc')}
+                    </div>
+                  </div>
+                  <SwitchControl
+                    checked={autoSaveEnabled}
+                    onChange={setAutoSaveEnabled}
+                    ariaLabel={t('settings.autoSaveLabel')}
+                  />
+                </div>
+
+                <div
+                  className="flex items-center justify-between gap-4 pt-3 border-t"
+                  style={{ borderColor: 'var(--wb-border)' }}
+                >
+                  <div className="min-w-0 flex-1 flex flex-col gap-0.5">
+                    <div className="text-[13px] font-semibold">{t('settings.mmHookLabel')}</div>
+                    <div className="text-[11.5px]" style={{ color: 'var(--wb-text-muted)' }}>
+                      {t('settings.mmHookDesc')}
+                    </div>
+                  </div>
+                  <SwitchControl
+                    checked={mmIncludeHookDefault}
+                    onChange={setMmIncludeHookDefault}
+                    ariaLabel={t('settings.mmHookLabel')}
+                  />
+                </div>
+
+                <div
+                  className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t"
+                  style={{ borderColor: 'var(--wb-border)' }}
+                >
+                  <div className="min-w-0 flex-1 flex flex-col gap-0.5">
+                    <div className="text-[13px] font-semibold">{t('settings.workspaceDirLabel')}</div>
+                    <div
+                      className="text-[11.5px] truncate"
+                      style={{ color: 'var(--wb-text-muted)' }}
+                    >
+                      {workspaceInfo.label || platformDescription}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {workspaceInfo.canChangeRoot && (
+                      <button
+                        onClick={async () => {
+                          const ok = await chooseWorkspaceDirectory();
+                          if (ok) showToast(t('toasts.workspaceDirUpdated'));
+                        }}
+                        className="wb-secondary-btn h-8 px-3 rounded-ctl text-[12.5px] font-medium flex items-center gap-1.5"
+                      >
+                        <FolderCog size={14} />
+                        <span>{t('home.changeDir')}</span>
+                      </button>
+                    )}
                     <button
-                      onClick={async () => {
-                        const ok = await chooseWorkspaceDirectory();
-                        if (ok) showToast(t('toasts.workspaceDirUpdated'));
-                      }}
+                      onClick={() => openModal('versionHistory', { push: true })}
                       className="wb-secondary-btn h-8 px-3 rounded-ctl text-[12.5px] font-medium flex items-center gap-1.5"
                     >
-                      <FolderCog size={14} />
-                      <span>{t('home.changeDir')}</span>
+                      <History size={14} />
+                      <span>{t('home.history')}</span>
                     </button>
-                  )}
-                  <button
-                    onClick={() => openModal('versionHistory', { push: true })}
-                    className="wb-secondary-btn h-8 px-3 rounded-ctl text-[12.5px] font-medium flex items-center gap-1.5"
-                  >
-                    <History size={14} />
-                    <span>{t('home.history')}</span>
-                  </button>
+                  </div>
                 </div>
               </div>
             </div>
           )}
 
+          {settingsSection === 'account' && (
+            <div className="flex flex-col gap-4">
+              <RemoteStorageSettingsPanel mode="account" />
+            </div>
+          )}
+
           {settingsSection === 'about' && (
-            <div className="wb-card rounded-card p-4 space-y-3.5 overflow-hidden">
-              <div>
+            <div className="wb-card rounded-card p-4 flex flex-col gap-3.5 overflow-hidden">
+              <div className="flex flex-col gap-0.5">
                 <h4 className="text-[14px] font-semibold flex items-center gap-2">
                   <Scale size={15} style={{ color: 'var(--wb-text-secondary)' }} />
                   <span>{t('settings.aboutTitle')}</span>
                 </h4>
-                <p className="text-[12px] mt-0.5" style={{ color: 'var(--wb-text-muted)' }}>
+                <p className="text-[12px]" style={{ color: 'var(--wb-text-muted)' }}>
                   {t('settings.aboutDesc')}
                 </p>
               </div>
@@ -1019,9 +1044,9 @@ export const SettingsModal: React.FC = () => {
                 className="flex items-center justify-between gap-4 pt-3 border-t"
                 style={{ borderColor: 'var(--wb-border)' }}
               >
-                <div>
+                <div className="min-w-0 flex-1 flex flex-col gap-0.5">
                   <div className="text-[13px] font-semibold">{t('plugins.title')}</div>
-                  <div className="text-[11.5px] mt-0.5" style={{ color: 'var(--wb-text-muted)' }}>
+                  <div className="text-[11.5px]" style={{ color: 'var(--wb-text-muted)' }}>
                     {t('settings.pluginsCount', {
                       enabled: enabledPluginCount,
                       total: plugins.length
@@ -1041,9 +1066,9 @@ export const SettingsModal: React.FC = () => {
                 className="flex items-center justify-between gap-4 pt-3 border-t"
                 style={{ borderColor: 'var(--wb-border)' }}
               >
-                <div>
+                <div className="min-w-0 flex-1 flex flex-col gap-0.5">
                   <div className="text-[13px] font-semibold">{t('settings.licensesLabel')}</div>
-                  <div className="text-[11.5px] mt-0.5" style={{ color: 'var(--wb-text-muted)' }}>
+                  <div className="text-[11.5px]" style={{ color: 'var(--wb-text-muted)' }}>
                     {t('settings.licensesDesc')}
                   </div>
                 </div>
@@ -1062,24 +1087,25 @@ export const SettingsModal: React.FC = () => {
                 className="flex items-center justify-between gap-4 pt-3 border-t"
                 style={{ borderColor: 'var(--wb-border)' }}
               >
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3 min-w-0 flex-1">
                   <BrandLogo
                     size={32}
-                    variant={workbench === 'dark' ? 'light' : 'dark'}
+                    variant="dark"
+                    framed
                     className="shrink-0"
                   />
-                  <div>
+                  <div className="min-w-0 flex-1 flex flex-col gap-0.5">
                     <div className="text-[13px] font-semibold">{t('settings.versionLabel')}</div>
-                    <div className="text-[11.5px] mt-0.5" style={{ color: 'var(--wb-text-muted)' }}>
+                    <div className="text-[11.5px]" style={{ color: 'var(--wb-text-muted)' }}>
                       {t('settings.versionDesc')}
                     </div>
                   </div>
                 </div>
                 <span
-                  className="text-[12.5px] font-mono font-semibold"
+                  className="text-[12.5px] font-mono font-semibold shrink-0"
                   style={{ color: 'var(--wb-text-secondary)' }}
                 >
-                  v1.0.0
+                  v1.0.1
                 </span>
               </div>
             </div>

@@ -31,7 +31,7 @@ function getDefaultWorkspaceRoot(): string {
   }
 }
 
-async function getWorkspaceRoot(): Promise<string> {
+export async function getWorkspaceRoot(): Promise<string> {
   let root = getDefaultWorkspaceRoot();
   try {
     const raw = await readFile(getWorkspaceConfigPath(), 'utf8');
@@ -46,7 +46,7 @@ async function getWorkspaceRoot(): Promise<string> {
   return root;
 }
 
-async function setWorkspaceRoot(rootPath: string): Promise<void> {
+export async function setWorkspaceRoot(rootPath: string): Promise<void> {
   const cfgPath = getWorkspaceConfigPath();
   await mkdir(path.dirname(cfgPath), { recursive: true });
   await writeFile(cfgPath, JSON.stringify({ rootPath }, null, 2), 'utf8');

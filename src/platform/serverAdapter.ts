@@ -6,6 +6,13 @@ import type {
   WorkspaceEntry
 } from './adapter';
 import { triggerBrowserDownload, triggerBrowserFileOpen } from './browserLocalAdapter';
+import {
+  createBrowserFetchTransport,
+  type RemoteAuthMode,
+  type RemoteHealthInfo,
+  RemoteServerClient,
+  RemoteUnauthorizedError
+} from './remoteServerClient';
 
 const TOKEN_STORAGE_KEY = 'mf_selfhost_token';
 
@@ -13,16 +20,78 @@ export class ServerPlatformAdapter implements PlatformAdapter {
   readonly kind = 'server' as const;
   readonly osPlatform = 'web' as const;
 
+  private authMode: RemoteAuthMode;
   private authRequiredFlag: boolean;
+  private setupRequiredFlag: boolean;
+  private registrationEnabledFlag: boolean;
   private token: string;
+  private readonly client: RemoteServerClient;
 
-  constructor(authRequired: boolean) {
-    this.authRequiredFlag = authRequired;
-    this.token = (typeof localStorage !== 'undefined' && localStorage.getItem(TOKEN_STORAGE_KEY)) || '';
+  constructor(
+    authRequiredOrHealth: boolean | Partial<RemoteHealthInfo>
+  ) {
+    if (typeof authRequiredOrHealth === 'boolean') {
+      this.authMode = authRequiredOrHealth ? 'token' : 'none';
+      this.authRequiredFlag = authRequiredOrHealth;
+      this.setupRequiredFlag = false;
+      this.registrationEnabledFlag = false;
+    } else {
+      this.authMode =
+        authRequiredOrHealth.authMode ??
+        (authRequiredOrHealth.authRequired ? 'token' : 'none');
+      this.authRequiredFlag = Boolean(
+        authRequiredOrHealth.authRequired ?? this.authMode !== 'none'
+      );
+      this.setupRequiredFlag = Boolean(authRequiredOrHealth.setupRequired);
+      this.registrationEnabledFlag = Boolean(authRequiredOrHealth.registrationEnabled);
+    }
+
+    this.token =
+      (typeof localStorage !== 'undefined' && localStorage.getItem(TOKEN_STORAGE_KEY)) || '';
+
+    this.client = new RemoteServerClient({
+      baseUrl: '',
+      transport: createBrowserFetchTransport({
+        baseUrl: '',
+        getToken: () => this.token
+      })
+    });
+  }
+
+  getRemoteClient(): RemoteServerClient {
+    return this.client;
+  }
+
+  getAuthMode(): RemoteAuthMode {
+    return this.authMode;
   }
 
   isAuthRequired(): boolean {
     return this.authRequiredFlag;
+  }
+
+  setAuthRequired(required: boolean): void {
+    this.authRequiredFlag = required;
+  }
+
+  isSetupRequired(): boolean {
+    return this.setupRequiredFlag;
+  }
+
+  isRegistrationEnabled(): boolean {
+    return this.registrationEnabledFlag;
+  }
+
+  updateHealthInfo(info: {
+    authMode: RemoteAuthMode;
+    authRequired: boolean;
+    setupRequired: boolean;
+    registrationEnabled: boolean;
+  }): void {
+    this.authMode = info.authMode;
+    this.authRequiredFlag = info.authRequired;
+    this.setupRequiredFlag = info.setupRequired;
+    this.registrationEnabledFlag = info.registrationEnabled;
   }
 
   setAccessToken(token: string): void {
@@ -37,16 +106,8 @@ export class ServerPlatformAdapter implements PlatformAdapter {
     return this.token;
   }
 
-  private headers(extra: Record<string, string> = {}): Record<string, string> {
-    return this.token
-      ? { ...extra, Authorization: `Bearer ${this.token}` }
-      : extra;
-  }
-
   async verifyServerAuth(token: string): Promise<boolean> {
-    const res = await fetch('/api/auth/verify', {
-      headers: { Authorization: `Bearer ${token}` }
-    });
+    const res = await this.client.verifyToken(token);
     if (res.ok) {
       this.setAccessToken(token);
       this.authRequiredFlag = false;
@@ -58,42 +119,23 @@ export class ServerPlatformAdapter implements PlatformAdapter {
   async getWorkspaceInfo(): Promise<{ rootPath: string; label: string; canChangeRoot: boolean }> {
     return {
       rootPath: '/data/mindmaps',
-      label: '自部署服务端 (/data/mindmaps)',
+      label:
+        this.authMode === 'multi-user'
+          ? '自部署个人空间'
+          : '自部署服务端 (/data/mindmaps)',
       canChangeRoot: false
     };
   }
 
   async listWorkspaceEntries(): Promise<WorkspaceEntry[]> {
-    const res = await fetch('/api/files', { headers: this.headers() });
-    if (res.status === 401) {
-      this.authRequiredFlag = true;
-      throw new Error('需要验证服务器访问口令');
+    try {
+      return await this.client.listEntries();
+    } catch (err) {
+      if (err instanceof RemoteUnauthorizedError) {
+        this.authRequiredFlag = true;
+      }
+      throw err;
     }
-    if (!res.ok) throw new Error('获取服务端文件列表失败');
-    const json = (await res.json()) as {
-      files?: ServerFileInfo[];
-      entries?: WorkspaceEntry[];
-    };
-    if (Array.isArray(json.entries)) {
-      return json.entries.map((e) => ({
-        path: e.path || e.name,
-        relPath: e.relPath || e.path || e.name,
-        name: (e.path || e.name).split('/').pop() || e.name,
-        kind: e.kind || 'file',
-        ext: e.ext || (e.kind === 'directory' ? undefined : '.mm'),
-        size: e.size || 0,
-        updatedAt: e.updatedAt
-      }));
-    }
-    return (json.files || []).map((f) => ({
-      path: f.path || f.name,
-      relPath: f.path || f.name,
-      name: (f.path || f.name).split('/').pop() || f.name,
-      kind: f.kind || 'file',
-      ext: '.mm',
-      size: f.size,
-      updatedAt: f.updatedAt
-    }));
   }
 
   async listServerFiles(): Promise<ServerFileInfo[]> {
@@ -105,68 +147,69 @@ export class ServerPlatformAdapter implements PlatformAdapter {
         path: e.relPath,
         kind: 'file',
         size: e.size,
-        updatedAt: e.updatedAt
+        updatedAt: e.updatedAt,
+        etag: e.etag
       }));
   }
 
   async readServerFile(name: string): Promise<Uint8Array> {
-    const res = await fetch(`/api/files/${encodeURIComponent(name)}`, { headers: this.headers() });
-    if (!res.ok) throw new Error(`读取文件失败: ${name}`);
-    return new Uint8Array(await res.arrayBuffer());
+    const { data } = await this.client.readFileWithMeta(name);
+    return data;
   }
 
   async readWorkspaceFile(targetPath: string): Promise<OpenedFileResult> {
-    const data = await this.readServerFile(targetPath);
-    const fileName = targetPath.split('/').pop() || targetPath;
-    return {
-      fileName,
-      filePath: targetPath,
-      data
-    };
+    try {
+      const activeSpaceId = this.client.getActiveSpaceId();
+      const { data, etag, canWrite } = await this.client.readFileWithMeta(targetPath, activeSpaceId);
+      const fileName = targetPath.split('/').pop() || targetPath;
+      return {
+        fileName,
+        filePath: targetPath,
+        data,
+        etag,
+        sourceScope: 'remote',
+        spaceId: activeSpaceId,
+        canWrite: canWrite ?? true
+      };
+    } catch (err) {
+      if (err instanceof RemoteUnauthorizedError) {
+        this.authRequiredFlag = true;
+      }
+      throw err;
+    }
   }
 
   async createWorkspaceFolder(folderRelPath: string): Promise<boolean> {
-    const res = await fetch('/api/folders', {
-      method: 'POST',
-      headers: this.headers({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify({ path: folderRelPath })
-    });
-    return res.ok;
+    try {
+      return await this.client.createFolder(folderRelPath);
+    } catch {
+      return false;
+    }
   }
 
   async renameWorkspaceEntry(
     targetPath: string,
     newName: string
   ): Promise<{ newPath: string; newName: string } | null> {
-    const res = await fetch('/api/files-ops/rename', {
-      method: 'POST',
-      headers: this.headers({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify({ oldPath: targetPath, newName })
-    });
-    if (!res.ok) return null;
-    const json = (await res.json()) as { newPath: string; newName: string };
-    return { newPath: json.newPath, newName: json.newName };
+    try {
+      return await this.client.renameEntry(targetPath, newName);
+    } catch {
+      return null;
+    }
   }
 
   async duplicateWorkspaceFile(
     targetPath: string
   ): Promise<{ newPath: string; newName: string } | null> {
-    const res = await fetch('/api/files-ops/duplicate', {
-      method: 'POST',
-      headers: this.headers({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify({ path: targetPath })
-    });
-    if (!res.ok) return null;
-    const json = (await res.json()) as { newPath: string; newName: string };
-    return { newPath: json.newPath, newName: json.newName };
+    try {
+      return await this.client.duplicateFile(targetPath);
+    } catch {
+      return null;
+    }
   }
 
   async deleteServerFile(name: string): Promise<void> {
-    const res = await fetch(`/api/files/${encodeURIComponent(name)}`, {
-      method: 'DELETE',
-      headers: this.headers()
-    });
-    if (!res.ok) throw new Error(`删除文件失败: ${name}`);
+    await this.client.deleteEntry(name);
   }
 
   async deleteWorkspaceEntry(targetPath: string): Promise<boolean> {
@@ -188,11 +231,14 @@ export class ServerPlatformAdapter implements PlatformAdapter {
       mimeType?: string;
       ext?: string;
       targetFolderRelPath?: string;
+      expectedEtag?: string;
+      spaceId?: string | null;
     }
-  ): Promise<{ savedName: string; filePath?: string } | null> {
+  ): Promise<{ savedName: string; filePath?: string; etag?: string } | null> {
     const ext = opts?.ext || '.mm';
     const cleanBase = suggestedName.replace(/\.[^./\\]+$/, '').trim() || '未命名导图';
     const cleanLeaf = `${cleanBase}${ext}`;
+    const targetSpaceId = opts?.spaceId !== undefined ? opts.spaceId : this.client.getActiveSpaceId();
 
     let finalRelPath = cleanLeaf;
     if (opts?.existingPath && !opts.saveAs) {
@@ -204,7 +250,7 @@ export class ServerPlatformAdapter implements PlatformAdapter {
 
       if (existingIsMm && oldLeaf !== cleanLeaf) {
         try {
-          const renamed = await this.renameWorkspaceEntry(opts.existingPath, cleanLeaf);
+          const renamed = await this.client.renameEntry(opts.existingPath, cleanLeaf, targetSpaceId);
           if (renamed) finalRelPath = renamed.newPath;
         } catch {
           // fallback to writing new path
@@ -215,21 +261,23 @@ export class ServerPlatformAdapter implements PlatformAdapter {
       finalRelPath = cleanFolder ? `${cleanFolder}/${cleanLeaf}` : cleanLeaf;
     }
 
-    const body = typeof data === 'string' ? new TextEncoder().encode(data) : data;
-    const res = await fetch(`/api/files/${encodeURIComponent(finalRelPath)}`, {
-      method: 'PUT',
-      headers: this.headers({ 'Content-Type': 'application/octet-stream' }),
-      body: new Blob([body as unknown as BlobPart])
-    });
-    if (!res.ok) {
-      if (res.status === 401) this.authRequiredFlag = true;
-      throw new Error('保存到自部署服务器失败');
+    try {
+      const saved = await this.client.writeFile(finalRelPath, data, {
+        expectedEtag: opts?.saveAs ? undefined : opts?.expectedEtag,
+        spaceId: targetSpaceId
+      });
+      await this.addRecentFile(finalRelPath);
+      return {
+        savedName: finalRelPath.split('/').pop() || cleanLeaf,
+        filePath: finalRelPath,
+        etag: saved.etag
+      };
+    } catch (err) {
+      if (err instanceof RemoteUnauthorizedError) {
+        this.authRequiredFlag = true;
+      }
+      throw err;
     }
-    await this.addRecentFile(finalRelPath);
-    return {
-      savedName: finalRelPath.split('/').pop() || cleanLeaf,
-      filePath: finalRelPath
-    };
   }
 
   async exportOtherFile(
@@ -250,9 +298,7 @@ export class ServerPlatformAdapter implements PlatformAdapter {
 
   async loadCustomMarkers(): Promise<string | null> {
     try {
-      const res = await fetch('/api/markers', { headers: this.headers() });
-      if (!res.ok) return null;
-      return await res.text();
+      return await this.client.getMarkers();
     } catch {
       return null;
     }
@@ -260,11 +306,7 @@ export class ServerPlatformAdapter implements PlatformAdapter {
 
   async saveCustomMarkers(json: string): Promise<void> {
     try {
-      await fetch('/api/markers', {
-        method: 'PUT',
-        headers: this.headers({ 'Content-Type': 'application/json' }),
-        body: json
-      });
+      await this.client.putMarkers(json);
     } catch {
       // ignore if unauthorized before unlock
     }
@@ -299,10 +341,7 @@ export class ServerPlatformAdapter implements PlatformAdapter {
 
   async listExternalPlugins(): Promise<ExternalPluginPackage[]> {
     try {
-      const res = await fetch('/api/plugins', { headers: this.headers() });
-      if (!res.ok) return [];
-      const json = (await res.json()) as { plugins: ExternalPluginPackage[] };
-      return json.plugins || [];
+      return await this.client.listPlugins();
     } catch {
       return [];
     }

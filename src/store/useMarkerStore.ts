@@ -9,6 +9,7 @@ import {
 } from '../core/markers/customMarkerStore';
 import { getPlatformAdapter } from '../platform';
 import { broadcastWindowSync } from '../window/windowSync';
+import { useRemoteServerStore } from './useRemoteServerStore';
 
 const DEFAULT_CUSTOM_GROUPS: CustomMarkerGroup[] = [
   {
@@ -86,6 +87,11 @@ export const useMarkerStore = create<MarkerState>((set, get) => ({
 
   loadFromPlatform: async () => {
     try {
+      const synced = await useRemoteServerStore.getState().syncMarkersAsset(get().userGroups);
+      if (synced && synced.length > 0) {
+        set({ userGroups: synced });
+        return;
+      }
       const raw = await getPlatformAdapter().loadCustomMarkers();
       if (!raw) return;
       const parsed = JSON.parse(raw) as CustomMarkerGroup[];
@@ -99,7 +105,7 @@ export const useMarkerStore = create<MarkerState>((set, get) => ({
 
   persistToPlatform: async () => {
     try {
-      await getPlatformAdapter().saveCustomMarkers(JSON.stringify(get().userGroups, null, 2));
+      await useRemoteServerStore.getState().persistMarkersAsset(get().userGroups);
       broadcastWindowSync({ domain: 'markers-reload' });
     } catch {
       // ignore

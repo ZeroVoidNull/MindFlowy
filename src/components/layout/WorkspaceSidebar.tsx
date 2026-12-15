@@ -3,6 +3,9 @@ import {
   ChevronDown,
   ChevronRight,
   Clock,
+  Cloud,
+  CloudDownload,
+  CloudUpload,
   Copy,
   Edit3,
   ExternalLink,
@@ -12,6 +15,7 @@ import {
   FolderCog,
   FolderOpen,
   FolderPlus,
+  HardDrive,
   History,
   LayoutGrid,
   LayoutTemplate,
@@ -20,6 +24,7 @@ import {
   Sparkles,
   Star,
   Trash2,
+  Users,
   X
 } from 'lucide-react';
 import { useI18n } from '../../core/i18n';
@@ -27,9 +32,11 @@ import { createEmptyWorkbook } from '../../core/model/factory';
 import { clampPanelWidth } from '../../core/ui/panelLayout';
 import { useWindowWidth } from '../../hooks/useWindowWidth';
 import type { WorkspaceEntry } from '../../platform/adapter';
+import { useRemoteServerStore, type WorkspaceScope } from '../../store/useRemoteServerStore';
 import { useUIStore } from '../../store/useUIStore';
 import { useWorkbookStore } from '../../store/useWorkbookStore';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
+import { FluidSegmentedControl } from '../common/FluidSegmentedControl';
 import { ResizeHandle } from '../common/ResizeHandle';
 
 interface TreeNode {
@@ -116,10 +123,39 @@ export const WorkspaceSidebar: React.FC = () => {
   const resetPanelWidth = useUIStore((s) => s.resetPanelWidth);
   const windowWidth = useWindowWidth();
   const openModal = useUIStore((s) => s.openModal);
+  const openSettingsSection = useUIStore((s) => s.openSettingsSection);
   const requestWithDirtyGuard = useUIStore((s) => s.requestWithDirtyGuard);
   const showToast = useUIStore((s) => s.showToast);
   const platformKind = useUIStore((s) => s.platformKind);
   const osPlatform = useUIStore((s) => s.osPlatform);
+  const accountFeaturesEnabled = useUIStore((s) => s.accountFeaturesEnabled);
+
+  const connectionStatus = useRemoteServerStore((s) => s.connectionStatus);
+  const serverHealth = useRemoteServerStore((s) => s.serverHealth);
+  const activeWorkspaceScope = useRemoteServerStore((s) => s.activeWorkspaceScope);
+  const setActiveWorkspaceScope = useRemoteServerStore((s) => s.setActiveWorkspaceScope);
+  const activeRemoteSpaceId = useRemoteServerStore((s) => s.activeRemoteSpaceId);
+  const setActiveRemoteSpaceId = useRemoteServerStore((s) => s.setActiveRemoteSpaceId);
+  const teamSpaces = useRemoteServerStore((s) => s.teamSpaces);
+  const storageConfig = useRemoteServerStore((s) => s.storageConfig);
+  const mindmapSyncing = useRemoteServerStore((s) => s.mindmapSyncing);
+  const runMindmapsBidirectionalSync = useRemoteServerStore((s) => s.runMindmapsBidirectionalSync);
+  const desktopCloudAllowed = platformKind === 'electron' && accountFeaturesEnabled;
+  const isRemoteConnected =
+    connectionStatus === 'connected' && (platformKind !== 'electron' || accountFeaturesEnabled);
+  const isDesktopRemoteScope = desktopCloudAllowed && isRemoteConnected && activeWorkspaceScope === 'remote';
+  const isViewingRemote = platformKind === 'server' || isDesktopRemoteScope;
+  const activeTeamSpace = activeRemoteSpaceId
+    ? teamSpaces.find((sp) => sp.id === activeRemoteSpaceId) || null
+    : null;
+  const isReadOnlySpace = Boolean(isViewingRemote && activeTeamSpace && !activeTeamSpace.canWrite);
+  const showTeamSpaceSwitcher =
+    isViewingRemote && isRemoteConnected && serverHealth?.authMode === 'multi-user';
+  const isMindmapsAutoSync =
+    desktopCloudAllowed &&
+    isRemoteConnected &&
+    !activeRemoteSpaceId &&
+    storageConfig.rules.mindmaps.policy === 'sync';
 
   const workbook = useWorkbookStore((s) => s.workbook);
   const dirty = useWorkbookStore((s) => s.dirty);
@@ -144,6 +180,8 @@ export const WorkspaceSidebar: React.FC = () => {
   const duplicateFile = useWorkspaceStore((s) => s.duplicateFile);
   const deleteEntry = useWorkspaceStore((s) => s.deleteEntry);
   const revealEntry = useWorkspaceStore((s) => s.revealEntry);
+  const pushLocalFileToRemote = useWorkspaceStore((s) => s.pushLocalFileToRemote);
+  const pullRemoteFileToLocal = useWorkspaceStore((s) => s.pullRemoteFileToLocal);
   const toggleFavorite = useWorkspaceStore((s) => s.toggleFavorite);
   const clearRecents = useWorkspaceStore((s) => s.clearRecents);
   const setSearchQuery = useWorkspaceStore((s) => s.setSearchQuery);
@@ -371,25 +409,27 @@ export const WorkspaceSidebar: React.FC = () => {
               onClick={(e) => e.stopPropagation()}
             >
               {isDir ? (
-                <>
-                  <button
-                    onClick={() => handleCreateNewFileInFolder(entry.relPath)}
-                    className="wb-btn p-1 rounded-chip"
-                    title={t('sidebar.newMapInFolder', { folder: entry.relPath })}
-                  >
-                    <FilePlus2 size={13} />
-                  </button>
-                  <button
-                    onClick={() => {
-                      setCreatingFolderIn(entry.relPath);
-                      setNewFolderName('');
-                    }}
-                    className="wb-btn p-1 rounded-chip"
-                    title={t('sidebar.newSubfolder')}
-                  >
-                    <FolderPlus size={13} />
-                  </button>
-                </>
+                !isReadOnlySpace ? (
+                  <>
+                    <button
+                      onClick={() => handleCreateNewFileInFolder(entry.relPath)}
+                      className="wb-btn p-1 rounded-chip"
+                      title={t('sidebar.newMapInFolder', { folder: entry.relPath })}
+                    >
+                      <FilePlus2 size={13} />
+                    </button>
+                    <button
+                      onClick={() => {
+                        setCreatingFolderIn(entry.relPath);
+                        setNewFolderName('');
+                      }}
+                      className="wb-btn p-1 rounded-chip"
+                      title={t('sidebar.newSubfolder')}
+                    >
+                      <FolderPlus size={13} />
+                    </button>
+                  </>
+                ) : null
               ) : (
                 <>
                   <button
@@ -400,29 +440,71 @@ export const WorkspaceSidebar: React.FC = () => {
                   >
                     <Star size={13} fill={isFav ? '#f59e0b' : 'none'} />
                   </button>
-                  <button
-                    onClick={async () => {
-                      const res = await duplicateFile(entry.path);
-                      if (res) showToast(t('toasts.duplicatedFile', { name: res.newName }));
-                    }}
-                    className="wb-btn p-1 rounded-chip"
-                    title={t('common.duplicate')}
-                  >
-                    <Copy size={13} />
-                  </button>
+                  {!isReadOnlySpace && (
+                    <button
+                      onClick={async () => {
+                        const res = await duplicateFile(entry.path);
+                        if (res) showToast(t('toasts.duplicatedFile', { name: res.newName }));
+                      }}
+                      className="wb-btn p-1 rounded-chip"
+                      title={t('common.duplicate')}
+                    >
+                      <Copy size={13} />
+                    </button>
+                  )}
+                  {platformKind === 'electron' && isRemoteConnected && !isDesktopRemoteScope && (
+                    <button
+                      onClick={async () => {
+                        try {
+                          const pushed = await pushLocalFileToRemote(entry.path);
+                          if (pushed) {
+                            showToast(t('remote.pushedToCloud', { name: entry.name }));
+                          }
+                        } catch (err) {
+                          showToast(err instanceof Error ? err.message : t('toasts.serverLoadFailed'));
+                        }
+                      }}
+                      className="wb-btn p-1 rounded-chip"
+                      style={{ color: 'var(--wb-accent)' }}
+                      title={t('remote.pushToCloud')}
+                    >
+                      <CloudUpload size={13} />
+                    </button>
+                  )}
+                  {platformKind === 'electron' && isDesktopRemoteScope && (
+                    <button
+                      onClick={async () => {
+                        try {
+                          const pulled = await pullRemoteFileToLocal(entry.path);
+                          if (pulled) {
+                            showToast(t('remote.pulledToLocal', { name: entry.name }));
+                          }
+                        } catch (err) {
+                          showToast(err instanceof Error ? err.message : t('toasts.serverLoadFailed'));
+                        }
+                      }}
+                      className="wb-btn p-1 rounded-chip"
+                      style={{ color: 'var(--wb-accent)' }}
+                      title={t('remote.pullToLocal')}
+                    >
+                      <CloudDownload size={13} />
+                    </button>
+                  )}
                 </>
               )}
-              <button
-                onClick={() => {
-                  setRenamingPath(entry.path);
-                  setRenameDraft(isDir ? entry.name : entry.name.replace(/\.[^.]+$/, ''));
-                }}
-                className="wb-btn p-1 rounded-chip"
-                title={t('common.rename')}
-              >
-                <Edit3 size={13} />
-              </button>
-              {platformKind === 'electron' && (
+              {!isReadOnlySpace && (
+                <button
+                  onClick={() => {
+                    setRenamingPath(entry.path);
+                    setRenameDraft(isDir ? entry.name : entry.name.replace(/\.[^.]+$/, ''));
+                  }}
+                  className="wb-btn p-1 rounded-chip"
+                  title={t('common.rename')}
+                >
+                  <Edit3 size={13} />
+                </button>
+              )}
+              {platformKind === 'electron' && !isDesktopRemoteScope && (
                 <button
                   onClick={() => void revealEntry(entry.path)}
                   className="wb-btn p-1 rounded-chip"
@@ -431,14 +513,16 @@ export const WorkspaceSidebar: React.FC = () => {
                   <ExternalLink size={13} />
                 </button>
               )}
-              <button
-                onClick={() => setConfirmDeletePath(entry.path)}
-                className="wb-btn p-1 rounded-chip"
-                style={{ color: 'var(--wb-danger)' }}
-                title={t('common.delete')}
-              >
-                <Trash2 size={13} />
-              </button>
+              {!isReadOnlySpace && (
+                <button
+                  onClick={() => setConfirmDeletePath(entry.path)}
+                  className="wb-btn p-1 rounded-chip"
+                  style={{ color: 'var(--wb-danger)' }}
+                  title={t('common.delete')}
+                >
+                  <Trash2 size={13} />
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -551,29 +635,33 @@ export const WorkspaceSidebar: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-0.5 shrink-0">
-            <button
-              onClick={() => handleCreateNewFileInFolder(activeFolderRelPath)}
-              className="wb-btn w-7 h-7 rounded-ctl flex items-center justify-center"
-              style={{ color: 'var(--wb-text-secondary)' }}
-              title={
-                activeFolderRelPath
-                  ? t('sidebar.newMapInFolder', { folder: activeFolderRelPath })
-                  : t('sidebar.newMap')
-              }
-            >
-              <FilePlus2 size={15} />
-            </button>
-            <button
-              onClick={() => {
-                setCreatingFolderIn(activeFolderRelPath || '');
-                setNewFolderName('');
-              }}
-              className="wb-btn w-7 h-7 rounded-ctl flex items-center justify-center"
-              style={{ color: 'var(--wb-text-secondary)' }}
-              title={t('sidebar.newFolder')}
-            >
-              <FolderPlus size={15} />
-            </button>
+            {!isReadOnlySpace && (
+              <>
+                <button
+                  onClick={() => handleCreateNewFileInFolder(activeFolderRelPath)}
+                  className="wb-btn w-7 h-7 rounded-ctl flex items-center justify-center"
+                  style={{ color: 'var(--wb-text-secondary)' }}
+                  title={
+                    activeFolderRelPath
+                      ? t('sidebar.newMapInFolder', { folder: activeFolderRelPath })
+                      : t('sidebar.newMap')
+                  }
+                >
+                  <FilePlus2 size={15} />
+                </button>
+                <button
+                  onClick={() => {
+                    setCreatingFolderIn(activeFolderRelPath || '');
+                    setNewFolderName('');
+                  }}
+                  className="wb-btn w-7 h-7 rounded-ctl flex items-center justify-center"
+                  style={{ color: 'var(--wb-text-secondary)' }}
+                  title={t('sidebar.newFolder')}
+                >
+                  <FolderPlus size={15} />
+                </button>
+              </>
+            )}
             <button
               onClick={() => void refreshWorkspace()}
               className="wb-btn w-7 h-7 rounded-ctl flex items-center justify-center"
@@ -582,6 +670,29 @@ export const WorkspaceSidebar: React.FC = () => {
             >
               <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
             </button>
+            {isMindmapsAutoSync && (
+              <button
+                disabled={mindmapSyncing}
+                onClick={async () => {
+                  const sum = await runMindmapsBidirectionalSync();
+                  await refreshWorkspace();
+                  if (sum && !sum.skipped) {
+                    showToast(
+                      t('liveSync.syncSummaryToast', {
+                        up: sum.uploaded.length,
+                        down: sum.downloaded.length,
+                        conflicts: sum.conflicts.length
+                      })
+                    );
+                  }
+                }}
+                className="wb-btn w-7 h-7 rounded-ctl flex items-center justify-center disabled:opacity-50"
+                style={{ color: 'var(--wb-accent)' }}
+                title={t('liveSync.syncMindmapsTooltip')}
+              >
+                <Cloud size={14} className={mindmapSyncing ? 'animate-pulse' : ''} />
+              </button>
+            )}
             <button
               onClick={() => setWorkspaceSidebarOpen(false)}
               className="wb-btn w-7 h-7 rounded-ctl flex items-center justify-center"
@@ -592,6 +703,90 @@ export const WorkspaceSidebar: React.FC = () => {
             </button>
           </div>
         </div>
+
+        {/* Dual Workspace Scope Switcher on Desktop (only when account/cloud features enabled) */}
+        {desktopCloudAllowed && isRemoteConnected && (
+          <FluidSegmentedControl
+            variant="rounded"
+            size="sm"
+            accentActive
+            className="w-full"
+            value={activeWorkspaceScope}
+            onChange={(next) => {
+              setActiveWorkspaceScope(next as WorkspaceScope);
+              setActiveFolderRelPath('');
+              void refreshWorkspace();
+            }}
+            ariaLabel={t('sidebar.title')}
+            options={[
+              { id: 'local', label: t('remote.scopeLocal'), icon: <HardDrive size={12} /> },
+              { id: 'remote', label: t('remote.scopeCloud'), icon: <Cloud size={12} /> }
+            ]}
+          />
+        )}
+
+        {desktopCloudAllowed && !isRemoteConnected && (
+          <button
+            type="button"
+            onClick={() => openSettingsSection('account')}
+            className="wb-btn w-full h-7 px-2 rounded-ctl border flex items-center justify-center gap-1.5 text-[11.5px] font-medium"
+            style={{
+              borderColor: 'var(--wb-border)',
+              background: 'var(--wb-well)',
+              color: 'var(--wb-accent)'
+            }}
+          >
+            <Cloud size={13} />
+            <span>{t('remote.connectHintBtn')}</span>
+          </button>
+        )}
+
+        {/* Team Shared Space Switcher (Multi-user Remote Workspace) */}
+        {showTeamSpaceSwitcher && (
+          <div className="flex items-center gap-1.5">
+            <select
+              value={activeRemoteSpaceId || ''}
+              onChange={(e) => {
+                const nextId = e.target.value || null;
+                setActiveRemoteSpaceId(nextId);
+                setActiveFolderRelPath('');
+                void refreshWorkspace();
+              }}
+              className="wb-select flex-1 min-w-0 h-7 pl-2 text-[12px]"
+              aria-label={t('teamSpaces.switcherLabel')}
+            >
+              <option value="">{t('teamSpaces.personalSpace')}</option>
+              {teamSpaces.map((sp) => (
+                <option key={sp.id} value={sp.id}>
+                  {sp.name}
+                  {!sp.canWrite ? ` (${t('teamSpaces.readOnlyBadge')})` : ''}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => openModal('teamSpaces')}
+              className="wb-btn w-7 h-7 rounded-ctl border flex items-center justify-center shrink-0"
+              style={{
+                borderColor: 'var(--wb-border)',
+                color: 'var(--wb-text-secondary)'
+              }}
+              title={t('teamSpaces.manageBtn')}
+            >
+              <Users size={13} />
+            </button>
+          </div>
+        )}
+
+        {isReadOnlySpace && (
+          <div
+            className="px-2 py-1 rounded-ctl text-[11px] font-medium flex items-center gap-1.5"
+            style={{ background: 'rgba(245, 158, 11, 0.12)', color: '#d97706' }}
+          >
+            <Users size={12} className="shrink-0" />
+            <span className="truncate">{t('teamSpaces.readOnlySidebarHint')}</span>
+          </div>
+        )}
 
         {workspaceInfo.canChangeRoot ? (
           <button

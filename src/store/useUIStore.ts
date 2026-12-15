@@ -49,7 +49,9 @@ export type ModalKind =
   | 'equationModal'
   | 'themeEditor'
   | 'shareModal'
-  | 'decryptModal';
+  | 'decryptModal'
+  | 'syncConflict'
+  | 'teamSpaces';
 
 export type ActiveModalKind = Exclude<ModalKind, 'none'>;
 
@@ -67,7 +69,13 @@ export type AppearanceMode = 'system' | 'light' | 'dark';
 
 export type GlassStyle = 'luminous' | 'frosted' | 'solid';
 
-export type SettingsSectionId = 'appearance' | 'ai' | 'interaction' | 'storage' | 'about';
+export type SettingsSectionId =
+  | 'appearance'
+  | 'ai'
+  | 'interaction'
+  | 'storage'
+  | 'account'
+  | 'about';
 
 export type ContextMenuTarget =
   | { kind: 'topic'; topicId: string }
@@ -197,6 +205,7 @@ interface UIState {
   canvasRightClickMode: CanvasRightClickMode;
   mmIncludeHookDefault: boolean;
   autoSaveEnabled: boolean;
+  accountFeaturesEnabled: boolean;
   activeModal: ModalKind;
   modalStack: ActiveModalKind[];
   searchOpen: boolean;
@@ -269,6 +278,7 @@ interface UIState {
   setCanvasRightClickMode: (mode: CanvasRightClickMode) => void;
   setMmIncludeHookDefault: (enabled: boolean) => void;
   setAutoSaveEnabled: (enabled: boolean) => void;
+  setAccountFeaturesEnabled: (enabled: boolean) => void;
   resetPreferences: () => void;
   openModal: (modal: ModalKind, options?: { push?: boolean }) => void;
   toggleModal: (modal: ActiveModalKind) => void;
@@ -329,6 +339,7 @@ const initialCanvasRightClickMode: CanvasRightClickMode =
   rawRightClick === 'pan-or-menu' || rawRightClick === 'native' ? rawRightClick : 'menu';
 const initialMmIncludeHookDefault = readBoolPref('mf_mm_include_hook', true);
 const initialAutoSaveEnabled = readBoolPref('mf_auto_save', true);
+const initialAccountFeaturesEnabled = readBoolPref('mf_account_features_enabled', false);
 function detectInitialPlatform(): {
   platformKind: PlatformKind;
   osPlatform: 'darwin' | 'win32' | 'linux' | 'web';
@@ -416,6 +427,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   canvasRightClickMode: initialCanvasRightClickMode,
   mmIncludeHookDefault: initialMmIncludeHookDefault,
   autoSaveEnabled: initialAutoSaveEnabled,
+  accountFeaturesEnabled: initialAccountFeaturesEnabled,
   activeModal: 'none',
   modalStack: [],
   searchOpen: false,
@@ -663,6 +675,10 @@ export const useUIStore = create<UIState>((set, get) => ({
       writePref('mf_auto_save', String(patch.autoSaveEnabled));
       next.autoSaveEnabled = patch.autoSaveEnabled;
     }
+    if (patch.accountFeaturesEnabled !== undefined) {
+      writePref('mf_account_features_enabled', String(patch.accountFeaturesEnabled));
+      next.accountFeaturesEnabled = patch.accountFeaturesEnabled;
+    }
     if (Object.keys(next).length > 0) {
       set(next);
     }
@@ -773,6 +789,11 @@ export const useUIStore = create<UIState>((set, get) => ({
     writePref('mf_auto_save', String(enabled));
     set({ autoSaveEnabled: enabled });
     broadcastWindowSync({ domain: 'ui-prefs', patch: { autoSaveEnabled: enabled } });
+  },
+  setAccountFeaturesEnabled: (enabled) => {
+    writePref('mf_account_features_enabled', String(enabled));
+    set({ accountFeaturesEnabled: enabled });
+    broadcastWindowSync({ domain: 'ui-prefs', patch: { accountFeaturesEnabled: enabled } });
   },
   resetPreferences: () => {
     const nextWb = resolveWorkbenchMode('system');

@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-15
+
+### Added
+- Self-hosted multi-user cloud workspaces, team spaces, live SSE sync, 3-way conflict resolution, OIDC/SSO, TOTP 2FA, audit logs, deep links (`mindflowy://`), and user-configurable local storage policies.
+- Refreshed MindFlowy brand icons (`resources/icon*.png`, `resources/icon*.svg`, `public/favicon*.svg`, and `BrandLogo`).
+
+### Fixed
+- Fixed Windows TitleBar layout collision where right-side controls and window buttons overlapped the centered view switcher ("Kanban" / "AI Assistant") on `1280px` and `1536px` viewports.
+- Fixed right InspectorPanel segmented tab truncation (`样.` / `任.` / `画.` / `标.`) by compacting full-width segmented tab padding and sizing.
+- Hardened Windows standalone Settings window layout with explicit `@layer base` block defaults, flex-column card/row structures, provider card overflow containment, uniform `h-9` input alignment, and cross-platform custom `.wb-range` slider styling.
+
 ## [1.0.0] - 2026-12-12
 
 ### Added
@@ -15,5 +26,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Local document encryption (`.mfenc`, AES-256-GCM + PBKDF2-SHA256), multiple views (canvas, outline, Kanban, Gantt), Pitch mode, Zen mode, custom markers, plugin system, optional AI assistance, themes, dark mode, and four locales (`en`, `zh-CN`, `zh-TW`, `ja`).
 - Apache-2.0 licensing, repository documentation, CI checks, automated GitHub Releases with `SHA256SUMS.txt`, and GHCR multi-architecture image publishing.
 
-[Unreleased]: https://github.com/ZeroVoidNull/MindFlowy/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/ZeroVoidNull/MindFlowy/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/ZeroVoidNull/MindFlowy/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/ZeroVoidNull/MindFlowy/releases/tag/v1.0.0

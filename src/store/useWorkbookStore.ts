@@ -4,6 +4,7 @@ import { CommandManager } from '../core/history/commandManager';
 import { codecRegistry } from '../core/io/codecRegistry';
 import { isEncryptedMindFlowyEnvelope } from '../core/io/cryptoIO';
 import { exportToFreeMindMM, importFromFreeMindMM } from '../core/io/freemindIO';
+import { diffWorkbooks, type WorkbookDiffSummary } from '../core/model/workbookDiff';
 import {
   cycleMarkerOnTopic,
   mergeMarkerGroups,
@@ -43,7 +44,9 @@ import type {
   Workbook
 } from '../core/model/types';
 import { getPlatformAdapter } from '../platform';
+import { RemoteConflictError } from '../platform/remoteServerClient';
 import { useMarkerStore } from './useMarkerStore';
+import { useRemoteServerStore } from './useRemoteServerStore';
 import { useUIStore } from './useUIStore';
 import { useWorkspaceStore } from './useWorkspaceStore';
 
@@ -122,11 +125,37 @@ function findAncestorChain(root: Topic, targetId: string, chain: Topic[] = []): 
   return null;
 }
 
+export interface DocOriginInfo {
+  scope: 'local' | 'remote';
+  serverId?: string;
+  serverName?: string;
+  spaceId?: string | null;
+  spaceName?: string;
+  readOnly?: boolean;
+  etag?: string;
+}
+
+export interface SyncConflictInfo {
+  filePath: string;
+  docTitle: string;
+  serverId?: string;
+  spaceId?: string | null;
+  spaceName?: string;
+  localXml: string;
+  localEtag?: string;
+  remoteXml: string;
+  remoteEtag: string;
+  remoteUpdatedAt: string;
+  diff: WorkbookDiffSummary;
+}
+
 interface WorkbookState {
   workbook: Workbook;
   docTitle: string;
   dirty: boolean;
   lastSavedAt: string | null;
+  docOrigin: DocOriginInfo;
+  pendingConflict: SyncConflictInfo | null;
   canUndo: boolean;
   canRedo: boolean;
   selectedTopicIds: string[];
@@ -239,20 +268,30 @@ interface WorkbookState {
     >
   ) => void;
 
-  loadWorkbook: (wb: Workbook, docTitle?: string) => void;
+  loadWorkbook: (wb: Workbook, docTitle?: string, origin?: DocOriginInfo) => void;
   saveWorkbook: (
     saveAs?: boolean,
-    opts?: { silent?: boolean; targetFolderRelPath?: string }
+    opts?: {
+      silent?: boolean;
+      targetFolderRelPath?: string;
+      forceOverwrite?: boolean;
+      targetScope?: 'local' | 'remote';
+    }
   ) => Promise<boolean>;
+  resolveConflictOverwriteRemote: () => Promise<boolean>;
+  resolveConflictLoadRemote: () => Promise<void>;
+  resolveConflictSaveCopy: () => Promise<boolean>;
+  dismissConflict: () => void;
   createManualSnapshot: () => void;
   restoreFromSnapshotXml: (xmlContent: string, docTitle: string, filePath?: string) => void;
   restoreDraftIfAvailable: () => boolean;
   openWorkbookFromPicker: () => Promise<boolean>;
-  openWorkspaceFile: (targetPath: string) => Promise<boolean>;
+  openWorkspaceFile: (targetPath: string, spaceIdOverride?: string | null) => Promise<boolean>;
   openWorkbookFromBytes: (
     data: Uint8Array | string,
     fileName: string,
-    filePath?: string
+    filePath?: string,
+    origin?: DocOriginInfo
   ) => Promise<void>;
 }
 
@@ -288,6 +327,7 @@ function scheduleDraftAndAutoSave(get: () => WorkbookState): void {
     if (
       ui.autoSaveEnabled &&
       s.dirty &&
+      !s.docOrigin.readOnly &&
       fp &&
       fp.toLowerCase().endsWith('.mm')
     ) {
@@ -301,6 +341,8 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
   docTitle: '产品研发规划',
   dirty: false,
   lastSavedAt: null,
+  docOrigin: { scope: 'local' },
+  pendingConflict: null,
   canUndo: false,
   canRedo: false,
   selectedTopicIds: [initialSheet.rootTopic.id],
@@ -1597,7 +1639,7 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
     });
   },
 
-  loadWorkbook: (wb, docTitle) => {
+  loadWorkbook: (wb, docTitle, origin) => {
     commandManager.clear();
     const sheet = getActiveSheetFromWorkbook(wb);
     const derivedTitle =
@@ -1612,10 +1654,19 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
       useMarkerStore.getState().archiveImportedGroups(wb.embeddedCustomMarkers);
     }
 
+    const adapter = getPlatformAdapter();
+    const resolvedOrigin: DocOriginInfo =
+      origin ??
+      (adapter.kind === 'server'
+        ? { scope: 'remote' }
+        : { scope: 'local' });
+
     set({
       workbook: wb,
       docTitle: derivedTitle,
       dirty: false,
+      docOrigin: resolvedOrigin,
+      pendingConflict: null,
       canUndo: false,
       canRedo: false,
       selectedTopicIds: [sheet.rootTopic.id],
@@ -1633,6 +1684,7 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
   saveWorkbook: async (saveAs = false, opts) => {
     const s = get();
     const adapter = getPlatformAdapter();
+    const remoteState = useRemoteServerStore.getState();
     const availableCustomGroups = getAllCustomGroups(s.workbook);
     const includeHook = useUIStore.getState().mmIncludeHookDefault;
     const xml = exportToFreeMindMM(s.workbook, {
@@ -1644,37 +1696,290 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
       opts?.targetFolderRelPath ??
       (!s.workbook.filePath ? useWorkspaceStore.getState().activeFolderRelPath : undefined);
 
-    const res = await adapter.saveFile(`${s.docTitle}.mm`, xml, {
-      existingPath: s.workbook.filePath,
-      saveAs,
-      ext: '.mm',
-      mimeType: 'application/xml;charset=utf-8',
-      targetFolderRelPath
-    });
-    if (!res) return false;
+    const isDesktopRemoteTarget =
+      adapter.kind === 'electron' &&
+      remoteState.isRemoteConnected() &&
+      (opts?.targetScope === 'remote' ||
+        (!opts?.targetScope &&
+          ((!saveAs && s.docOrigin.scope === 'remote') ||
+            ((saveAs || !s.workbook.filePath) && remoteState.activeWorkspaceScope === 'remote'))));
 
-    const nowIso = new Date().toISOString();
-    const updatedWb: Workbook = {
-      ...s.workbook,
-      filePath: res.filePath || res.savedName,
-      sourceFormat: 'mm'
-    };
-    const nextTitle = res.savedName.replace(/\.[^.]+$/, '');
+    const isAnyRemoteTarget = isDesktopRemoteTarget || adapter.kind === 'server';
+    const targetSpaceId = isAnyRemoteTarget
+      ? !saveAs && s.docOrigin.scope === 'remote'
+        ? (s.docOrigin.spaceId ?? null)
+        : remoteState.activeRemoteSpaceId
+      : null;
+    const targetTeamSpace = targetSpaceId
+      ? remoteState.teamSpaces.find((sp) => sp.id === targetSpaceId) || null
+      : null;
+    const targetSpaceName = targetTeamSpace?.name || (targetSpaceId ? s.docOrigin.spaceName : undefined);
 
-    set({
-      dirty: false,
-      lastSavedAt: nowIso,
-      docTitle: nextTitle,
-      workbook: updatedWb
-    });
-
-    useWorkspaceStore.getState().recordSnapshot(updatedWb, nextTitle, xml);
-    void useWorkspaceStore.getState().refreshWorkspace();
-
-    if (!opts?.silent) {
-      useUIStore.getState().showToast(t('toasts.saved', { name: res.savedName }));
+    if (
+      isAnyRemoteTarget &&
+      ((!saveAs && s.docOrigin.scope === 'remote' && s.docOrigin.readOnly) ||
+        (targetTeamSpace && !targetTeamSpace.canWrite))
+    ) {
+      if (!opts?.silent) {
+        useUIStore.getState().showToast(t('teamSpaces.readOnlySaveHint'));
+      }
+      return false;
     }
-    return true;
+
+    const expectedEtag = opts?.forceOverwrite || saveAs ? undefined : s.docOrigin.etag;
+
+    const handleConflictError = async (
+      conflictErr: RemoteConflictError,
+      remoteRelPath: string
+    ): Promise<false> => {
+      const client = remoteState.getConnectedClient();
+      let remoteXml = '';
+      let remoteEtag = conflictErr.serverEtag;
+      let remoteUpdatedAt = conflictErr.serverUpdatedAt;
+      let diff: WorkbookDiffSummary = {
+        addedCount: 0,
+        removedCount: 0,
+        modifiedCount: 0,
+        entries: []
+      };
+
+      if (client) {
+        try {
+          const latest = await client.readFileWithMeta(remoteRelPath, targetSpaceId);
+          remoteXml = new TextDecoder().decode(latest.data);
+          remoteEtag = latest.etag || remoteEtag;
+          remoteUpdatedAt = latest.updatedAt || remoteUpdatedAt;
+          const remoteWb = importFromFreeMindMM(remoteXml, remoteRelPath);
+          diff = diffWorkbooks(remoteWb, s.workbook);
+        } catch {
+          // show conflict modal even if diff preview couldn't be parsed
+        }
+      }
+
+      set({
+        pendingConflict: {
+          filePath: remoteRelPath,
+          docTitle: s.docTitle,
+          serverId: s.docOrigin.serverId || remoteState.activeServerId || undefined,
+          spaceId: targetSpaceId,
+          spaceName: targetSpaceName,
+          localXml: xml,
+          localEtag: s.docOrigin.etag,
+          remoteXml,
+          remoteEtag,
+          remoteUpdatedAt,
+          diff
+        }
+      });
+      useUIStore.getState().openModal('syncConflict');
+      return false;
+    };
+
+    try {
+      let res: { savedName: string; filePath?: string; etag?: string } | null = null;
+      let nextOrigin: DocOriginInfo = { scope: 'local' };
+
+      if (isDesktopRemoteTarget) {
+        const client = remoteState.getConnectedClient();
+        if (!client) {
+          useUIStore.getState().showToast(t('remote.notConnected'));
+          return false;
+        }
+        const profile = remoteState.getActiveProfile();
+        const cleanBase = s.docTitle.replace(/\.[^./\\]+$/, '').trim() || '未命名导图';
+        const cleanLeaf = `${cleanBase}.mm`;
+        let finalRelPath = cleanLeaf;
+
+        if (s.workbook.filePath && s.docOrigin.scope === 'remote' && !saveAs) {
+          const parts = s.workbook.filePath.split('/');
+          const parentDir = parts.slice(0, -1).join('/');
+          const oldLeaf = parts[parts.length - 1];
+          finalRelPath = parentDir ? `${parentDir}/${cleanLeaf}` : cleanLeaf;
+          if (s.workbook.filePath.toLowerCase().endsWith('.mm') && oldLeaf !== cleanLeaf) {
+            try {
+              const renamed = await client.renameEntry(
+                s.workbook.filePath,
+                cleanLeaf,
+                targetSpaceId
+              );
+              finalRelPath = renamed.newPath;
+            } catch {
+              // fallback to writing directly
+            }
+          }
+        } else if (targetFolderRelPath) {
+          const cleanFolder = targetFolderRelPath.replace(/^\/+|\/+$/g, '');
+          finalRelPath = cleanFolder ? `${cleanFolder}/${cleanLeaf}` : cleanLeaf;
+        }
+
+        try {
+          const saved = await client.writeFile(finalRelPath, xml, {
+            expectedEtag,
+            spaceId: targetSpaceId
+          });
+          res = {
+            savedName: finalRelPath.split('/').pop() || cleanLeaf,
+            filePath: finalRelPath,
+            etag: saved.etag
+          };
+          nextOrigin = {
+            scope: 'remote',
+            serverId: profile?.id,
+            serverName: profile?.name,
+            spaceId: targetSpaceId,
+            spaceName: targetSpaceName,
+            readOnly: false,
+            etag: saved.etag
+          };
+        } catch (err) {
+          if (err instanceof RemoteConflictError) {
+            return await handleConflictError(err, finalRelPath);
+          }
+          throw err;
+        }
+      } else {
+        try {
+          res = await adapter.saveFile(`${s.docTitle}.mm`, xml, {
+            existingPath: s.workbook.filePath,
+            saveAs,
+            ext: '.mm',
+            mimeType: 'application/xml;charset=utf-8',
+            targetFolderRelPath,
+            expectedEtag: adapter.kind === 'server' ? expectedEtag : undefined,
+            spaceId: adapter.kind === 'server' ? targetSpaceId : undefined
+          });
+          nextOrigin =
+            adapter.kind === 'server'
+              ? {
+                  scope: 'remote',
+                  spaceId: targetSpaceId,
+                  spaceName: targetSpaceName,
+                  readOnly: false,
+                  etag: res?.etag
+                }
+              : { scope: 'local' };
+        } catch (err) {
+          if (err instanceof RemoteConflictError) {
+            const fallbackPath = s.workbook.filePath || `${s.docTitle}.mm`;
+            return await handleConflictError(err, fallbackPath);
+          }
+          throw err;
+        }
+      }
+
+      if (!res) return false;
+
+      const nowIso = new Date().toISOString();
+      const updatedWb: Workbook = {
+        ...s.workbook,
+        filePath: res.filePath || res.savedName,
+        sourceFormat: 'mm'
+      };
+      const nextTitle = res.savedName.replace(/\.[^.]+$/, '');
+
+      set({
+        dirty: false,
+        lastSavedAt: nowIso,
+        docTitle: nextTitle,
+        docOrigin: nextOrigin,
+        pendingConflict: null,
+        workbook: updatedWb
+      });
+
+      useWorkspaceStore.getState().recordSnapshot(updatedWb, nextTitle, xml);
+      void useWorkspaceStore.getState().refreshWorkspace();
+
+      // If saved locally on Desktop and mindmaps bidirectional sync is enabled, sync to self-hosted
+      if (
+        nextOrigin.scope === 'local' &&
+        adapter.kind === 'electron' &&
+        useUIStore.getState().accountFeaturesEnabled &&
+        remoteState.isRemoteConnected() &&
+        remoteState.getAssetPolicy('mindmaps') === 'sync'
+      ) {
+        void remoteState.runMindmapsBidirectionalSync().then(() => {
+          void useWorkspaceStore.getState().refreshWorkspace();
+        });
+      }
+
+      if (!opts?.silent) {
+        useUIStore.getState().showToast(t('toasts.saved', { name: res.savedName }));
+      }
+      return true;
+    } catch (err) {
+      if (!opts?.silent) {
+        useUIStore
+          .getState()
+          .showToast(err instanceof Error ? err.message : t('toasts.serverLoadFailed'));
+      }
+      return false;
+    }
+  },
+
+  resolveConflictOverwriteRemote: async () => {
+    const ok = await get().saveWorkbook(false, {
+      forceOverwrite: true,
+      targetScope: 'remote'
+    });
+    if (ok) {
+      useUIStore.getState().closeModal();
+    }
+    return ok;
+  },
+
+  resolveConflictLoadRemote: async () => {
+    const conflict = get().pendingConflict;
+    if (!conflict) return;
+    const remoteState = useRemoteServerStore.getState();
+    const profile = remoteState.getActiveProfile();
+
+    if (conflict.remoteXml) {
+      await get().openWorkbookFromBytes(
+        conflict.remoteXml,
+        conflict.filePath.split('/').pop() || `${conflict.docTitle}.mm`,
+        conflict.filePath,
+        {
+          scope: 'remote',
+          serverId: conflict.serverId || profile?.id,
+          serverName: profile?.name,
+          spaceId: conflict.spaceId ?? null,
+          spaceName: conflict.spaceName,
+          readOnly: false,
+          etag: conflict.remoteEtag
+        }
+      );
+    } else {
+      await get().openWorkspaceFile(conflict.filePath, conflict.spaceId);
+    }
+    set({ pendingConflict: null });
+    useUIStore.getState().closeModal();
+  },
+
+  resolveConflictSaveCopy: async () => {
+    const conflict = get().pendingConflict;
+    if (!conflict) return false;
+    const now = new Date();
+    const stamp = `${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}${String(now.getSeconds()).padStart(2, '0')}`;
+    const copyTitle = `${conflict.docTitle} (${t('conflict.copySuffix')} ${stamp})`;
+    const parentFolder = conflict.filePath.includes('/')
+      ? conflict.filePath.split('/').slice(0, -1).join('/')
+      : '';
+    set({ docTitle: copyTitle });
+    const ok = await get().saveWorkbook(true, {
+      forceOverwrite: true,
+      targetScope: 'remote',
+      targetFolderRelPath: parentFolder
+    });
+    if (ok) {
+      set({ pendingConflict: null });
+      useUIStore.getState().closeModal();
+    }
+    return ok;
+  },
+
+  dismissConflict: () => {
+    set({ pendingConflict: null });
+    useUIStore.getState().closeModal();
   },
 
   createManualSnapshot: () => {
@@ -1729,12 +2034,70 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
     return true;
   },
 
-  openWorkspaceFile: async (targetPath) => {
+  openWorkspaceFile: async (targetPath, spaceIdOverride) => {
     const adapter = getPlatformAdapter();
-    if (!adapter.readWorkspaceFile) return false;
+    const remoteState = useRemoteServerStore.getState();
+    const isDesktopRemote =
+      adapter.kind === 'electron' &&
+      remoteState.activeWorkspaceScope === 'remote' &&
+      remoteState.isRemoteConnected();
+
     try {
+      if (isDesktopRemote) {
+        const client = remoteState.getConnectedClient();
+        if (!client) return false;
+        const profile = remoteState.getActiveProfile();
+        const effectiveSpaceId =
+          spaceIdOverride !== undefined ? spaceIdOverride : remoteState.activeRemoteSpaceId;
+        const teamSpace = effectiveSpaceId
+          ? remoteState.teamSpaces.find((sp) => sp.id === effectiveSpaceId) || null
+          : null;
+        const { data, etag, canWrite } = await client.readFileWithMeta(
+          targetPath,
+          effectiveSpaceId
+        );
+        const fileName = targetPath.split('/').pop() || targetPath;
+        await get().openWorkbookFromBytes(data, fileName, targetPath, {
+          scope: 'remote',
+          serverId: profile?.id,
+          serverName: profile?.name,
+          spaceId: effectiveSpaceId,
+          spaceName: teamSpace?.name,
+          readOnly: canWrite === false || (teamSpace ? !teamSpace.canWrite : false),
+          etag
+        });
+        void useWorkspaceStore.getState().refreshWorkspace();
+        useUIStore.getState().closeAllModals();
+        return true;
+      }
+
+      if (!adapter.readWorkspaceFile) return false;
       const res = await adapter.readWorkspaceFile(targetPath);
-      await get().openWorkbookFromBytes(res.data, res.fileName, res.filePath || targetPath);
+      const effectiveSpaceId =
+        res.spaceId !== undefined
+          ? res.spaceId
+          : spaceIdOverride !== undefined
+            ? spaceIdOverride
+            : adapter.kind === 'server'
+              ? remoteState.activeRemoteSpaceId
+              : null;
+      const teamSpace = effectiveSpaceId
+        ? remoteState.teamSpaces.find((sp) => sp.id === effectiveSpaceId) || null
+        : null;
+      await get().openWorkbookFromBytes(
+        res.data,
+        res.fileName,
+        res.filePath || targetPath,
+        res.sourceScope === 'remote' || adapter.kind === 'server'
+          ? {
+              scope: 'remote',
+              spaceId: effectiveSpaceId,
+              spaceName: teamSpace?.name,
+              readOnly: res.canWrite === false || (teamSpace ? !teamSpace.canWrite : false),
+              etag: res.etag
+            }
+          : { scope: 'local' }
+      );
       await adapter.addRecentFile(res.filePath || targetPath);
       void useWorkspaceStore.getState().refreshWorkspace();
       const ui = useUIStore.getState();
@@ -1752,7 +2115,7 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
     }
   },
 
-  openWorkbookFromBytes: async (data, fileName, filePath) => {
+  openWorkbookFromBytes: async (data, fileName, filePath, origin) => {
     const textProbe = typeof data === 'string' ? data : new TextDecoder().decode(data);
     if (fileName.toLowerCase().endsWith('.mfenc') || isEncryptedMindFlowyEnvelope(textProbe)) {
       let hint: string | undefined;
@@ -1772,7 +2135,7 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
     }
     const wb = await codecRegistry.importFile(data, fileName);
     wb.filePath = filePath || fileName;
-    get().loadWorkbook(wb, fileName.replace(/\.[^.]+$/, ''));
+    get().loadWorkbook(wb, fileName.replace(/\.[^.]+$/, ''), origin);
     const ui = useUIStore.getState();
     ui.closeAllModals();
     ui.showToast(t('toasts.fileOpened', { name: fileName }));

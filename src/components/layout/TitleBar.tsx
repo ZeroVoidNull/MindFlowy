@@ -5,6 +5,7 @@ import {
   Check,
   ChevronDown,
   Clock,
+  Cloud,
   Columns2,
   Download,
   ExternalLink,
@@ -42,6 +43,8 @@ import {
 import { LOCALE_OPTIONS, useI18n } from '../../core/i18n';
 import { createEmptyWorkbook } from '../../core/model/factory';
 import { isFilterActive } from '../../core/model/topicFilter';
+import { buildMindFlowyDeepLink, buildSelfHostedWebUrl } from '../../core/sync/deepLink';
+import { useRemoteServerStore } from '../../store/useRemoteServerStore';
 import { useUIStore, type AppearanceMode } from '../../store/useUIStore';
 import { useWorkbookStore } from '../../store/useWorkbookStore';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
@@ -53,6 +56,10 @@ export const TitleBar: React.FC = () => {
   const workbook = useWorkbookStore((s) => s.workbook);
   const docTitle = useWorkbookStore((s) => s.docTitle);
   const dirty = useWorkbookStore((s) => s.dirty);
+  const docOrigin = useWorkbookStore((s) => s.docOrigin);
+  const selectedTopicIds = useWorkbookStore((s) => s.selectedTopicIds);
+  const profiles = useRemoteServerStore((s) => s.profiles);
+  const activeServerId = useRemoteServerStore((s) => s.activeServerId);
   const setDocTitle = useWorkbookStore((s) => s.setDocTitle);
   const saveWorkbook = useWorkbookStore((s) => s.saveWorkbook);
   const openWorkbookFromPicker = useWorkbookStore((s) => s.openWorkbookFromPicker);
@@ -228,10 +235,11 @@ export const TitleBar: React.FC = () => {
       }`}
     >
       {/* Left: Brand, Sidebar/Home toggles, File Menu, Document Title + Save */}
-      <div className="flex flex-1 items-center gap-1 min-w-0">
+      <div className="flex flex-1 items-center gap-1 min-w-0 overflow-hidden">
         <BrandLogo
-          size={22}
-          variant={workbench === 'dark' ? 'light' : 'dark'}
+          size={24}
+          variant={workbench}
+          framed={false}
           className="shrink-0 mr-1"
         />
 
@@ -565,6 +573,27 @@ export const TitleBar: React.FC = () => {
               }
             >
               <span className="truncate">{docTitle}</span>
+              {docOrigin.scope === 'remote' && (
+                <span
+                  className="px-1.5 py-0.5 rounded-chip text-[10.5px] font-medium flex items-center gap-1 shrink-0"
+                  style={{ background: 'var(--wb-accent-soft)', color: 'var(--wb-accent)' }}
+                  title={docOrigin.spaceName || docOrigin.serverName || t('remote.cloudBadge')}
+                >
+                  <Cloud size={11} />
+                  <span className="hidden xl:inline max-w-[96px] truncate">
+                    {docOrigin.spaceName || t('remote.cloudBadge')}
+                  </span>
+                </span>
+              )}
+              {docOrigin.scope === 'remote' && docOrigin.readOnly && (
+                <span
+                  className="px-1.5 py-0.5 rounded-chip text-[10.5px] font-medium shrink-0"
+                  style={{ background: 'rgba(245, 158, 11, 0.14)', color: '#d97706' }}
+                  title={t('teamSpaces.readOnlySaveHint')}
+                >
+                  {t('teamSpaces.readOnlyBadge')}
+                </span>
+              )}
               <span
                 className="hidden 2xl:inline px-1.5 py-0.5 rounded-chip text-[11px] font-mono font-medium shrink-0"
                 style={{ background: 'var(--wb-surface-muted)', color: 'var(--wb-text-muted)' }}
@@ -581,6 +610,50 @@ export const TitleBar: React.FC = () => {
             }}
             title={dirty ? t('titlebar.dirtyTooltip') : t('titlebar.cleanTooltip')}
           />
+
+          {/* Cross-Client Handoff: Desktop <-> Self-Hosted Web */}
+          {docOrigin.scope === 'remote' && workbook.filePath && platformKind === 'electron' && (
+            <button
+              type="button"
+              onClick={() => {
+                const srv = profiles.find((p) => p.id === (docOrigin.serverId || activeServerId));
+                if (!srv) return;
+                const webUrl = buildSelfHostedWebUrl(srv.url, {
+                  spaceId: docOrigin.spaceId || undefined,
+                  filePath: workbook.filePath,
+                  topicId: selectedTopicIds[0]
+                });
+                if (webUrl) void window.electronAPI?.openExternalUrl?.(webUrl);
+              }}
+              className="wb-btn w-7 h-7 rounded-ctl hidden xl:flex items-center justify-center shrink-0"
+              style={{ color: 'var(--wb-text-secondary)' }}
+              title={t('liveSync.openInWebTooltip')}
+            >
+              <ExternalLink size={14} />
+            </button>
+          )}
+          {platformKind === 'server' && workbook.filePath && (
+            <button
+              type="button"
+              onClick={() => {
+                const deepLink = buildMindFlowyDeepLink({
+                  serverUrl: typeof window !== 'undefined' ? window.location.origin : '',
+                  spaceId: docOrigin.spaceId || undefined,
+                  filePath: workbook.filePath,
+                  topicId: selectedTopicIds[0]
+                });
+                if (typeof window !== 'undefined') {
+                  window.location.href = deepLink;
+                }
+              }}
+              className="wb-btn h-7 px-2 rounded-ctl hidden xl:flex items-center gap-1 text-[11.5px] font-medium shrink-0"
+              style={{ color: 'var(--wb-accent)' }}
+              title={t('liveSync.openInDesktopTooltip')}
+            >
+              <Monitor size={13} />
+              <span>{t('liveSync.openInDesktopBtn')}</span>
+            </button>
+          )}
         </div>
 
         <button
@@ -599,6 +672,7 @@ export const TitleBar: React.FC = () => {
         className="no-drag shrink-0"
         variant="rounded"
         size="sm"
+        buttonClassName="px-2 xl:px-2.5"
         labelClassName="hidden xl:inline"
         value={viewMode}
         onChange={setViewMode}
@@ -612,7 +686,7 @@ export const TitleBar: React.FC = () => {
       />
 
       {/* Right: Pitch, Zen, AI, Utilities, Export, Inspector & Window Controls */}
-      <div className="flex flex-1 items-center justify-end min-w-0">
+      <div className="flex flex-1 items-center justify-end min-w-max">
         <div className="no-drag flex items-center gap-1 shrink-0">
         <button
           onClick={() => openPitchMode(0)}

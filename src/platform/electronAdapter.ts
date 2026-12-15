@@ -4,6 +4,18 @@ import type {
   PlatformAdapter,
   WorkspaceEntry
 } from './adapter';
+import type {
+  AssetCategory,
+  AssetCategoryConfig,
+  ClientAssetStorageConfig,
+  RemoteHealthInfo,
+  RemoteServerProfilePublic,
+  RemoteTemplateMeta,
+  RemoteTransportResponse
+} from './remoteServerClient';
+import type { VersionSnapshot } from './adapter';
+import type { SyncRunSummary } from '../core/sync/syncPlanner';
+import type { RemoteSyncEvent } from './remoteServerClient';
 
 export interface ElectronWindowAPI {
   getPlatform(): Promise<string>;
@@ -97,6 +109,102 @@ export interface ElectronWindowAPI {
   onMainAction?(cb: (action: unknown) => void): () => void;
   onModalWindowParams?(cb: (params: Record<string, string | undefined>) => void): () => void;
   onOpenModalWindowsChanged?(cb: (modals: string[]) => void): () => void;
+
+  // Self-Hosted Remote Server Bridge & User-Chosen Local Asset Storage Policy
+  remoteListProfiles?(): Promise<{
+    activeServerId: string | null;
+    servers: RemoteServerProfilePublic[];
+  }>;
+  remoteSaveProfile?(input: {
+    id?: string;
+    name: string;
+    url: string;
+    authMode?: 'multi-user' | 'token' | 'none';
+    username?: string;
+    displayName?: string;
+    role?: 'admin' | 'member';
+    token?: string | null;
+    setActive?: boolean;
+  }): Promise<{
+    profile: RemoteServerProfilePublic;
+    activeServerId: string | null;
+    servers: RemoteServerProfilePublic[];
+  }>;
+  remoteSetActiveProfile?(serverId: string | null): Promise<{
+    activeServerId: string | null;
+    servers: RemoteServerProfilePublic[];
+  }>;
+  remoteDeleteProfile?(serverId: string): Promise<{
+    activeServerId: string | null;
+    servers: RemoteServerProfilePublic[];
+  }>;
+  remoteProbeServer?(url: string): Promise<{
+    ok: boolean;
+    latencyMs: number;
+    health?: RemoteHealthInfo;
+    error?: string;
+  }>;
+  remoteRequest?(payload: {
+    serverId?: string;
+    baseUrl?: string;
+    tokenOverride?: string;
+    method: string;
+    path: string;
+    headers?: Record<string, string>;
+    bodyText?: string;
+    bodyBytes?: Uint8Array;
+    responseType?: 'json' | 'text' | 'bytes';
+    timeoutMs?: number;
+  }): Promise<RemoteTransportResponse>;
+
+  storagePolicyGet?(): Promise<{
+    config: ClientAssetStorageConfig;
+    effectiveDirs: Record<AssetCategory, string>;
+    safeStorageAvailable: boolean;
+  }>;
+  storagePolicyUpdate?(
+    patch: Partial<Record<AssetCategory, Partial<AssetCategoryConfig>>>
+  ): Promise<{
+    config: ClientAssetStorageConfig;
+    effectiveDirs: Record<AssetCategory, string>;
+    safeStorageAvailable: boolean;
+  }>;
+  storagePolicyChooseDir?(category: AssetCategory): Promise<{
+    config: ClientAssetStorageConfig;
+    effectiveDirs: Record<AssetCategory, string>;
+    safeStorageAvailable: boolean;
+  } | null>;
+  storagePolicyOpenDir?(category: AssetCategory): Promise<void>;
+  storagePolicyReadJson?(category: 'markers' | 'themes'): Promise<string | null>;
+  storagePolicyWriteJson?(category: 'markers' | 'themes', jsonText: string): Promise<void>;
+  storagePolicyListTemplates?(): Promise<RemoteTemplateMeta[]>;
+  storagePolicyReadTemplate?(name: string): Promise<string | null>;
+  storagePolicyWriteTemplate?(name: string, xmlContent: string): Promise<RemoteTemplateMeta>;
+  storagePolicyDeleteTemplate?(name: string): Promise<boolean>;
+  storagePolicyListSnapshots?(): Promise<VersionSnapshot[]>;
+  storagePolicySaveSnapshot?(snap: VersionSnapshot): Promise<void>;
+  storagePolicyDeleteSnapshot?(id: string): Promise<void>;
+  storagePolicyClearSnapshots?(): Promise<void>;
+
+  remoteAiChatStream?(
+    requestId: string,
+    payload: {
+      serverId: string;
+      config: Record<string, unknown>;
+      messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
+      protocol: 'openai' | 'anthropic';
+    }
+  ): Promise<void>;
+  remoteAiChatAbort?(requestId: string): Promise<void>;
+  remoteEventsStart?(serverId: string, clientId: string, spaceId?: string | null): Promise<void>;
+  remoteEventsStop?(): Promise<void>;
+  onRemoteEvent?(
+    cb: (payload: { serverId: string; spaceId?: string | null; event: RemoteSyncEvent }) => void
+  ): () => void;
+  syncRunMindmaps?(serverId: string, clientId?: string): Promise<SyncRunSummary>;
+  syncGetLastSummary?(serverId: string): Promise<SyncRunSummary | null>;
+  openExternalUrl?(url: string): Promise<boolean>;
+  onDeepLink?(cb: (url: string) => void): () => void;
 }
 
 declare global {

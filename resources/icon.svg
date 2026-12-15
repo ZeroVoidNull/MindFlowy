@@ -1,7 +1,129 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-  <rect x="24" y="24" width="464" height="464" rx="112" ry="112" fill="#0E1015" />
-  <path d="M 316 114 L 332 114 A 74 74 0 0 1 406 188 A 74 74 0 0 1 332 262 L 252 262 A 10 10 0 0 1 242 252 L 242 188 A 74 74 0 0 1 316 114 Z" fill="#FFFFFF" />
-  <path d="M 164 146 A 58 58 0 0 1 222 204 L 222 252 A 10 10 0 0 1 212 262 L 164 262 A 58 58 0 0 1 106 204 A 58 58 0 0 1 164 146 Z" fill="#4F46E5" />
-  <path d="M 252 282 L 300 282 A 58 58 0 0 1 358 340 A 58 58 0 0 1 300 398 A 58 58 0 0 1 242 340 L 242 292 A 10 10 0 0 1 252 282 Z" fill="#A5B4FC" />
-  <path d="M 170 282 C 187.2 316.8 187.2 316.8 222 334 C 187.2 351.2 187.2 351.2 170 386 C 152.8 351.2 152.8 351.2 118 334 C 152.8 316.8 152.8 316.8 170 282 Z" fill="#FF5436" />
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="bgGrad" x1="256" y1="24" x2="256" y2="488" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E1A28" />
+      <stop offset="100%" stop-color="#13111B" />
+    </linearGradient>
+    <radialGradient id="ambient1" cx="165" cy="215" r="215" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8B5CF6" stop-opacity="0.12" />
+      <stop offset="58%" stop-color="#8B5CF6" stop-opacity="0.029" />
+      <stop offset="100%" stop-color="#8B5CF6" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="ambient2" cx="350" cy="195" r="210" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FB7185" stop-opacity="0.114" />
+      <stop offset="58%" stop-color="#FB7185" stop-opacity="0.026" />
+      <stop offset="100%" stop-color="#FB7185" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="bottomFloorGlow" cx="256" cy="494" r="248" gradientUnits="userSpaceOnUse" gradientTransform="translate(256 494) scale(1.28 0.64) translate(-256 -494)">
+      <stop offset="0%" stop-color="#FFAE63" stop-opacity="0.420" />
+      <stop offset="34%" stop-color="#F96B84" stop-opacity="0.240" />
+      <stop offset="68%" stop-color="#A855F7" stop-opacity="0.090" />
+      <stop offset="100%" stop-color="#13111B" stop-opacity="0.000" />
+    </radialGradient>
+    <radialGradient id="bottomBounceGlow" cx="256" cy="488" r="165" gradientUnits="userSpaceOnUse" gradientTransform="translate(256 488) scale(1.45 0.22) translate(-256 -488)">
+      <stop offset="0%" stop-color="#FFD9A0" stop-opacity="0.34" />
+      <stop offset="55%" stop-color="#FF7B7C" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#FF7B7C" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="rimGrad" x1="256" y1="24" x2="256" y2="488" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFF5EB" stop-opacity="0.15" />
+      <stop offset="50%" stop-color="#FFF5EB" stop-opacity="0.095" />
+      <stop offset="100%" stop-color="#FFF5EB" stop-opacity="0.06" />
+    </linearGradient>
+    <radialGradient id="bottomRimGlow" cx="256" cy="487" r="175" gradientUnits="userSpaceOnUse" gradientTransform="translate(256 487) scale(1.25 0.65) translate(-256 -487)">
+      <stop offset="0%" stop-color="#FFE0B2" stop-opacity="0.920" />
+      <stop offset="36%" stop-color="#FF9768" stop-opacity="0.560" />
+      <stop offset="72%" stop-color="#EC4899" stop-opacity="0.200" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.000" />
+    </radialGradient>
+    <clipPath id="tileClip">
+      <rect x="24" y="24" width="464" height="464" rx="112" ry="112" />
+    </clipPath>
+    <linearGradient id="backUpperGrad" x1="101" y1="215" x2="371" y2="134" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#5B67F8" />
+      <stop offset="32%" stop-color="#8B5CF6" />
+      <stop offset="64%" stop-color="#D954C6" />
+      <stop offset="90%" stop-color="#FF6B8B" />
+      <stop offset="100%" stop-color="#FF6B8B" />
+    </linearGradient>
+    <linearGradient id="backRightGrad" x1="411" y1="174" x2="325" y2="374" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#D9468F" />
+      <stop offset="45%" stop-color="#FB7A5B" />
+      <stop offset="100%" stop-color="#FFC25C" />
+    </linearGradient>
+    <linearGradient id="backLeftGrad" x1="141" y1="378" x2="211" y2="324" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7A5CFF" />
+      <stop offset="16%" stop-color="#7A5CFF" />
+      <stop offset="58%" stop-color="#A855F7" />
+      <stop offset="100%" stop-color="#C0429E" />
+    </linearGradient>
+    <linearGradient id="frontGrad" x1="141" y1="378" x2="371" y2="134" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7A5CFF" />
+      <stop offset="8%" stop-color="#7A5CFF" />
+      <stop offset="25%" stop-color="#EA5898" />
+      <stop offset="50%" stop-color="#FF9B62" />
+      <stop offset="67%" stop-color="#FFCC70" />
+      <stop offset="85%" stop-color="#FF7B7C" />
+      <stop offset="92%" stop-color="#FF6B8B" />
+      <stop offset="100%" stop-color="#FF6B8B" />
+    </linearGradient>
+    <radialGradient id="frontLift1" cx="252" cy="300" r="116" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFF5DF" stop-opacity="0.24" />
+      <stop offset="45%" stop-color="#FFE4B8" stop-opacity="0.108" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="frontLift2" cx="404" cy="184" r="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFE4EC" stop-opacity="0.204" />
+      <stop offset="50%" stop-color="#FECDD3" stop-opacity="0.060" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="foldLeftPillar" x1="101" y1="274" x2="101" y2="204" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1F0924" stop-opacity="0.62" />
+      <stop offset="52%" stop-color="#1F0924" stop-opacity="0.17" />
+      <stop offset="100%" stop-color="#1F0924" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="foldRightPillar" x1="411" y1="186" x2="411" y2="266" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1F0924" stop-opacity="0.62" />
+      <stop offset="52%" stop-color="#1F0924" stop-opacity="0.17" />
+      <stop offset="100%" stop-color="#1F0924" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="foldRightDiag" x1="300" y1="324" x2="344" y2="368" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1F0924" stop-opacity="0.62" />
+      <stop offset="52%" stop-color="#1F0924" stop-opacity="0.17" />
+      <stop offset="100%" stop-color="#1F0924" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="foldLeftDiag" x1="212" y1="324" x2="168" y2="368" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1F0924" stop-opacity="0.62" />
+      <stop offset="52%" stop-color="#1F0924" stop-opacity="0.17" />
+      <stop offset="100%" stop-color="#1F0924" stop-opacity="0" />
+    </linearGradient>
+  </defs>
+  <g clip-path="url(#tileClip)">
+    <rect x="24" y="24" width="464" height="464" fill="url(#bgGrad)" />
+    <rect x="24" y="24" width="464" height="464" fill="url(#ambient1)" />
+    <rect x="24" y="24" width="464" height="464" fill="url(#ambient2)" />
+    <rect x="24" y="24" width="464" height="464" fill="url(#bottomFloorGlow)" />
+    <rect x="24" y="24" width="464" height="464" fill="url(#bottomBounceGlow)" />
+  </g>
+  <rect x="25" y="25" width="462" height="462" rx="111" ry="111" fill="none" stroke="url(#rimGrad)" stroke-width="2" />
+  <rect x="25" y="25" width="462" height="462" rx="111" ry="111" fill="none" stroke="url(#bottomRimGlow)" stroke-width="2.8" />
+  <g stroke-linecap="butt" stroke-linejoin="round">
+    <!-- Back Layer 1: Upper M Arch -->
+    <path d="M 101.00 296.00 L 101.00 174.00 A 40.00 40.00 0 0 1 172.22 148.99 L 227.90 218.51 A 36.00 36.00 0 0 0 284.10 218.51 L 339.78 148.99 A 40.00 40.00 0 0 1 372.50 134.03" stroke="url(#backUpperGrad)" stroke-width="32.00" />
+    <path d="M 101.00 296.00 L 101.00 202.00" stroke="url(#foldLeftPillar)" stroke-width="32.00" />
+
+    <!-- Back Layer 2: Right Pillar & Bottom-Right Loop -->
+    <path d="M 411.00 174.00 L 411.00 338.00 A 40.00 40.00 0 0 1 342.72 366.28 L 300.72 324.28" stroke="url(#backRightGrad)" stroke-width="32.00" />
+    <path d="M 411.00 174.00 L 411.00 268.00" stroke="url(#foldRightPillar)" stroke-width="32.00" />
+    <path d="M 342.72 366.28 L 300.72 324.28" stroke="url(#foldRightDiag)" stroke-width="32.00" />
+
+    <!-- Back Layer 3: Bottom-Left Under-Diagonal -->
+    <path d="M 139.50 377.97 A 40.00 40.00 0 0 0 169.28 366.28 L 211.28 324.28" stroke="url(#backLeftGrad)" stroke-width="32.00" />
+    <path d="M 169.28 366.28 L 211.28 324.28" stroke="url(#foldLeftDiag)" stroke-width="32.00" />
+
+    <!-- Front Hero Layer: Seamless Expressive Warm Continuous Wave -->
+    <path d="M 141.00 378.00 A 40.00 40.00 0 0 1 101.00 338.00 L 101.00 294.00 A 40.00 40.00 0 0 1 168.74 265.19 L 232.42 326.49 A 34.00 34.00 0 0 0 280.48 325.59 L 399.80 201.75 A 40.00 40.00 0 0 0 371.00 134.00" stroke="url(#frontGrad)" stroke-width="32.00" />
+    <path d="M 141.00 378.00 A 40.00 40.00 0 0 1 101.00 338.00 L 101.00 294.00 A 40.00 40.00 0 0 1 168.74 265.19 L 232.42 326.49 A 34.00 34.00 0 0 0 280.48 325.59 L 399.80 201.75 A 40.00 40.00 0 0 0 371.00 134.00" stroke="url(#frontLift1)" stroke-width="32.00" />
+    <path d="M 141.00 378.00 A 40.00 40.00 0 0 1 101.00 338.00 L 101.00 294.00 A 40.00 40.00 0 0 1 168.74 265.19 L 232.42 326.49 A 34.00 34.00 0 0 0 280.48 325.59 L 399.80 201.75 A 40.00 40.00 0 0 0 371.00 134.00" stroke="url(#frontLift2)" stroke-width="32.00" />
+  </g>
 </svg>

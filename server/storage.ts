@@ -10,21 +10,46 @@ export interface MindmapFileMeta {
   ext?: string;
   size: number;
   updatedAt: string;
+  etag?: string;
 }
 
 export interface ShareRecordMeta {
   id: string;
   title: string;
   createdAt: string;
+  updatedAt?: string;
   expiresAt?: string;
   hasPassword: boolean;
+  ownerUserId?: string;
+  sourcePath?: string;
+  sourceSpaceId?: string;
 }
 
 interface StoredShareRecord extends ShareRecordMeta {
   passwordHash?: string;
 }
 
+export interface UserTemplateMeta {
+  name: string;
+  title: string;
+  size: number;
+  updatedAt: string;
+  etag: string;
+}
+
+export interface StoredServerSnapshotMeta {
+  id: string;
+  filePath: string;
+  docTitle: string;
+  createdAt: string;
+  topicCount: number;
+  size: number;
+}
+
 const ALLOWED_EXTS = ['.mm', '.xmind', '.opml', '.md', '.mmap', '.mmd', '.mfenc'];
+const SAFE_SPACE_ID_RE = /^[a-zA-Z0-9_-]{4,64}$/;
+const SAFE_SNAPSHOT_ID_RE = /^[a-zA-Z0-9_-]{4,64}$/;
+const MAX_SNAPSHOTS_PER_SPACE = 100;
 
 export class InvalidPathError extends Error {
   constructor(message: string) {
@@ -33,11 +58,86 @@ export class InvalidPathError extends Error {
   }
 }
 
-export async function ensureDataDirs(dataDir: string): Promise<void> {
-  await mkdir(path.join(dataDir, 'mindmaps'), { recursive: true });
-  await mkdir(path.join(dataDir, 'markers'), { recursive: true });
+export class ConflictError extends Error {
+  readonly code = 'ETAG_CONFLICT';
+  readonly serverEtag: string;
+  readonly serverUpdatedAt: string;
+
+  constructor(message: string, serverEtag: string, serverUpdatedAt: string) {
+    super(message);
+    this.name = 'ConflictError';
+    this.serverEtag = serverEtag;
+    this.serverUpdatedAt = serverUpdatedAt;
+  }
+}
+
+export class QuotaExceededError extends Error {
+  readonly status = 413;
+  readonly code = 'QUOTA_EXCEEDED';
+  readonly quotaBytes: number;
+  readonly usedBytes: number;
+
+  constructor(message: string, quotaBytes: number, usedBytes: number) {
+    super(message);
+    this.name = 'QuotaExceededError';
+    this.quotaBytes = quotaBytes;
+    this.usedBytes = usedBytes;
+  }
+}
+
+export function computeBufferEtag(data: Buffer | string): string {
+  return createHash('sha256').update(data).digest('hex');
+}
+
+export function normalizeIfMatchEtag(raw?: string | null): string | undefined {
+  if (!raw) return undefined;
+  let clean = raw.trim();
+  if (!clean) return undefined;
+  if (clean.startsWith('W/') || clean.startsWith('w/')) {
+    clean = clean.slice(2).trim();
+  }
+  if (clean.startsWith('"') && clean.endsWith('"') && clean.length >= 2) {
+    clean = clean.slice(1, -1).trim();
+  }
+  return clean || undefined;
+}
+
+export function resolveSpaceRoot(dataDir: string, spaceId?: string): string {
+  const base = path.resolve(dataDir);
+  if (!spaceId) return base;
+  if (!SAFE_SPACE_ID_RE.test(spaceId)) {
+    throw new InvalidPathError('非法的用户空间标识');
+  }
+  const spacesRoot = path.resolve(base, 'spaces');
+  const resolved = path.resolve(spacesRoot, spaceId);
+  if (!resolved.startsWith(spacesRoot + path.sep)) {
+    throw new InvalidPathError('空间路径越权被拒绝');
+  }
+  return resolved;
+}
+
+async function atomicWriteBuffer(target: string, data: Buffer | string): Promise<void> {
+  await mkdir(path.dirname(target), { recursive: true });
+  const tmp = `${target}.${process.pid}.${Date.now()}.${randomBytes(4).toString('hex')}.tmp`;
+  if (typeof data === 'string') {
+    await writeFile(tmp, data, 'utf8');
+  } else {
+    await writeFile(tmp, data);
+  }
+  await rename(tmp, target);
+}
+
+export async function ensureDataDirs(dataDir: string, spaceId?: string): Promise<void> {
   await mkdir(path.join(dataDir, 'plugins'), { recursive: true });
   await mkdir(path.join(dataDir, 'shares'), { recursive: true });
+  await mkdir(path.join(dataDir, 'auth'), { recursive: true });
+
+  const spaceRoot = resolveSpaceRoot(dataDir, spaceId);
+  await mkdir(path.join(spaceRoot, 'mindmaps'), { recursive: true });
+  await mkdir(path.join(spaceRoot, 'markers'), { recursive: true });
+  await mkdir(path.join(spaceRoot, 'themes'), { recursive: true });
+  await mkdir(path.join(spaceRoot, 'templates'), { recursive: true });
+  await mkdir(path.join(spaceRoot, 'history'), { recursive: true });
 }
 
 export function sanitizeRelativeSegments(rawName: string): string[] {
@@ -57,7 +157,7 @@ export function sanitizeRelativeSegments(rawName: string): string[] {
 export function resolveSafeMindmapPath(
   dataDir: string,
   rawName: string,
-  opts: { allowDirectory?: boolean } = {}
+  opts: { allowDirectory?: boolean; spaceId?: string } = {}
 ): string {
   const segments = sanitizeRelativeSegments(rawName);
   const leaf = segments[segments.length - 1];
@@ -67,7 +167,8 @@ export function resolveSafeMindmapPath(
     throw new InvalidPathError('不支持的文件后缀');
   }
 
-  const baseDir = path.resolve(dataDir, 'mindmaps');
+  const spaceRoot = resolveSpaceRoot(dataDir, opts.spaceId);
+  const baseDir = path.resolve(spaceRoot, 'mindmaps');
   const resolved = path.resolve(baseDir, ...segments);
   if (!resolved.startsWith(baseDir + path.sep)) {
     throw new InvalidPathError('路径越权被拒绝');
@@ -75,9 +176,12 @@ export function resolveSafeMindmapPath(
   return resolved;
 }
 
-export async function listWorkspaceEntries(dataDir: string): Promise<MindmapFileMeta[]> {
-  await ensureDataDirs(dataDir);
-  const baseDir = path.resolve(dataDir, 'mindmaps');
+export async function listWorkspaceEntries(
+  dataDir: string,
+  spaceId?: string
+): Promise<MindmapFileMeta[]> {
+  await ensureDataDirs(dataDir, spaceId);
+  const baseDir = path.resolve(resolveSpaceRoot(dataDir, spaceId), 'mindmaps');
   const results: MindmapFileMeta[] = [];
 
   async function walk(curDir: string, relPrefix: string): Promise<void> {
@@ -102,7 +206,7 @@ export async function listWorkspaceEntries(dataDir: string): Promise<MindmapFile
         const lower = ent.name.toLowerCase();
         const ext = ALLOWED_EXTS.find((e) => lower.endsWith(e));
         if (!ext) continue;
-        const st = await stat(absPath);
+        const [st, buf] = await Promise.all([stat(absPath), readFile(absPath)]);
         results.push({
           name: relPath,
           path: relPath,
@@ -110,7 +214,8 @@ export async function listWorkspaceEntries(dataDir: string): Promise<MindmapFile
           kind: 'file',
           ext,
           size: st.size,
-          updatedAt: st.mtime.toISOString()
+          updatedAt: st.mtime.toISOString(),
+          etag: computeBufferEtag(buf)
         });
       }
     }
@@ -123,38 +228,106 @@ export async function listWorkspaceEntries(dataDir: string): Promise<MindmapFile
   });
 }
 
-export async function listMindmapFiles(dataDir: string): Promise<MindmapFileMeta[]> {
-  const all = await listWorkspaceEntries(dataDir);
+export async function listMindmapFiles(
+  dataDir: string,
+  spaceId?: string
+): Promise<MindmapFileMeta[]> {
+  const all = await listWorkspaceEntries(dataDir, spaceId);
   return all.filter((e) => e.kind === 'file');
 }
 
-export async function readMindmapFile(dataDir: string, name: string): Promise<Buffer> {
-  const target = resolveSafeMindmapPath(dataDir, name);
+export async function readMindmapFile(
+  dataDir: string,
+  name: string,
+  spaceId?: string
+): Promise<Buffer> {
+  const target = resolveSafeMindmapPath(dataDir, name, { spaceId });
   return readFile(target);
 }
 
-export async function writeMindmapFile(dataDir: string, name: string, data: Buffer): Promise<void> {
-  await ensureDataDirs(dataDir);
-  const target = resolveSafeMindmapPath(dataDir, name);
-  await mkdir(path.dirname(target), { recursive: true });
-  const tmp = `${target}.${Date.now()}.tmp`;
-  await writeFile(tmp, data);
-  await rename(tmp, target);
+export async function readMindmapFileWithMeta(
+  dataDir: string,
+  name: string,
+  spaceId?: string
+): Promise<{ data: Buffer; etag: string; updatedAt: string; size: number }> {
+  const target = resolveSafeMindmapPath(dataDir, name, { spaceId });
+  const [data, st] = await Promise.all([readFile(target), stat(target)]);
+  return {
+    data,
+    etag: computeBufferEtag(data),
+    updatedAt: st.mtime.toISOString(),
+    size: st.size
+  };
 }
 
-export async function createMindmapFolder(dataDir: string, folderRelPath: string): Promise<void> {
-  await ensureDataDirs(dataDir);
-  const target = resolveSafeMindmapPath(dataDir, folderRelPath, { allowDirectory: true });
+export async function writeMindmapFile(
+  dataDir: string,
+  name: string,
+  data: Buffer,
+  opts: { spaceId?: string; expectedEtag?: string; ifNoneMatchStar?: boolean } = {}
+): Promise<{ etag: string; updatedAt: string; size: number }> {
+  await ensureDataDirs(dataDir, opts.spaceId);
+  const target = resolveSafeMindmapPath(dataDir, name, { spaceId: opts.spaceId });
+
+  const normalizedExpected = normalizeIfMatchEtag(opts.expectedEtag);
+  if (opts.ifNoneMatchStar || (normalizedExpected && normalizedExpected !== '*')) {
+    let existingBuf: Buffer | null = null;
+    let existingUpdatedAt = '';
+    try {
+      const [buf, st] = await Promise.all([readFile(target), stat(target)]);
+      existingBuf = buf;
+      existingUpdatedAt = st.mtime.toISOString();
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException)?.code !== 'ENOENT') {
+        throw err;
+      }
+    }
+
+    if (existingBuf) {
+      const curEtag = computeBufferEtag(existingBuf);
+      if (opts.ifNoneMatchStar || (normalizedExpected && curEtag !== normalizedExpected)) {
+        throw new ConflictError(
+          '文件已被其他设备或会话修改，请刷新或解决冲突',
+          curEtag,
+          existingUpdatedAt
+        );
+      }
+    }
+  }
+
+  await atomicWriteBuffer(target, data);
+  const st = await stat(target);
+  return {
+    etag: computeBufferEtag(data),
+    updatedAt: st.mtime.toISOString(),
+    size: st.size
+  };
+}
+
+export async function createMindmapFolder(
+  dataDir: string,
+  folderRelPath: string,
+  spaceId?: string
+): Promise<void> {
+  await ensureDataDirs(dataDir, spaceId);
+  const target = resolveSafeMindmapPath(dataDir, folderRelPath, {
+    allowDirectory: true,
+    spaceId
+  });
   await mkdir(target, { recursive: true });
 }
 
 export async function renameMindmapEntry(
   dataDir: string,
   oldRelPath: string,
-  newNameOrRelPath: string
+  newNameOrRelPath: string,
+  spaceId?: string
 ): Promise<{ newPath: string; newName: string }> {
-  await ensureDataDirs(dataDir);
-  const oldTarget = resolveSafeMindmapPath(dataDir, oldRelPath, { allowDirectory: true });
+  await ensureDataDirs(dataDir, spaceId);
+  const oldTarget = resolveSafeMindmapPath(dataDir, oldRelPath, {
+    allowDirectory: true,
+    spaceId
+  });
   const st = await stat(oldTarget);
   const isDir = st.isDirectory();
 
@@ -172,10 +345,13 @@ export async function renameMindmapEntry(
     }
   }
 
-  const newTarget = resolveSafeMindmapPath(dataDir, candidateRel, { allowDirectory: isDir });
+  const newTarget = resolveSafeMindmapPath(dataDir, candidateRel, {
+    allowDirectory: isDir,
+    spaceId
+  });
   await mkdir(path.dirname(newTarget), { recursive: true });
   await rename(oldTarget, newTarget);
-  const baseDir = path.resolve(dataDir, 'mindmaps');
+  const baseDir = path.resolve(resolveSpaceRoot(dataDir, spaceId), 'mindmaps');
   const newRel = path.relative(baseDir, newTarget).replace(/\\/g, '/');
   return {
     newPath: newRel,
@@ -185,10 +361,11 @@ export async function renameMindmapEntry(
 
 export async function duplicateMindmapFile(
   dataDir: string,
-  srcRelPath: string
+  srcRelPath: string,
+  spaceId?: string
 ): Promise<{ newPath: string; newName: string }> {
-  await ensureDataDirs(dataDir);
-  const srcTarget = resolveSafeMindmapPath(dataDir, srcRelPath);
+  await ensureDataDirs(dataDir, spaceId);
+  const srcTarget = resolveSafeMindmapPath(dataDir, srcRelPath, { spaceId });
   const ext = path.extname(srcTarget);
   const baseName = path.basename(srcTarget, ext);
   const dir = path.dirname(srcTarget);
@@ -206,7 +383,7 @@ export async function duplicateMindmapFile(
   }
 
   await copyFile(srcTarget, copyTarget);
-  const baseDir = path.resolve(dataDir, 'mindmaps');
+  const baseDir = path.resolve(resolveSpaceRoot(dataDir, spaceId), 'mindmaps');
   const newRel = path.relative(baseDir, copyTarget).replace(/\\/g, '/');
   return {
     newPath: newRel,
@@ -214,26 +391,374 @@ export async function duplicateMindmapFile(
   };
 }
 
-export async function deleteMindmapFile(dataDir: string, name: string): Promise<void> {
-  const target = resolveSafeMindmapPath(dataDir, name, { allowDirectory: true });
+export async function deleteMindmapFile(
+  dataDir: string,
+  name: string,
+  spaceId?: string
+): Promise<void> {
+  const target = resolveSafeMindmapPath(dataDir, name, { allowDirectory: true, spaceId });
   await stat(target); // Ensure exists so ENOENT is thrown if missing
   await rm(target, { recursive: true, force: false });
 }
 
-export async function readMarkersLibrary(dataDir: string): Promise<string | null> {
+export async function readMarkersLibrary(
+  dataDir: string,
+  spaceId?: string
+): Promise<string | null> {
   try {
-    return await readFile(path.join(dataDir, 'markers', 'library.json'), 'utf8');
+    const spaceRoot = resolveSpaceRoot(dataDir, spaceId);
+    return await readFile(path.join(spaceRoot, 'markers', 'library.json'), 'utf8');
   } catch {
     return null;
   }
 }
 
-export async function writeMarkersLibrary(dataDir: string, jsonText: string): Promise<void> {
-  await ensureDataDirs(dataDir);
-  const target = path.join(dataDir, 'markers', 'library.json');
-  const tmp = `${target}.tmp`;
-  await writeFile(tmp, jsonText, 'utf8');
-  await rename(tmp, target);
+export async function writeMarkersLibrary(
+  dataDir: string,
+  jsonText: string,
+  spaceId?: string
+): Promise<{ etag: string; updatedAt: string }> {
+  await ensureDataDirs(dataDir, spaceId);
+  const spaceRoot = resolveSpaceRoot(dataDir, spaceId);
+  const target = path.join(spaceRoot, 'markers', 'library.json');
+  await atomicWriteBuffer(target, jsonText);
+  const st = await stat(target);
+  return { etag: computeBufferEtag(jsonText), updatedAt: st.mtime.toISOString() };
+}
+
+export async function readThemesLibrary(
+  dataDir: string,
+  spaceId?: string
+): Promise<string | null> {
+  try {
+    const spaceRoot = resolveSpaceRoot(dataDir, spaceId);
+    return await readFile(path.join(spaceRoot, 'themes', 'themes.json'), 'utf8');
+  } catch {
+    return null;
+  }
+}
+
+export async function writeThemesLibrary(
+  dataDir: string,
+  jsonText: string,
+  spaceId?: string
+): Promise<{ etag: string; updatedAt: string }> {
+  await ensureDataDirs(dataDir, spaceId);
+  const spaceRoot = resolveSpaceRoot(dataDir, spaceId);
+  const target = path.join(spaceRoot, 'themes', 'themes.json');
+  await atomicWriteBuffer(target, jsonText);
+  const st = await stat(target);
+  return { etag: computeBufferEtag(jsonText), updatedAt: st.mtime.toISOString() };
+}
+
+function resolveSafeTemplatePath(dataDir: string, rawName: string, spaceId?: string): string {
+  const segments = sanitizeRelativeSegments(rawName);
+  if (segments.length !== 1) {
+    throw new InvalidPathError('模板名称不能包含子路径');
+  }
+  const leaf = segments[0].toLowerCase().endsWith('.mm') ? segments[0] : `${segments[0]}.mm`;
+  const spaceRoot = resolveSpaceRoot(dataDir, spaceId);
+  const baseDir = path.resolve(spaceRoot, 'templates');
+  const resolved = path.resolve(baseDir, leaf);
+  if (!resolved.startsWith(baseDir + path.sep)) {
+    throw new InvalidPathError('模板路径越权被拒绝');
+  }
+  return resolved;
+}
+
+export async function listUserTemplates(
+  dataDir: string,
+  spaceId?: string
+): Promise<UserTemplateMeta[]> {
+  await ensureDataDirs(dataDir, spaceId);
+  const dir = path.resolve(resolveSpaceRoot(dataDir, spaceId), 'templates');
+  const out: UserTemplateMeta[] = [];
+  const entries = await readdir(dir, { withFileTypes: true });
+  for (const ent of entries) {
+    if (!ent.isFile() || ent.name.startsWith('.') || !ent.name.toLowerCase().endsWith('.mm')) {
+      continue;
+    }
+    const absPath = path.join(dir, ent.name);
+    const [st, buf] = await Promise.all([stat(absPath), readFile(absPath)]);
+    out.push({
+      name: ent.name,
+      title: ent.name.replace(/\.mm$/i, ''),
+      size: st.size,
+      updatedAt: st.mtime.toISOString(),
+      etag: computeBufferEtag(buf)
+    });
+  }
+  return out.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
+export async function readUserTemplate(
+  dataDir: string,
+  name: string,
+  spaceId?: string
+): Promise<{ data: Buffer; etag: string; updatedAt: string }> {
+  const target = resolveSafeTemplatePath(dataDir, name, spaceId);
+  const [data, st] = await Promise.all([readFile(target), stat(target)]);
+  return { data, etag: computeBufferEtag(data), updatedAt: st.mtime.toISOString() };
+}
+
+export async function writeUserTemplate(
+  dataDir: string,
+  name: string,
+  data: Buffer,
+  spaceId?: string
+): Promise<UserTemplateMeta> {
+  await ensureDataDirs(dataDir, spaceId);
+  const target = resolveSafeTemplatePath(dataDir, name, spaceId);
+  await atomicWriteBuffer(target, data);
+  const st = await stat(target);
+  const base = path.basename(target);
+  return {
+    name: base,
+    title: base.replace(/\.mm$/i, ''),
+    size: st.size,
+    updatedAt: st.mtime.toISOString(),
+    etag: computeBufferEtag(data)
+  };
+}
+
+export async function deleteUserTemplate(
+  dataDir: string,
+  name: string,
+  spaceId?: string
+): Promise<void> {
+  const target = resolveSafeTemplatePath(dataDir, name, spaceId);
+  await stat(target);
+  await rm(target, { force: false });
+}
+
+async function readSnapshotsIndex(
+  dataDir: string,
+  spaceId?: string
+): Promise<StoredServerSnapshotMeta[]> {
+  await ensureDataDirs(dataDir, spaceId);
+  try {
+    const spaceRoot = resolveSpaceRoot(dataDir, spaceId);
+    const raw = await readFile(path.join(spaceRoot, 'history', 'index.json'), 'utf8');
+    const parsed = JSON.parse(raw) as StoredServerSnapshotMeta[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+async function writeSnapshotsIndex(
+  dataDir: string,
+  records: StoredServerSnapshotMeta[],
+  spaceId?: string
+): Promise<void> {
+  await ensureDataDirs(dataDir, spaceId);
+  const spaceRoot = resolveSpaceRoot(dataDir, spaceId);
+  await atomicWriteBuffer(
+    path.join(spaceRoot, 'history', 'index.json'),
+    JSON.stringify(records, null, 2)
+  );
+}
+
+export async function listUserSnapshots(
+  dataDir: string,
+  spaceId?: string,
+  filePathFilter?: string
+): Promise<StoredServerSnapshotMeta[]> {
+  const all = await readSnapshotsIndex(dataDir, spaceId);
+  if (!filePathFilter) return all;
+  return all.filter((s) => s.filePath === filePathFilter);
+}
+
+export async function readUserSnapshot(
+  dataDir: string,
+  id: string,
+  spaceId?: string
+): Promise<{ meta: StoredServerSnapshotMeta; xmlContent: string } | null> {
+  if (!SAFE_SNAPSHOT_ID_RE.test(id)) return null;
+  const all = await readSnapshotsIndex(dataDir, spaceId);
+  const meta = all.find((s) => s.id === id);
+  if (!meta) return null;
+  try {
+    const spaceRoot = resolveSpaceRoot(dataDir, spaceId);
+    const xmlContent = await readFile(path.join(spaceRoot, 'history', `${id}.mm`), 'utf8');
+    return { meta, xmlContent };
+  } catch {
+    return null;
+  }
+}
+
+export async function createUserSnapshot(
+  dataDir: string,
+  payload: {
+    id?: string;
+    filePath: string;
+    docTitle: string;
+    createdAt?: string;
+    topicCount: number;
+    xmlContent: string;
+  },
+  spaceId?: string
+): Promise<StoredServerSnapshotMeta> {
+  await ensureDataDirs(dataDir, spaceId);
+  const spaceRoot = resolveSpaceRoot(dataDir, spaceId);
+  const id =
+    payload.id && SAFE_SNAPSHOT_ID_RE.test(payload.id)
+      ? payload.id
+      : `snap_${randomBytes(6).toString('hex')}`;
+  const meta: StoredServerSnapshotMeta = {
+    id,
+    filePath: payload.filePath.trim() || `${payload.docTitle || 'untitled'}.mm`,
+    docTitle: payload.docTitle.trim() || 'Untitled',
+    createdAt: payload.createdAt || new Date().toISOString(),
+    topicCount: Number.isFinite(payload.topicCount) ? Math.max(0, Math.round(payload.topicCount)) : 0,
+    size: Buffer.byteLength(payload.xmlContent, 'utf8')
+  };
+
+  await atomicWriteBuffer(path.join(spaceRoot, 'history', `${id}.mm`), payload.xmlContent);
+  const existing = await readSnapshotsIndex(dataDir, spaceId);
+  const merged = [meta, ...existing.filter((x) => x.id !== id)];
+  const kept = merged.slice(0, MAX_SNAPSHOTS_PER_SPACE);
+  const dropped = merged.slice(MAX_SNAPSHOTS_PER_SPACE);
+  await writeSnapshotsIndex(dataDir, kept, spaceId);
+
+  for (const old of dropped) {
+    await rm(path.join(spaceRoot, 'history', `${old.id}.mm`), { force: true }).catch(() => {});
+  }
+  return meta;
+}
+
+export async function deleteUserSnapshot(
+  dataDir: string,
+  id: string,
+  spaceId?: string
+): Promise<boolean> {
+  if (!SAFE_SNAPSHOT_ID_RE.test(id)) return false;
+  const all = await readSnapshotsIndex(dataDir, spaceId);
+  const next = all.filter((s) => s.id !== id);
+  if (next.length === all.length) return false;
+  await writeSnapshotsIndex(dataDir, next, spaceId);
+  const spaceRoot = resolveSpaceRoot(dataDir, spaceId);
+  await rm(path.join(spaceRoot, 'history', `${id}.mm`), { force: true }).catch(() => {});
+  return true;
+}
+
+export async function getSpaceUsageStats(
+  dataDir: string,
+  spaceId?: string
+): Promise<{ fileCount: number; totalBytes: number }> {
+  try {
+    const files = await listMindmapFiles(dataDir, spaceId);
+    const totalBytes = files.reduce((sum, f) => sum + (f.size || 0), 0);
+    return { fileCount: files.length, totalBytes };
+  } catch {
+    return { fileCount: 0, totalBytes: 0 };
+  }
+}
+
+export async function assertSpaceQuotaAvailable(
+  dataDir: string,
+  opts: {
+    spaceId?: string;
+    quotaBytes?: number | null;
+    incomingBytes: number;
+    replacingMindmapPath?: string;
+  }
+): Promise<void> {
+  const quota = opts.quotaBytes;
+  if (!quota || !Number.isFinite(quota) || quota <= 0) return;
+  const usage = await getSpaceUsageStats(dataDir, opts.spaceId);
+  let replacedSize = 0;
+  if (opts.replacingMindmapPath) {
+    try {
+      const target = resolveSafeMindmapPath(dataDir, opts.replacingMindmapPath, {
+        spaceId: opts.spaceId
+      });
+      const st = await stat(target);
+      replacedSize = st.size || 0;
+    } catch {
+      // file does not exist yet
+    }
+  }
+  const projected = Math.max(0, usage.totalBytes - replacedSize) + Math.max(0, opts.incomingBytes);
+  if (projected > quota) {
+    throw new QuotaExceededError(
+      '已超出空间存储配额限制，请清理文件或联系管理员扩容',
+      quota,
+      usage.totalBytes
+    );
+  }
+}
+
+export async function deleteUserSpace(dataDir: string, spaceId: string): Promise<void> {
+  const spaceRoot = resolveSpaceRoot(dataDir, spaceId);
+  await rm(spaceRoot, { recursive: true, force: true });
+}
+
+/**
+ * Seamlessly migrates legacy single-space files (DATA_DIR/mindmaps, DATA_DIR/markers/library.json,
+ * and unowned shares) into the newly initialized first admin user's space.
+ */
+export async function migrateLegacyDataToSpace(
+  dataDir: string,
+  adminUserId: string
+): Promise<{ migratedFiles: number; migratedMarkers: boolean }> {
+  await ensureDataDirs(dataDir, adminUserId);
+  const adminRoot = resolveSpaceRoot(dataDir, adminUserId);
+  let migratedFiles = 0;
+  let migratedMarkers = false;
+
+  const legacyMindmaps = path.join(dataDir, 'mindmaps');
+  const targetMindmaps = path.join(adminRoot, 'mindmaps');
+  try {
+    const entries = await readdir(legacyMindmaps, { withFileTypes: true });
+    for (const ent of entries) {
+      if (ent.name.startsWith('.')) continue;
+      const src = path.join(legacyMindmaps, ent.name);
+      const dst = path.join(targetMindmaps, ent.name);
+      try {
+        await stat(dst);
+        // target already exists, skip safely
+      } catch {
+        await rename(src, dst);
+        migratedFiles += 1;
+      }
+    }
+  } catch {
+    // no legacy mindmaps directory
+  }
+
+  const legacyMarkers = path.join(dataDir, 'markers', 'library.json');
+  const targetMarkers = path.join(adminRoot, 'markers', 'library.json');
+  try {
+    await stat(legacyMarkers);
+    try {
+      await stat(targetMarkers);
+    } catch {
+      await rename(legacyMarkers, targetMarkers);
+      migratedMarkers = true;
+    }
+  } catch {
+    // no legacy markers
+  }
+
+  // Claim legacy unowned shares
+  try {
+    const shares = await readSharesIndex(dataDir);
+    let dirty = false;
+    for (const rec of shares) {
+      if (!rec.ownerUserId) {
+        rec.ownerUserId = adminUserId;
+        dirty = true;
+      }
+    }
+    if (dirty) {
+      await writeSharesIndex(dataDir, shares);
+    }
+  } catch {
+    // ignore
+  }
+
+  return { migratedFiles, migratedMarkers };
 }
 
 export async function listServerPlugins(
@@ -279,7 +804,7 @@ function isSafeShareId(id: string): boolean {
 }
 
 async function readSharesIndex(dataDir: string): Promise<StoredShareRecord[]> {
-  await ensureDataDirs(dataDir);
+  await mkdir(path.join(dataDir, 'shares'), { recursive: true });
   try {
     const raw = await readFile(path.join(dataDir, 'shares', 'index.json'), 'utf8');
     const arr = JSON.parse(raw) as StoredShareRecord[];
@@ -290,18 +815,24 @@ async function readSharesIndex(dataDir: string): Promise<StoredShareRecord[]> {
 }
 
 async function writeSharesIndex(dataDir: string, records: StoredShareRecord[]): Promise<void> {
-  await ensureDataDirs(dataDir);
+  await mkdir(path.join(dataDir, 'shares'), { recursive: true });
   const target = path.join(dataDir, 'shares', 'index.json');
-  const tmp = `${target}.tmp`;
-  await writeFile(tmp, JSON.stringify(records, null, 2), 'utf8');
-  await rename(tmp, target);
+  await atomicWriteBuffer(target, JSON.stringify(records, null, 2));
 }
 
 export async function createShareRecord(
   dataDir: string,
-  payload: { title: string; htmlContent: string; password?: string; expiresInDays?: number }
+  payload: {
+    title: string;
+    htmlContent: string;
+    password?: string;
+    expiresInDays?: number;
+    ownerUserId?: string;
+    sourcePath?: string;
+    sourceSpaceId?: string;
+  }
 ): Promise<ShareRecordMeta> {
-  await ensureDataDirs(dataDir);
+  await mkdir(path.join(dataDir, 'shares'), { recursive: true });
   const id = randomBytes(6).toString('base64url');
   const now = new Date();
   const expiresAt =
@@ -309,16 +840,22 @@ export async function createShareRecord(
       ? new Date(now.getTime() + payload.expiresInDays * 86_400_000).toISOString()
       : undefined;
   const cleanPwd = payload.password?.trim();
+  const cleanSource = payload.sourcePath?.trim();
+  const cleanSpace = payload.sourceSpaceId?.trim();
   const record: StoredShareRecord = {
     id,
     title: payload.title.trim() || 'MindFlowy Share',
     createdAt: now.toISOString(),
+    updatedAt: now.toISOString(),
     ...(expiresAt ? { expiresAt } : {}),
     hasPassword: Boolean(cleanPwd),
-    ...(cleanPwd ? { passwordHash: hashSharePassword(cleanPwd) } : {})
+    ...(cleanPwd ? { passwordHash: hashSharePassword(cleanPwd) } : {}),
+    ...(payload.ownerUserId ? { ownerUserId: payload.ownerUserId } : {}),
+    ...(cleanSource ? { sourcePath: cleanSource } : {}),
+    ...(cleanSpace ? { sourceSpaceId: cleanSpace } : {})
   };
 
-  await writeFile(path.join(dataDir, 'shares', `${id}.html`), payload.htmlContent, 'utf8');
+  await atomicWriteBuffer(path.join(dataDir, 'shares', `${id}.html`), payload.htmlContent);
   const existing = await readSharesIndex(dataDir);
   existing.unshift(record);
   await writeSharesIndex(dataDir, existing);
@@ -327,20 +864,109 @@ export async function createShareRecord(
     id: record.id,
     title: record.title,
     createdAt: record.createdAt,
+    updatedAt: record.updatedAt,
     expiresAt: record.expiresAt,
-    hasPassword: record.hasPassword
+    hasPassword: record.hasPassword,
+    ...(record.ownerUserId ? { ownerUserId: record.ownerUserId } : {}),
+    ...(record.sourcePath ? { sourcePath: record.sourcePath } : {}),
+    ...(record.sourceSpaceId ? { sourceSpaceId: record.sourceSpaceId } : {})
   };
 }
 
-export async function listShareRecords(dataDir: string): Promise<ShareRecordMeta[]> {
+export async function updateShareRecord(
+  dataDir: string,
+  id: string,
+  payload: {
+    title?: string;
+    htmlContent: string;
+    password?: string | null;
+    expiresInDays?: number;
+    sourcePath?: string;
+    sourceSpaceId?: string;
+  },
+  ownerUserId?: string
+): Promise<ShareRecordMeta | null> {
+  if (!isSafeShareId(id)) return null;
   const all = await readSharesIndex(dataDir);
-  return all.map(({ id, title, createdAt, expiresAt, hasPassword }) => ({
-    id,
-    title,
-    createdAt,
-    expiresAt,
-    hasPassword
-  }));
+  const rec = all.find((r) => r.id === id);
+  if (!rec) return null;
+  if (ownerUserId && rec.ownerUserId !== ownerUserId) return null;
+
+  const now = new Date();
+  if (payload.title !== undefined && payload.title.trim()) {
+    rec.title = payload.title.trim();
+  }
+  if (payload.sourcePath !== undefined) {
+    const cleanSource = payload.sourcePath.trim();
+    if (cleanSource) rec.sourcePath = cleanSource;
+    else delete rec.sourcePath;
+  }
+  if (payload.sourceSpaceId !== undefined) {
+    const cleanSpace = payload.sourceSpaceId.trim();
+    if (cleanSpace) rec.sourceSpaceId = cleanSpace;
+    else delete rec.sourceSpaceId;
+  }
+  if (payload.password === null || payload.password === '') {
+    rec.hasPassword = false;
+    delete rec.passwordHash;
+  } else if (typeof payload.password === 'string' && payload.password.trim()) {
+    rec.hasPassword = true;
+    rec.passwordHash = hashSharePassword(payload.password.trim());
+  }
+  if (payload.expiresInDays !== undefined) {
+    if (payload.expiresInDays > 0) {
+      rec.expiresAt = new Date(now.getTime() + payload.expiresInDays * 86_400_000).toISOString();
+    } else {
+      delete rec.expiresAt;
+    }
+  }
+  rec.updatedAt = now.toISOString();
+
+  await atomicWriteBuffer(path.join(dataDir, 'shares', `${id}.html`), payload.htmlContent);
+  await writeSharesIndex(dataDir, all);
+
+  return {
+    id: rec.id,
+    title: rec.title,
+    createdAt: rec.createdAt,
+    updatedAt: rec.updatedAt,
+    expiresAt: rec.expiresAt,
+    hasPassword: rec.hasPassword,
+    ...(rec.ownerUserId ? { ownerUserId: rec.ownerUserId } : {}),
+    ...(rec.sourcePath ? { sourcePath: rec.sourcePath } : {}),
+    ...(rec.sourceSpaceId ? { sourceSpaceId: rec.sourceSpaceId } : {})
+  };
+}
+
+export async function listShareRecords(
+  dataDir: string,
+  ownerUserId?: string
+): Promise<ShareRecordMeta[]> {
+  const all = await readSharesIndex(dataDir);
+  const filtered = ownerUserId ? all.filter((r) => r.ownerUserId === ownerUserId) : all;
+  return filtered.map(
+    ({
+      id,
+      title,
+      createdAt,
+      updatedAt,
+      expiresAt,
+      hasPassword,
+      ownerUserId: owner,
+      sourcePath,
+      sourceSpaceId
+    }) => ({
+      id,
+      title,
+      createdAt,
+      ...(updatedAt ? { updatedAt } : {}),
+      expiresAt,
+      hasPassword,
+      ...(owner ? { ownerUserId: owner } : {}),
+      ...(sourcePath ? { sourcePath } : {}),
+      ...(sourceSpaceId ? { sourceSpaceId } : {})
+    })
+  );
 }
 
 export async function resolvePublicShare(
@@ -374,8 +1000,11 @@ export async function resolvePublicShare(
         id: rec.id,
         title: rec.title,
         createdAt: rec.createdAt,
+        ...(rec.updatedAt ? { updatedAt: rec.updatedAt } : {}),
         expiresAt: rec.expiresAt,
-        hasPassword: rec.hasPassword
+        hasPassword: rec.hasPassword,
+        ...(rec.ownerUserId ? { ownerUserId: rec.ownerUserId } : {}),
+        ...(rec.sourcePath ? { sourcePath: rec.sourcePath } : {})
       }
     };
   } catch {
@@ -383,11 +1012,17 @@ export async function resolvePublicShare(
   }
 }
 
-export async function deleteShareRecord(dataDir: string, id: string): Promise<boolean> {
+export async function deleteShareRecord(
+  dataDir: string,
+  id: string,
+  ownerUserId?: string
+): Promise<boolean> {
   if (!isSafeShareId(id)) return false;
   const all = await readSharesIndex(dataDir);
+  const target = all.find((r) => r.id === id);
+  if (!target) return false;
+  if (ownerUserId && target.ownerUserId !== ownerUserId) return false;
   const next = all.filter((r) => r.id !== id);
-  if (next.length === all.length) return false;
   await writeSharesIndex(dataDir, next);
   try {
     await rm(path.join(dataDir, 'shares', `${id}.html`), { force: true });

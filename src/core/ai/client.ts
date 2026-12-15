@@ -1,4 +1,4 @@
-import { getPlatformAdapter } from '../../platform';
+import { getActiveRemoteClient, getPlatformAdapter } from '../../platform';
 import { t } from '../i18n';
 import {
   buildModelsListRequest,
@@ -62,6 +62,14 @@ function formatHttpError(status: number, bodyText: string): string {
 }
 
 export async function fetchServerAIConfig(): Promise<ServerAIConfigInfo | null> {
+  const remoteClient = getActiveRemoteClient();
+  if (remoteClient) {
+    try {
+      return (await remoteClient.getAIConfig()) as ServerAIConfigInfo;
+    } catch {
+      return null;
+    }
+  }
   const adapter = getPlatformAdapter();
   if (adapter.kind !== 'server') return null;
   try {
@@ -104,8 +112,87 @@ export async function streamAIChat(
 
   const normalizedConfig: AIConfig = { ...config, baseUrl: cleanBase };
 
-  // 1. Electron Desktop: native IPC stream via main process (zero CORS issues)
+  // 1. Electron Desktop: Server-Managed AI Proxy OR Direct Native IPC Stream
   const electronApi = typeof window !== 'undefined' ? window.electronAPI : undefined;
+  const activeRemote = getActiveRemoteClient();
+  const useDesktopServerAi = Boolean(
+    electronApi?.remoteAiChatStream &&
+      electronApi?.onAiStreamEvent &&
+      normalizedConfig.useServerManagedKey &&
+      activeRemote?.serverId
+  );
+
+  if (useDesktopServerAi && electronApi?.remoteAiChatStream && electronApi.onAiStreamEvent && activeRemote?.serverId) {
+    const requestId = `rai-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    let accumulated = '';
+    const serverId = activeRemote.serverId;
+
+    return await new Promise<string>((resolve, reject) => {
+      let settled = false;
+      let unsubscribe = () => {};
+      const cleanup = () => {
+        unsubscribe();
+        signal?.removeEventListener('abort', onAbort);
+      };
+      const onAbort = () => {
+        void electronApi.remoteAiChatAbort?.(requestId);
+        if (!settled) {
+          settled = true;
+          cleanup();
+          const err = new Error(t('ai.errAborted'));
+          callbacks.onError?.(err);
+          reject(err);
+        }
+      };
+
+      if (signal?.aborted) {
+        const err = new Error(t('ai.errAborted'));
+        callbacks.onError?.(err);
+        reject(err);
+        return;
+      }
+
+      unsubscribe = electronApi.onAiStreamEvent!((ev) => {
+        if (ev.requestId !== requestId || settled) return;
+        if (ev.type === 'delta' && ev.chunk) {
+          accumulated += ev.chunk;
+          callbacks.onDelta(ev.chunk, accumulated);
+        } else if (ev.type === 'done') {
+          settled = true;
+          cleanup();
+          const finalText = accumulated || ev.fullText || '';
+          callbacks.onDone?.(finalText);
+          resolve(finalText);
+        } else if (ev.type === 'error') {
+          settled = true;
+          cleanup();
+          const err = new Error(ev.error || 'AI stream error');
+          callbacks.onError?.(err);
+          reject(err);
+        }
+      });
+
+      signal?.addEventListener('abort', onAbort, { once: true });
+
+      electronApi
+        .remoteAiChatStream!(requestId, {
+          serverId,
+          config: normalizedConfig as unknown as Record<string, unknown>,
+          messages,
+          protocol: normalizedConfig.protocol
+        })
+        .catch((err) => {
+          if (!settled) {
+            settled = true;
+            cleanup();
+            const e = err instanceof Error ? err : new Error(String(err));
+            callbacks.onError?.(e);
+            reject(e);
+          }
+        });
+    });
+  }
+
   const startStream = electronApi?.aiChatStream;
   const subscribeStream = electronApi?.onAiStreamEvent;
   if (startStream && subscribeStream) {
@@ -302,6 +389,21 @@ export async function testAIConnection(config: AIConfig): Promise<AITestResult> 
     { role: 'user', content: 'Reply with "OK".' }
   ];
 
+  const activeRemoteForTest = getActiveRemoteClient();
+  if (normalizedConfig.useServerManagedKey && activeRemoteForTest) {
+    try {
+      return await activeRemoteForTest.testAIConnection(
+        normalizedConfig as unknown as Record<string, unknown>
+      );
+    } catch (err) {
+      return {
+        ok: false,
+        latencyMs: Date.now() - start,
+        error: err instanceof Error ? err.message : String(err)
+      };
+    }
+  }
+
   if (typeof window !== 'undefined' && window.electronAPI?.aiTestConnection) {
     const built = buildProviderRequest(normalizedConfig, pingMessages, false, { maxTokens: 16 });
     return await window.electronAPI.aiTestConnection({
@@ -370,6 +472,21 @@ export async function fetchAvailableModels(config: AIConfig): Promise<AIModelsRe
 
   const normalizedConfig: AIConfig = { ...config, baseUrl: cleanBase };
   const built = buildModelsListRequest(normalizedConfig);
+
+  const activeRemoteForModels = getActiveRemoteClient();
+  if (normalizedConfig.useServerManagedKey && activeRemoteForModels) {
+    try {
+      return await activeRemoteForModels.listAIModels(
+        normalizedConfig as unknown as Record<string, unknown>
+      );
+    } catch (err) {
+      return {
+        ok: false,
+        models: [],
+        error: err instanceof Error ? err.message : String(err)
+      };
+    }
+  }
 
   if (typeof window !== 'undefined' && window.electronAPI?.aiListModels) {
     return await window.electronAPI.aiListModels(built);

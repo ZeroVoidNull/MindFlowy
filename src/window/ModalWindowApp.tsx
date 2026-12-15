@@ -7,12 +7,14 @@ import { LicensesModal } from '../components/panels/LicensesModal';
 import { PluginManagerModal } from '../components/panels/PluginManagerModal';
 import { SettingsModal } from '../components/panels/SettingsModal';
 import { ShortcutsModal } from '../components/panels/ShortcutsModal';
+import { TeamSpacesModal } from '../components/panels/TeamSpacesModal';
 import { getLocaleMeta } from '../core/i18n';
 import type { DetachableModalKind } from '../core/ui/panelLayout';
 import { initPlatformAdapter } from '../platform';
 import { useAIStore } from '../store/useAIStore';
 import { useMarkerStore } from '../store/useMarkerStore';
 import { usePluginStore } from '../store/usePluginStore';
+import { useRemoteServerStore } from '../store/useRemoteServerStore';
 import { useUIStore, type SettingsSectionId } from '../store/useUIStore';
 import { useWorkbookStore } from '../store/useWorkbookStore';
 import { useWorkspaceStore } from '../store/useWorkspaceStore';
@@ -28,6 +30,7 @@ const VALID_SECTIONS = new Set<SettingsSectionId>([
   'ai',
   'interaction',
   'storage',
+  'account',
   'about'
 ]);
 
@@ -94,6 +97,9 @@ export const ModalWindowApp: React.FC<ModalWindowAppProps> = ({ modalKind, initi
       const adapter = await initPlatformAdapter();
       useUIStore.getState().setPlatformInfo(adapter.kind, adapter.osPlatform);
 
+      if (modalKind === 'settings' || modalKind === 'home' || modalKind === 'markerStudio') {
+        await useRemoteServerStore.getState().initRemoteState();
+      }
       if (modalKind === 'markerStudio') {
         await useMarkerStore.getState().loadFromPlatform();
       }
@@ -155,6 +161,18 @@ export const ModalWindowApp: React.FC<ModalWindowAppProps> = ({ modalKind, initi
                       void useWorkspaceStore.getState().refreshWorkspace();
                     }
                     break;
+                  case 'remote-server-refresh':
+                    if (modalKind === 'home' || modalKind === 'settings' || modalKind === 'markerStudio') {
+                      void useRemoteServerStore.getState().initRemoteState().then(() => {
+                        void useWorkspaceStore.getState().refreshWorkspace();
+                      });
+                    }
+                    break;
+                  case 'storage-policy-refresh':
+                    if (modalKind === 'settings' || modalKind === 'home') {
+                      void useRemoteServerStore.getState().refreshStoragePolicy();
+                    }
+                    break;
                   case 'doc-meta':
                     if (modalKind === 'home') {
                       useWorkbookStore.setState({
@@ -197,7 +215,20 @@ export const ModalWindowApp: React.FC<ModalWindowAppProps> = ({ modalKind, initi
           className="h-screen w-screen overflow-hidden relative select-none"
           style={{ background: 'var(--wb-bg)', color: 'var(--wb-text)' }}
         >
-          {modalKind === 'settings' && <SettingsModal />}
+          {modalKind === 'settings' && (
+            <>
+              <SettingsModal />
+              <ModalWindowContext.Provider
+                value={{
+                  isStandaloneWindow: false,
+                  standaloneModalKind: null,
+                  requestClose: () => useUIStore.getState().closeModal()
+                }}
+              >
+                <TeamSpacesModal />
+              </ModalWindowContext.Provider>
+            </>
+          )}
           {modalKind === 'shortcuts' && <ShortcutsModal />}
           {modalKind === 'licenses' && <LicensesModal />}
           {modalKind === 'pluginManager' && <PluginManagerModal />}

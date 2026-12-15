@@ -6,6 +6,8 @@ import { registerExportHandlers } from './ipc/exportHandlers';
 import { registerFileHandlers } from './ipc/fileHandlers';
 import { registerMarkerHandlers } from './ipc/markerHandlers';
 import { registerPluginHandlers } from './ipc/pluginHandlers';
+import { registerRemoteServerHandlers } from './ipc/remoteServerHandlers';
+import { registerSyncEngineHandlers } from './ipc/syncEngineHandlers';
 import { buildApplicationMenu, type ElectronLocaleId } from './menu';
 import {
   isElectronModalKind,
@@ -16,6 +18,7 @@ import {
 
 let mainWindow: BrowserWindow | null = null;
 let pendingOpenFile: string | null = null;
+let pendingDeepLink: string | null = null;
 let allowWindowClose = false;
 let currentLocale: ElectronLocaleId = 'zh-CN';
 const windowManager = new ModalWindowManager(() => mainWindow);
@@ -80,6 +83,30 @@ function extractFileArg(argv: string[]): string | null {
   return null;
 }
 
+function extractDeepLinkArg(argv: string[]): string | null {
+  for (const arg of argv) {
+    if (typeof arg === 'string' && arg.toLowerCase().startsWith('mindflowy://')) {
+      return arg;
+    }
+  }
+  return null;
+}
+
+function sendDeepLink(url: string): void {
+  if (isUsableWindow(mainWindow)) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+    safeSend(mainWindow, 'app:open-deep-link', url);
+  } else {
+    pendingDeepLink = url;
+    if (app.isReady()) {
+      allowWindowClose = false;
+      createWindow();
+    }
+  }
+}
+
 function sendOpenFile(filePath: string): void {
   if (isUsableWindow(mainWindow)) {
     if (mainWindow.isMinimized()) mainWindow.restore();
@@ -129,6 +156,11 @@ function createWindow(): void {
       pendingOpenFile = null;
       safeSend(win, 'app:open-file', target);
     }
+    if (pendingDeepLink) {
+      const link = pendingDeepLink;
+      pendingDeepLink = null;
+      safeSend(win, 'app:open-deep-link', link);
+    }
   });
 
   win.on('maximize', () => safeSend(win, 'win:maximized-changed', true));
@@ -167,8 +199,20 @@ if (!gotLock) {
   app.quit();
 } else {
   pendingOpenFile = extractFileArg(process.argv);
+  pendingDeepLink = extractDeepLinkArg(process.argv);
+
+  if (process.defaultApp && process.argv.length >= 2) {
+    app.setAsDefaultProtocolClient('mindflowy', process.execPath, [path.resolve(process.argv[1])]);
+  } else {
+    app.setAsDefaultProtocolClient('mindflowy');
+  }
 
   app.on('second-instance', (_event, argv) => {
+    const deepLink = extractDeepLinkArg(argv);
+    if (deepLink) {
+      sendDeepLink(deepLink);
+      return;
+    }
     const filePath = extractFileArg(argv);
     if (filePath) {
       sendOpenFile(filePath);
@@ -187,12 +231,21 @@ if (!gotLock) {
     sendOpenFile(filePath);
   });
 
+  app.on('open-url', (event, url) => {
+    event.preventDefault();
+    if (url.toLowerCase().startsWith('mindflowy://')) {
+      sendDeepLink(url);
+    }
+  });
+
   app.whenReady().then(() => {
     registerFileHandlers(() => mainWindow);
     registerMarkerHandlers();
     registerExportHandlers(() => mainWindow);
     registerPluginHandlers();
     registerAIHandlers(() => mainWindow);
+    registerRemoteServerHandlers(() => mainWindow);
+    registerSyncEngineHandlers();
 
     const resolveSenderWin = (evt: Electron.IpcMainInvokeEvent): BrowserWindow | null => {
       const senderWin = BrowserWindow.fromWebContents(evt.sender);
