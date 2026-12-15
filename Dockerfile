@@ -2,7 +2,7 @@ FROM node:25-alpine AS builder
 WORKDIR /app
 
 ENV ELECTRON_SKIP_BINARY_DOWNLOAD=1
-RUN corepack enable && corepack prepare pnpm@10 --activate
+RUN npm install -g pnpm@10
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
