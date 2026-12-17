@@ -30,6 +30,7 @@ import {
 import { useI18n } from '../../core/i18n';
 import { createEmptyWorkbook } from '../../core/model/factory';
 import { clampPanelWidth } from '../../core/ui/panelLayout';
+import { getModPrefix } from '../../hooks/useKeyboardShortcuts';
 import { useWindowWidth } from '../../hooks/useWindowWidth';
 import type { WorkspaceEntry } from '../../platform/adapter';
 import { useRemoteServerStore, type WorkspaceScope } from '../../store/useRemoteServerStore';
@@ -38,6 +39,7 @@ import { useWorkbookStore } from '../../store/useWorkbookStore';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { FluidSegmentedControl } from '../common/FluidSegmentedControl';
 import { ResizeHandle } from '../common/ResizeHandle';
+import { SelectControl } from '../common/SelectControl';
 
 interface TreeNode {
   entry: WorkspaceEntry;
@@ -183,6 +185,7 @@ export const WorkspaceSidebar: React.FC = () => {
   const pushLocalFileToRemote = useWorkspaceStore((s) => s.pushLocalFileToRemote);
   const pullRemoteFileToLocal = useWorkspaceStore((s) => s.pullRemoteFileToLocal);
   const toggleFavorite = useWorkspaceStore((s) => s.toggleFavorite);
+  const removeRecent = useWorkspaceStore((s) => s.removeRecent);
   const clearRecents = useWorkspaceStore((s) => s.clearRecents);
   const setSearchQuery = useWorkspaceStore((s) => s.setSearchQuery);
   const setSortBy = useWorkspaceStore((s) => s.setSortBy);
@@ -216,7 +219,7 @@ export const WorkspaceSidebar: React.FC = () => {
     return null;
   }
 
-  const modSymbol = osPlatform === 'darwin' ? '⌘' : 'Ctrl+';
+  const modSymbol = getModPrefix(osPlatform);
   const currentFilePath = workbook.filePath || '';
 
   const handleOpenFile = (targetPath: string, displayName: string) => {
@@ -744,25 +747,24 @@ export const WorkspaceSidebar: React.FC = () => {
         {/* Team Shared Space Switcher (Multi-user Remote Workspace) */}
         {showTeamSpaceSwitcher && (
           <div className="flex items-center gap-1.5">
-            <select
+            <SelectControl
               value={activeRemoteSpaceId || ''}
-              onChange={(e) => {
-                const nextId = e.target.value || null;
+              onChange={(val) => {
+                const nextId = val || null;
                 setActiveRemoteSpaceId(nextId);
                 setActiveFolderRelPath('');
                 void refreshWorkspace();
               }}
-              className="wb-select flex-1 min-w-0 h-7 pl-2 text-[12px]"
-              aria-label={t('teamSpaces.switcherLabel')}
-            >
-              <option value="">{t('teamSpaces.personalSpace')}</option>
-              {teamSpaces.map((sp) => (
-                <option key={sp.id} value={sp.id}>
-                  {sp.name}
-                  {!sp.canWrite ? ` (${t('teamSpaces.readOnlyBadge')})` : ''}
-                </option>
-              ))}
-            </select>
+              className="flex-1 min-w-0 h-7 text-[12px]"
+              ariaLabel={t('teamSpaces.switcherLabel')}
+              options={[
+                { value: '', label: t('teamSpaces.personalSpace') },
+                ...teamSpaces.map((sp) => ({
+                  value: sp.id,
+                  label: `${sp.name}${!sp.canWrite ? ` (${t('teamSpaces.readOnlyBadge')})` : ''}`
+                }))
+              ]}
+            />
             <button
               type="button"
               onClick={() => openModal('teamSpaces')}
@@ -846,17 +848,21 @@ export const WorkspaceSidebar: React.FC = () => {
           )}
         </div>
 
-        <select
+        <SelectControl
           value={sortBy}
-          onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-          className="wb-select h-9 pl-2.5 text-[13px] shrink-0"
+          onChange={(val) => setSortBy(val as typeof sortBy)}
+          className="h-9 text-[13px] shrink-0"
           style={{ color: 'var(--wb-text-secondary)' }}
           title={t('sidebar.sortLabel')}
-        >
-          <option value="updatedAt">{t('sidebar.sortTime')}</option>
-          <option value="name">{t('sidebar.sortName')}</option>
-          <option value="size">{t('sidebar.sortSize')}</option>
-        </select>
+          ariaLabel={t('sidebar.sortLabel')}
+          align="right"
+          menuMinWidth={128}
+          options={[
+            { value: 'updatedAt', label: t('sidebar.sortTime') },
+            { value: 'name', label: t('sidebar.sortName') },
+            { value: 'size', label: t('sidebar.sortSize') }
+          ]}
+        />
       </div>
 
       {/* Main Scrollable File Tree */}
@@ -988,8 +994,12 @@ export const WorkspaceSidebar: React.FC = () => {
                 <span>{t('sidebar.recentCount', { count: recentFiles.length })}</span>
               </button>
               <button
-                onClick={() => void clearRecents()}
-                className="text-[12px] hover:underline"
+                type="button"
+                onClick={async () => {
+                  await clearRecents();
+                  showToast(t('toasts.recentsCleared'));
+                }}
+                className="text-[12px] hover:underline cursor-pointer"
                 style={{ color: 'var(--wb-text-muted)' }}
               >
                 {t('common.clear')}
@@ -1000,18 +1010,33 @@ export const WorkspaceSidebar: React.FC = () => {
                 const fileName = rf.split(/[/\\]/).pop() || rf;
                 const active = currentFilePath === rf;
                 return (
-                  <button
+                  <div
                     key={`rec-${rf}`}
                     onClick={() => handleOpenFile(rf, fileName)}
-                    className="wb-btn w-full px-2.5 py-2 rounded-ctl text-left text-[13.5px] flex items-center gap-2.5 truncate"
+                    className="wb-btn group w-full px-2.5 py-2 rounded-ctl text-left text-[13.5px] flex items-center justify-between gap-2 cursor-pointer"
                     style={{
                       color: active ? 'var(--wb-accent)' : 'var(--wb-text-secondary)'
                     }}
                     title={rf}
                   >
-                    <Clock size={15} className="shrink-0 opacity-60" />
-                    <span className="truncate">{fileName.replace(/\.[^.]+$/, '')}</span>
-                  </button>
+                    <span className="flex items-center gap-2.5 min-w-0 flex-1">
+                      <Clock size={15} className="shrink-0 opacity-60" />
+                      <span className="truncate">{fileName.replace(/\.[^.]+$/, '')}</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void removeRecent(rf);
+                      }}
+                      className="wb-btn w-5 h-5 rounded-chip flex items-center justify-center opacity-0 group-hover:opacity-100 focus:opacity-100 shrink-0 transition-opacity"
+                      style={{ color: 'var(--wb-text-muted)' }}
+                      title={t('home.removeRecentTooltip')}
+                      aria-label={t('home.removeRecentTooltip')}
+                    >
+                      <X size={12} />
+                    </button>
+                  </div>
                 );
               })}
           </div>

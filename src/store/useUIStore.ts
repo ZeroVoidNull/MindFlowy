@@ -223,7 +223,12 @@ interface UIState {
   editingBoundary: { parentId: string; id: string } | null;
   editingCalloutTopicId: string | null;
   contextMenu: ContextMenuState | null;
-  pendingDirtyAction: { title: string; onProceed: () => void | Promise<void> } | null;
+  pendingDirtyAction: {
+    title: string;
+    onProceed: () => void | Promise<void>;
+    variant?: 'default' | 'close';
+    onCancel?: () => void;
+  } | null;
   focusNodeRequest: { nodeId: string; seq: number } | null;
   toast: string | null;
   osPlatform: 'darwin' | 'win32' | 'linux' | 'web';
@@ -280,7 +285,7 @@ interface UIState {
   setAutoSaveEnabled: (enabled: boolean) => void;
   setAccountFeaturesEnabled: (enabled: boolean) => void;
   resetPreferences: () => void;
-  openModal: (modal: ModalKind, options?: { push?: boolean }) => void;
+  openModal: (modal: ModalKind, options?: { push?: boolean; inline?: boolean }) => void;
   toggleModal: (modal: ActiveModalKind) => void;
   closeModal: () => void;
   closeAllModals: () => void;
@@ -303,9 +308,10 @@ interface UIState {
   requestWithDirtyGuard: (
     isDirty: boolean,
     title: string,
-    onProceed: () => void | Promise<void>
+    onProceed: () => void | Promise<void>,
+    options?: { variant?: 'default' | 'close'; onCancel?: () => void }
   ) => void;
-  clearPendingDirtyAction: () => void;
+  clearPendingDirtyAction: (options?: { skipCancel?: boolean }) => void;
   requestFocusNode: (nodeId: string) => void;
   showToast: (msg: string) => void;
   setPlatformInfo: (kind: PlatformKind, os: 'darwin' | 'win32' | 'linux' | 'web') => void;
@@ -838,7 +844,11 @@ export const useUIStore = create<UIState>((set, get) => ({
   },
   openModal: (modal, options) => {
     const cur = get();
-    if (modal !== 'none' && canDelegateToElectronModalWindow(cur.platformKind, modal)) {
+    if (
+      modal !== 'none' &&
+      !options?.inline &&
+      canDelegateToElectronModalWindow(cur.platformKind, modal)
+    ) {
       set({ contextMenu: null });
       const params = modal === 'settings' ? { section: cur.settingsSection } : undefined;
       invokeElectronModal(
@@ -896,6 +906,14 @@ export const useUIStore = create<UIState>((set, get) => ({
   },
   toggleModal: (modal) => {
     const cur = get();
+    if (cur.activeModal === modal) {
+      set({
+        activeModal: 'none',
+        modalStack: [],
+        pendingDirtyAction: null
+      });
+      return;
+    }
     if (canDelegateToElectronModalWindow(cur.platformKind, modal)) {
       set({ contextMenu: null });
       if (cur.openModalWindows.includes(modal)) {
@@ -936,6 +954,8 @@ export const useUIStore = create<UIState>((set, get) => ({
       void window.electronAPI.windowClose();
       return;
     }
+    const pendingCancel =
+      get().activeModal === 'unsavedGuard' ? get().pendingDirtyAction?.onCancel : undefined;
     set((s) => {
       if (s.modalStack.length > 0) {
         const prev = s.modalStack[s.modalStack.length - 1];
@@ -951,6 +971,7 @@ export const useUIStore = create<UIState>((set, get) => ({
         pendingDirtyAction: null
       };
     });
+    pendingCancel?.();
   },
   closeAllModals: () => {
     if (isStandaloneModalWindowContext() && typeof window !== 'undefined' && window.electronAPI?.windowClose) {
@@ -1005,7 +1026,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   setEditingBoundary: (b) => set({ editingBoundary: b }),
   setEditingCalloutTopicId: (id) => set({ editingCalloutTopicId: id }),
   setContextMenu: (menu) => set({ contextMenu: menu }),
-  requestWithDirtyGuard: (isDirty, title, onProceed) => {
+  requestWithDirtyGuard: (isDirty, title, onProceed, options) => {
     if (!isDirty) {
       void onProceed();
       return;
@@ -1019,12 +1040,22 @@ export const useUIStore = create<UIState>((set, get) => ({
       return {
         activeModal: 'unsavedGuard',
         modalStack: nextStack,
-        pendingDirtyAction: { title, onProceed },
+        pendingDirtyAction: {
+          title,
+          onProceed,
+          variant: options?.variant,
+          onCancel: options?.onCancel
+        },
         contextMenu: null
       };
     });
   },
-  clearPendingDirtyAction: () => get().closeModal(),
+  clearPendingDirtyAction: (options) => {
+    if (options?.skipCancel) {
+      set({ pendingDirtyAction: null });
+    }
+    get().closeModal();
+  },
   requestFocusNode: (nodeId) =>
     set((s) => ({
       focusNodeRequest: { nodeId, seq: (s.focusNodeRequest?.seq || 0) + 1 }

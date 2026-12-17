@@ -112,28 +112,28 @@ html[data-workbench="light"],
   --wb-bg: #f5f5f7;
   --wb-canvas: #f8f9fa;
 
-  /* Translucent Glass Surfaces (Default: luminous = Translucent) */
-  --wb-glass: rgba(255, 255, 255, 0.72);
-  --wb-glass-bar: rgba(248, 248, 250, 0.82);
-  --wb-glass-drawer: rgba(251, 251, 253, 0.76);
-  --wb-glass-strong: rgba(255, 255, 255, 0.86);
-  --wb-acrylic-menu-bg: rgba(252, 252, 254, 0.84);
+  /* Translucent Glass Surfaces (Default: luminous = Balanced Translucent Glass) */
+  --wb-glass: rgba(255, 255, 255, 0.88);
+  --wb-glass-bar: rgba(249, 249, 251, 0.92);
+  --wb-glass-drawer: rgba(252, 252, 254, 0.91);
+  --wb-glass-strong: rgba(255, 255, 255, 0.95);
+  --wb-acrylic-menu-bg: rgba(253, 253, 255, 0.94);
 
   /* Inner Neutral Surfaces */
-  --wb-well: rgba(0, 0, 0, 0.032);
-  --wb-well-hover: rgba(0, 0, 0, 0.055);
+  --wb-well: rgba(0, 0, 0, 0.036);
+  --wb-well-hover: rgba(0, 0, 0, 0.06);
   --wb-surface: #ffffff;
   --wb-surface-elevated: #ffffff;
-  --wb-surface-muted: rgba(0, 0, 0, 0.042);
-  --wb-surface-hover: rgba(0, 0, 0, 0.055);
-  --wb-surface-active: rgba(0, 0, 0, 0.095);
+  --wb-surface-muted: rgba(0, 0, 0, 0.046);
+  --wb-surface-hover: rgba(0, 0, 0, 0.06);
+  --wb-surface-active: rgba(0, 0, 0, 0.10);
 
-  --wb-border: rgba(0, 0, 0, 0.08);
-  --wb-border-strong: rgba(0, 0, 0, 0.14);
+  --wb-border: rgba(0, 0, 0, 0.10);
+  --wb-border-strong: rgba(0, 0, 0, 0.16);
 
   --wb-text: #1d1d1f;
-  --wb-text-secondary: #515154;
-  --wb-text-muted: #86868b;
+  --wb-text-secondary: #45454a;
+  --wb-text-muted: #6e6e73;
 
   /* Segmented Control Surfaces (Light) */
   --wb-seg-track: rgba(0, 0, 0, 0.055);
@@ -161,7 +161,7 @@ html[data-workbench="light"],
   --wb-toast-bg: rgba(28, 28, 30, 0.88);
   --wb-toast-text: #f5f5f7;
 
-  --wb-backdrop: rgba(15, 18, 26, 0.24);
+  --wb-backdrop: rgba(15, 18, 26, 0.30);
   --wb-danger: #ff3b30;
   --wb-danger-soft: rgba(255, 59, 48, 0.10);
   --wb-danger-border: rgba(255, 59, 48, 0.28);
@@ -169,12 +169,12 @@ html[data-workbench="light"],
   --wb-warning: #ff9500;
   --wb-warning-soft: rgba(255, 149, 0, 0.12);
 
-  /* Optical Frosted Glass Blur (Neutral, zero over-saturation) */
-  --wb-blur-bar: blur(22px) saturate(165%);
-  --wb-blur-panel: blur(24px) saturate(165%);
-  --wb-blur-drawer: blur(26px) saturate(160%);
-  --wb-blur-strong: blur(30px) saturate(165%);
-  --wb-blur-menu: blur(28px) saturate(170%);
+  /* Optical Frosted Glass Blur (High-legibility neutral glass, restrained saturation) */
+  --wb-blur-bar: blur(24px) saturate(130%);
+  --wb-blur-panel: blur(26px) saturate(128%);
+  --wb-blur-drawer: blur(28px) saturate(125%);
+  --wb-blur-strong: blur(32px) saturate(125%);
+  --wb-blur-menu: blur(30px) saturate(132%);
 
   /* Crisp Neutral Rim & Layered Desktop Shadows */
   --wb-glass-rim: inset 0 0.5px 0 rgba(255, 255, 255, 0.90);
@@ -194,11 +194,11 @@ html[data-workbench="dark"],
   --wb-canvas: #16181d;
 
   /* Dark Translucent Glass Surfaces */
-  --wb-glass: rgba(30, 32, 38, 0.72);
-  --wb-glass-bar: rgba(25, 27, 32, 0.84);
-  --wb-glass-drawer: rgba(27, 29, 35, 0.76);
-  --wb-glass-strong: rgba(30, 32, 39, 0.86);
-  --wb-acrylic-menu-bg: rgba(34, 36, 44, 0.86);
+  --wb-glass: rgba(30, 32, 38, 0.84);
+  --wb-glass-bar: rgba(25, 27, 32, 0.90);
+  --wb-glass-drawer: rgba(27, 29, 35, 0.88);
+  --wb-glass-strong: rgba(30, 32, 39, 0.94);
+  --wb-acrylic-menu-bg: rgba(34, 36, 44, 0.93);
 
   /* Inner Layered Graphite Surfaces */
   --wb-well: rgba(255, 255, 255, 0.038);
@@ -250,11 +250,11 @@ html[data-workbench="dark"],
   --wb-warning-soft: rgba(255, 159, 10, 0.16);
 
   /* Dark Optical Frosted Blur */
-  --wb-blur-bar: blur(22px) saturate(160%);
-  --wb-blur-panel: blur(24px) saturate(160%);
-  --wb-blur-drawer: blur(26px) saturate(155%);
-  --wb-blur-strong: blur(30px) saturate(160%);
-  --wb-blur-menu: blur(28px) saturate(165%);
+  --wb-blur-bar: blur(24px) saturate(135%);
+  --wb-blur-panel: blur(26px) saturate(132%);
+  --wb-blur-drawer: blur(28px) saturate(130%);
+  --wb-blur-strong: blur(32px) saturate(130%);
+  --wb-blur-menu: blur(30px) saturate(135%);
 
   /* Crisp Neutral Dark Glass Rim & Shadows */
   --wb-glass-rim: inset 0 0 0 0.5px rgba(255, 255, 255, 0.11), inset 0 0.5px 0 rgba(255, 255, 255, 0.16);
@@ -269,30 +269,30 @@ html[data-workbench="dark"],
  * ============================================================================ */
 html[data-workbench="light"][data-glass="frosted"],
 #mindflowy-app[data-workbench="light"][data-glass="frosted"] {
-  --wb-glass: rgba(255, 255, 255, 0.85);
-  --wb-glass-bar: rgba(248, 248, 250, 0.90);
-  --wb-glass-drawer: rgba(251, 251, 253, 0.88);
-  --wb-glass-strong: rgba(255, 255, 255, 0.93);
-  --wb-acrylic-menu-bg: rgba(252, 252, 254, 0.92);
-  --wb-blur-bar: blur(28px) saturate(140%);
-  --wb-blur-panel: blur(28px) saturate(140%);
-  --wb-blur-drawer: blur(30px) saturate(135%);
-  --wb-blur-strong: blur(32px) saturate(140%);
-  --wb-blur-menu: blur(30px) saturate(140%);
+  --wb-glass: rgba(255, 255, 255, 0.94);
+  --wb-glass-bar: rgba(249, 249, 251, 0.96);
+  --wb-glass-drawer: rgba(252, 252, 254, 0.96);
+  --wb-glass-strong: rgba(255, 255, 255, 0.98);
+  --wb-acrylic-menu-bg: rgba(253, 253, 255, 0.97);
+  --wb-blur-bar: blur(32px) saturate(112%);
+  --wb-blur-panel: blur(34px) saturate(110%);
+  --wb-blur-drawer: blur(36px) saturate(108%);
+  --wb-blur-strong: blur(38px) saturate(108%);
+  --wb-blur-menu: blur(36px) saturate(112%);
 }
 
 html[data-workbench="dark"][data-glass="frosted"],
 #mindflowy-app[data-workbench="dark"][data-glass="frosted"] {
-  --wb-glass: rgba(30, 32, 38, 0.85);
-  --wb-glass-bar: rgba(25, 27, 32, 0.90);
-  --wb-glass-drawer: rgba(27, 29, 35, 0.88);
-  --wb-glass-strong: rgba(30, 32, 39, 0.93);
-  --wb-acrylic-menu-bg: rgba(34, 36, 44, 0.92);
-  --wb-blur-bar: blur(28px) saturate(135%);
-  --wb-blur-panel: blur(28px) saturate(135%);
-  --wb-blur-drawer: blur(30px) saturate(130%);
-  --wb-blur-strong: blur(32px) saturate(135%);
-  --wb-blur-menu: blur(30px) saturate(135%);
+  --wb-glass: rgba(30, 32, 38, 0.93);
+  --wb-glass-bar: rgba(25, 27, 32, 0.95);
+  --wb-glass-drawer: rgba(27, 29, 35, 0.95);
+  --wb-glass-strong: rgba(30, 32, 39, 0.97);
+  --wb-acrylic-menu-bg: rgba(34, 36, 44, 0.96);
+  --wb-blur-bar: blur(32px) saturate(115%);
+  --wb-blur-panel: blur(34px) saturate(112%);
+  --wb-blur-drawer: blur(36px) saturate(110%);
+  --wb-blur-strong: blur(38px) saturate(112%);
+  --wb-blur-menu: blur(36px) saturate(115%);
 }
 
 html[data-workbench="light"][data-glass="solid"],
@@ -648,6 +648,38 @@ html[data-workbench="dark"][data-glass="solid"],
     border-color: var(--wb-accent);
     background-color: var(--wb-surface);
     box-shadow: 0 0 0 2.5px var(--wb-accent-soft);
+  }
+
+  .wb-select-trigger {
+    background-color: var(--wb-surface-muted);
+    border: 1px solid var(--wb-border);
+    color: var(--wb-text);
+    border-radius: var(--wb-radius-ctl);
+    padding-left: 10px;
+    padding-right: 9px;
+    outline: none;
+    cursor: pointer;
+    transition:
+      border-color 120ms var(--ease-standard),
+      background-color 120ms var(--ease-standard),
+      box-shadow 120ms var(--ease-standard);
+  }
+
+  .wb-select-trigger:hover:not(:disabled) {
+    border-color: var(--wb-border-strong);
+    background-color: var(--wb-surface-hover);
+  }
+
+  .wb-select-trigger:focus-visible,
+  .wb-select-trigger-open {
+    border-color: var(--wb-accent);
+    background-color: var(--wb-surface);
+    box-shadow: 0 0 0 2.5px var(--wb-accent-soft);
+  }
+
+  .wb-select option {
+    background-color: var(--wb-surface);
+    color: var(--wb-text);
   }
 
   .wb-row {

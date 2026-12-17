@@ -25,7 +25,7 @@ import {
 } from '../../core/viewport/canvasInteraction';
 import { cullLayoutToViewport } from '../../core/viewport/viewportCulling';
 import { clampViewportPan, computeWheelAction } from '../../core/viewport/wheelController';
-import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
+import { getModKeyLabel, isPrimaryModKey, useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
 import { getHorizontalUiOffset, useViewport } from '../../hooks/useViewport';
 import { useMarkerStore } from '../../store/useMarkerStore';
 import { usePluginStore } from '../../store/usePluginStore';
@@ -142,6 +142,7 @@ export const MindMapCanvas: React.FC = () => {
   const requestWithDirtyGuard = useUIStore((s) => s.requestWithDirtyGuard);
   const setContextMenu = useUIStore((s) => s.setContextMenu);
   const showToast = useUIStore((s) => s.showToast);
+  const osPlatform = useUIStore((s) => s.osPlatform);
 
   const sheet = getActiveSheetFromWorkbook(workbook);
   const { effectiveSheet, breadcrumb, isDrilled } = useMemo(
@@ -991,7 +992,7 @@ export const MindMapCanvas: React.FC = () => {
         showToast(t('toasts.relationCreated'));
         return;
       }
-      selectTopic(id, e.shiftKey || e.metaKey || e.ctrlKey);
+      selectTopic(id, e.shiftKey || isPrimaryModKey(e, osPlatform));
     },
     [addRelationship, relationDraftFromId, selectTopic, setRelationDraftFromId, showToast, t]
   );
@@ -1128,7 +1129,7 @@ export const MindMapCanvas: React.FC = () => {
           <span className="wb-num">
             {marqueeHitIds.length > 0
               ? t('canvas.marqueeCountBanner', { count: marqueeHitIds.length })
-              : t('canvas.marqueeReadyBanner')}
+              : t('canvas.marqueeReadyBanner', { mod: getModKeyLabel(osPlatform) })}
           </span>
         </div>
       )}

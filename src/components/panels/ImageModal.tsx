@@ -5,6 +5,7 @@ import { findTopicWithParent } from '../../core/model/treeUtils';
 import { useUIStore } from '../../store/useUIStore';
 import { getActiveSheetFromWorkbook, useWorkbookStore } from '../../store/useWorkbookStore';
 import { ModalFooter, ModalHeader, ModalShell } from '../common/ModalShell';
+import { SelectControl } from '../common/SelectControl';
 
 export const ImageModal: React.FC = () => {
   const { t } = useI18n();
@@ -115,16 +116,18 @@ export const ImageModal: React.FC = () => {
             <label className="text-[11.5px] block mb-1" style={{ color: 'var(--wb-text-muted)' }}>
               {t('imageModal.align')}
             </label>
-            <select
+            <SelectControl
               value={align}
-              onChange={(e) => setAlign(e.target.value as typeof align)}
-              className="wb-select w-full h-9 pl-3 text-[13px]"
-            >
-              <option value="top">{t('imageModal.alignTop')}</option>
-              <option value="bottom">{t('imageModal.alignBottom')}</option>
-              <option value="left">{t('imageModal.alignLeft')}</option>
-              <option value="right">{t('imageModal.alignRight')}</option>
-            </select>
+              onChange={(val) => setAlign(val as typeof align)}
+              className="w-full h-9 text-[13px]"
+              ariaLabel={t('imageModal.align')}
+              options={[
+                { value: 'top', label: t('imageModal.alignTop') },
+                { value: 'bottom', label: t('imageModal.alignBottom') },
+                { value: 'left', label: t('imageModal.alignLeft') },
+                { value: 'right', label: t('imageModal.alignRight') }
+              ]}
+            />
           </div>
         </div>
       </div>

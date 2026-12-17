@@ -116,7 +116,7 @@ export const zhTW: Record<TranslationKey, string> = {
 
   // TitleBar
   'titlebar.toggleWorkspace': '顯示 / 隱藏左側工作區檔案庫 ({mod}\\)',
-  'titlebar.homeLibrary': '文件庫 ({mod}⇧H)',
+  'titlebar.homeLibrary': '文件庫 ({shortcut})',
   'titlebar.fileMenu': '檔案',
   'titlebar.menuHome': '文件庫',
   'titlebar.menuQuickSwitch': '快速切換文件...',
@@ -182,7 +182,7 @@ export const zhTW: Record<TranslationKey, string> = {
   'toolbar.undo': '復原',
   'toolbar.redo': '重做',
   'toolbar.aiGenerate': 'AI 生成',
-  'toolbar.aiGenerateTooltip': 'AI 生成完整心智圖 ({mod}⇧G)',
+  'toolbar.aiGenerateTooltip': 'AI 生成完整心智圖 ({shortcut})',
   'toolbar.aiCopilot': 'AI 助手',
   'toolbar.aiCopilotTooltip': '開啟 AI 助手與節點增強 ({mod}J)',
 
@@ -255,7 +255,7 @@ export const zhTW: Record<TranslationKey, string> = {
 
   // Canvas & Inline & MiniMap
   'canvas.relationBanner': '請點擊任意目標主題完成關聯線連接',
-  'canvas.marqueeReadyBanner': '框選模式：拖曳滑鼠選取多個主題（按住 Shift / Ctrl / ⌘ 可疊加，Esc 取消）',
+  'canvas.marqueeReadyBanner': '框選模式：拖曳滑鼠選取多個主題（按住 Shift / {mod} 可疊加，Esc 取消）',
   'canvas.marqueeCountBanner': '框選中：已命中 {count} 個主題（放開完成選取，Esc 取消）',
   'canvas.inlineTitleHint': 'Enter 確認，Shift+Enter 換行，Esc 取消',
   'canvas.resizeImageHint': '拖曳調整圖片尺寸',
@@ -266,7 +266,7 @@ export const zhTW: Record<TranslationKey, string> = {
   'minimap.title': '小地圖',
   'minimap.wheelZoom': '滾輪:縮放',
   'minimap.wheelScroll': '滾輪:平移',
-  'minimap.wheelTooltip': '點擊切換滑鼠滾輪模式（平移畫布 / 直接縮放）；隨時可用 Ctrl/⌘+滾輪縮放、Shift+滾輪橫向捲動',
+  'minimap.wheelTooltip': '點擊切換滑鼠滾輪模式（平移畫布 / 直接縮放）；隨時可用 {mod}+滾輪縮放、Shift+滾輪橫向捲動',
   'minimap.zoomOut': '縮小',
   'minimap.zoomReset': '重設 100%',
   'minimap.zoomIn': '放大',
@@ -417,8 +417,8 @@ export const zhTW: Record<TranslationKey, string> = {
   'outline.placeholder': '輸入主題內容...',
   'outline.unfoldChild': '展開子項',
   'outline.foldChild': '收合子項',
-  'outline.moveUpHint': '上移 (Alt+↑)',
-  'outline.moveDownHint': '下移 (Alt+↓)',
+  'outline.moveUpHint': '上移 ({shortcut})',
+  'outline.moveDownHint': '下移 ({shortcut})',
   'outline.addChild': '子項',
   'outline.addChildHint': '新增子主題',
   'outline.guide': '大綱檢視 · Enter 新增同層 · Tab / Shift+Tab 縮排升降層 · ↑↓ 跨行移動',
@@ -718,7 +718,7 @@ export const zhTW: Record<TranslationKey, string> = {
   'settings.interactionTitle': '互動與編輯',
   'settings.interactionDesc': '控制滾輪回應模式、節點拖曳重組方式及鍵盤快速鍵',
   'settings.wheelModeLabel': '預設滾輪行為',
-  'settings.wheelModeDesc': '支援隨時使用 Ctrl/⌘ + 滾輪縮放，Shift + 滾輪橫向捲動',
+  'settings.wheelModeDesc': '支援隨時使用 {mod} + 滾輪縮放，Shift + 滾輪橫向捲動',
   'settings.wheelScroll': '捲動平移',
   'settings.wheelZoom': '直接縮放',
   'settings.leftDragModeLabel': '畫布左鍵拖曳行為',
@@ -1065,7 +1065,7 @@ export const zhTW: Record<TranslationKey, string> = {
   'drill.exit': '退出聚焦',
   'drill.exitTooltip': '返回完整畫布視角',
 
-  'zen.enterTooltip': '禪模式：隱藏干擾，專注思考 ({mod}⇧F)',
+  'zen.enterTooltip': '禪模式：隱藏干擾，專注思考 ({shortcut})',
   'zen.exit': '退出禪模式',
   'zen.stats': '{topics} 節點 · {chars} 字',
   'zen.switchTimerMode': '點擊切換正計時 / 25 分鐘番茄鐘',
@@ -1166,7 +1166,7 @@ export const zhTW: Record<TranslationKey, string> = {
   'equation.title': 'LaTeX 數學公式編輯器',
   'equation.subtitle': '目標主題：{title}',
   'equation.quickSymbols': '快捷符號與片段',
-  'equation.inputLabel': 'LaTeX 表示式（⌘/Ctrl + Enter 儲存）',
+  'equation.inputLabel': 'LaTeX 表示式（{shortcut} 儲存）',
   'equation.preview': '即時渲染預覽',
   'equation.emptyPreview': '輸入 LaTeX 公式檢視向量預覽',
   'equation.presets': '常用公式範本',
@@ -1218,7 +1218,7 @@ export const zhTW: Record<TranslationKey, string> = {
   'mutations.editTask': '更新任務屬性',
   'titlebar.viewGantt': '甘特圖',
   'titlebar.viewKanban': '看板',
-  'titlebar.filterTooltip': '多維篩選與聚光燈高亮 ({mod}⇧L)',
+  'titlebar.filterTooltip': '多維篩選與聚光燈高亮 ({shortcut})',
   'inspector.task': '任務',
   'canvas.taskHint': '任務進度 {progress}%（點擊開啟任務屬性）',
 
@@ -1297,7 +1297,7 @@ export const zhTW: Record<TranslationKey, string> = {
   'comments.resolve': '標記為已解決',
   'comments.reopen': '重新開啟評論',
   'comments.authorPlaceholder': '你的名字',
-  'comments.sendHint': '⌘/Ctrl + Enter 傳送',
+  'comments.sendHint': '{shortcut} 傳送',
   'comments.inputPlaceholder': '輸入評論或審閱意見...',
   'comments.send': '傳送評論',
 
@@ -1653,5 +1653,23 @@ export const zhTW: Record<TranslationKey, string> = {
   'security.auditStatusFailure': '失敗',
   'security.auditExportBtn': '匯出 JSON',
   'security.auditCountLabel': '顯示最新 {shown} 筆（共符合 {total} 筆紀錄）',
-  'security.auditEmpty': '尚無符合的稽核日誌紀錄'
+  'security.auditEmpty': '尚無符合的稽核日誌紀錄',
+
+  // Close App Guard & TitleBar More Menu
+  'unsaved.actionCloseApp': '關閉應用程式',
+  'unsaved.closeBody': '關閉應用程式前是否儲存目前心智圖？選擇「不儲存直接關閉」將遺失自上次儲存以來的修改。',
+  'unsaved.discardAndClose': '不儲存直接關閉',
+  'unsaved.saveAndClose': '儲存並關閉',
+  'titlebar.moreTooltip': '更多工具與偏好',
+  'titlebar.morePitch': '演說模式',
+  'titlebar.moreZen': '禪模式',
+  'titlebar.moreFilter': '篩選與聚光燈',
+  'titlebar.moreShare': '分享與嵌入',
+  'titlebar.moreAppearance': '外觀',
+  'titlebar.moreLanguage': '語言',
+  'titlebar.moreShortcuts': '快速鍵速查',
+  'titlebar.filterActiveBadge': '已啟用',
+  'home.clearRecents': '清空紀錄',
+  'home.removeRecentTooltip': '從最近紀錄中移除',
+  'toasts.recentsCleared': '已清空最近檔案紀錄'
 };

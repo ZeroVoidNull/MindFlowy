@@ -28,6 +28,7 @@ import { useUIStore } from '../../store/useUIStore';
 import { getActiveSheetFromWorkbook, useWorkbookStore } from '../../store/useWorkbookStore';
 import { FluidSegmentedControl } from '../common/FluidSegmentedControl';
 import { ResizeHandle } from '../common/ResizeHandle';
+import { SelectControl } from '../common/SelectControl';
 
 export const AIAssistantPanel: React.FC = () => {
   const { locale, t } = useI18n();
@@ -292,19 +293,16 @@ export const AIAssistantPanel: React.FC = () => {
               <Languages size={14} style={{ color: 'var(--wb-text-secondary)' }} className="shrink-0" />
               <span>{t('ai.actTranslate')}</span>
             </button>
-            <select
+            <SelectControl
               value={translateTarget}
-              onChange={(e) => setTranslateTarget(e.target.value as LocaleId)}
-              className="h-full px-2 text-[11.5px] border-l outline-none bg-transparent cursor-pointer"
+              onChange={(val) => setTranslateTarget(val as LocaleId)}
+              className="h-full px-2 text-[11.5px] !rounded-none !border-0 !border-l !bg-transparent shrink-0"
               style={{ borderColor: 'var(--wb-border)', color: 'var(--wb-text-secondary)' }}
-              aria-label={t('ai.translateTarget')}
-            >
-              {LOCALE_OPTIONS.map((opt) => (
-                <option key={opt.id} value={opt.id}>
-                  {opt.nativeName}
-                </option>
-              ))}
-            </select>
+              ariaLabel={t('ai.translateTarget')}
+              align="right"
+              menuMinWidth={136}
+              options={LOCALE_OPTIONS.map((opt) => ({ value: opt.id, label: opt.nativeName }))}
+            />
           </div>
 
           <button

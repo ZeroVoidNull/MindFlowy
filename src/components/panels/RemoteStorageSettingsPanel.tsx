@@ -39,6 +39,7 @@ import { useRemoteServerStore } from '../../store/useRemoteServerStore';
 import { useUIStore } from '../../store/useUIStore';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { FluidSegmentedControl } from '../common/FluidSegmentedControl';
+import { SelectControl } from '../common/SelectControl';
 import { SwitchControl } from '../common/SwitchControl';
 import {
   AdminAuditLogTab,
@@ -1696,14 +1697,15 @@ export const RemoteStorageSettingsPanel: React.FC<RemoteStorageSettingsPanelProp
                               placeholder={t('remote.displayNamePlaceholder')}
                               className="wb-input h-7 px-2 text-[12px]"
                             />
-                            <select
+                            <SelectControl
                               value={editUserRole}
-                              onChange={(e) => setEditUserRole(e.target.value as 'member' | 'admin')}
-                              className="wb-select h-7 pl-2 text-[12px]"
-                            >
-                              <option value="member">{t('remote.roleMember')}</option>
-                              <option value="admin">{t('remote.roleAdmin')}</option>
-                            </select>
+                              onChange={(val) => setEditUserRole(val as 'member' | 'admin')}
+                              className="h-7 text-[12px] w-full"
+                              options={[
+                                { value: 'member', label: t('remote.roleMember') },
+                                { value: 'admin', label: t('remote.roleAdmin') }
+                              ]}
+                            />
                             <input
                               type="number"
                               min={0}
@@ -1845,14 +1847,15 @@ export const RemoteStorageSettingsPanel: React.FC<RemoteStorageSettingsPanelProp
                     required
                   />
                   <div className="flex items-center gap-1.5">
-                    <select
+                    <SelectControl
                       value={newUserRole}
-                      onChange={(e) => setNewUserRole(e.target.value as 'member' | 'admin')}
-                      className="wb-select h-8 pl-2 text-[12px] flex-1"
-                    >
-                      <option value="member">{t('remote.roleMember')}</option>
-                      <option value="admin">{t('remote.roleAdmin')}</option>
-                    </select>
+                      onChange={(val) => setNewUserRole(val as 'member' | 'admin')}
+                      className="h-8 text-[12px] flex-1 min-w-0"
+                      options={[
+                        { value: 'member', label: t('remote.roleMember') },
+                        { value: 'admin', label: t('remote.roleAdmin') }
+                      ]}
+                    />
                     <button
                       type="submit"
                       disabled={adminBusy}
@@ -1921,14 +1924,15 @@ export const RemoteStorageSettingsPanel: React.FC<RemoteStorageSettingsPanelProp
                   <span>{t('identity.inviteCreateTitle')}</span>
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  <select
+                  <SelectControl
                     value={invRole}
-                    onChange={(e) => setInvRole(e.target.value as 'member' | 'admin')}
-                    className="wb-select h-8 pl-2 text-[12px]"
-                  >
-                    <option value="member">{t('remote.roleMember')}</option>
-                    <option value="admin">{t('remote.roleAdmin')}</option>
-                  </select>
+                    onChange={(val) => setInvRole(val as 'member' | 'admin')}
+                    className="h-8 text-[12px] w-full"
+                    options={[
+                      { value: 'member', label: t('remote.roleMember') },
+                      { value: 'admin', label: t('remote.roleAdmin') }
+                    ]}
+                  />
                   <input
                     type="number"
                     min={1}
@@ -1939,16 +1943,17 @@ export const RemoteStorageSettingsPanel: React.FC<RemoteStorageSettingsPanelProp
                     className="wb-input h-8 px-2 text-[12px]"
                     title={t('identity.inviteMaxUsesPlaceholder')}
                   />
-                  <select
+                  <SelectControl
                     value={invExpiresHours}
-                    onChange={(e) => setInvExpiresHours(e.target.value)}
-                    className="wb-select h-8 pl-2 text-[12px]"
-                  >
-                    <option value="24">{t('identity.inviteExp24h')}</option>
-                    <option value="168">{t('identity.inviteExp7d')}</option>
-                    <option value="720">{t('identity.inviteExp30d')}</option>
-                    <option value="0">{t('identity.inviteExpNever')}</option>
-                  </select>
+                    onChange={(val) => setInvExpiresHours(val)}
+                    className="h-8 text-[12px] w-full"
+                    options={[
+                      { value: '24', label: t('identity.inviteExp24h') },
+                      { value: '168', label: t('identity.inviteExp7d') },
+                      { value: '720', label: t('identity.inviteExp30d') },
+                      { value: '0', label: t('identity.inviteExpNever') }
+                    ]}
+                  />
                   <input
                     type="number"
                     min={0}

@@ -18,13 +18,15 @@ export const UnsavedGuardModal: React.FC = () => {
 
   if (activeModal !== 'unsavedGuard' || !pendingDirtyAction) return null;
 
+  const isCloseVariant = pendingDirtyAction.variant === 'close';
+
   const handleSaveAndProceed = async () => {
     setSaving(true);
     try {
       const action = pendingDirtyAction.onProceed;
       const saved = await saveWorkbook(false);
       if (saved) {
-        clearPendingDirtyAction();
+        clearPendingDirtyAction({ skipCancel: true });
         await action();
       }
     } finally {
@@ -34,7 +36,7 @@ export const UnsavedGuardModal: React.FC = () => {
 
   const handleDiscardAndProceed = async () => {
     const action = pendingDirtyAction.onProceed;
-    clearPendingDirtyAction();
+    clearPendingDirtyAction({ skipCancel: true });
     await action();
   };
 
@@ -42,7 +44,7 @@ export const UnsavedGuardModal: React.FC = () => {
     <ModalShell
       modalId="unsavedGuard"
       ariaLabel={t('unsaved.title')}
-      onClose={clearPendingDirtyAction}
+      onClose={() => clearPendingDirtyAction()}
       closeOnBackdrop={false}
       draggable
       resizable={false}
@@ -51,7 +53,7 @@ export const UnsavedGuardModal: React.FC = () => {
       <ModalHeader
         icon={<AlertTriangle size={16} style={{ color: 'var(--wb-warning)' }} />}
         title={t('unsaved.title')}
-        onClose={clearPendingDirtyAction}
+        onClose={() => clearPendingDirtyAction()}
       />
 
       <div className="p-5 space-y-2">
@@ -59,13 +61,15 @@ export const UnsavedGuardModal: React.FC = () => {
           {t('unsaved.heading', { title: docTitle })}
         </p>
         <p className="text-[13px] leading-relaxed" style={{ color: 'var(--wb-text-secondary)' }}>
-          {t('unsaved.body', { action: pendingDirtyAction.title })}
+          {isCloseVariant
+            ? t('unsaved.closeBody')
+            : t('unsaved.body', { action: pendingDirtyAction.title })}
         </p>
       </div>
 
       <ModalFooter className="justify-end">
         <button
-          onClick={clearPendingDirtyAction}
+          onClick={() => clearPendingDirtyAction()}
           className="wb-btn h-8 px-3 rounded-ctl text-[12.5px] font-medium"
           style={{ color: 'var(--wb-text-secondary)' }}
         >
@@ -76,7 +80,7 @@ export const UnsavedGuardModal: React.FC = () => {
           className="wb-btn h-8 px-3 rounded-ctl text-[12.5px] font-medium border"
           style={{ color: 'var(--wb-danger)', borderColor: 'var(--wb-danger-border)' }}
         >
-          {t('unsaved.discard')}
+          {isCloseVariant ? t('unsaved.discardAndClose') : t('unsaved.discard')}
         </button>
         <button
           disabled={saving}
@@ -84,7 +88,13 @@ export const UnsavedGuardModal: React.FC = () => {
           className="wb-primary-btn h-8 px-3.5 rounded-ctl text-[12.5px] font-medium flex items-center gap-1.5 disabled:opacity-50"
         >
           <Save size={14} />
-          <span>{saving ? t('unsaved.saving') : t('unsaved.saveAndContinue')}</span>
+          <span>
+            {saving
+              ? t('unsaved.saving')
+              : isCloseVariant
+                ? t('unsaved.saveAndClose')
+                : t('unsaved.saveAndContinue')}
+          </span>
         </button>
       </ModalFooter>
     </ModalShell>

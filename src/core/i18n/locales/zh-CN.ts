@@ -114,7 +114,7 @@ export const zhCN = {
 
   // TitleBar
   'titlebar.toggleWorkspace': '显示 / 隐藏工作区侧边栏 ({mod}\\)',
-  'titlebar.homeLibrary': '文档库 ({mod}⇧H)',
+  'titlebar.homeLibrary': '文档库 ({shortcut})',
   'titlebar.fileMenu': '文件',
   'titlebar.menuHome': '文档库',
   'titlebar.menuQuickSwitch': '快速切换文档...',
@@ -180,7 +180,7 @@ export const zhCN = {
   'toolbar.undo': '撤销',
   'toolbar.redo': '重做',
   'toolbar.aiGenerate': 'AI 生成',
-  'toolbar.aiGenerateTooltip': 'AI 生成完整思维导图 ({mod}⇧G)',
+  'toolbar.aiGenerateTooltip': 'AI 生成完整思维导图 ({shortcut})',
   'toolbar.aiCopilot': 'AI 助手',
   'toolbar.aiCopilotTooltip': '打开 AI 助手与节点增强 ({mod}J)',
 
@@ -253,7 +253,7 @@ export const zhCN = {
 
   // Canvas & Inline & MiniMap
   'canvas.relationBanner': '请点击任意目标主题完成联系线连接',
-  'canvas.marqueeReadyBanner': '框选模式：拖动鼠标选中多个主题（按住 Shift / Ctrl / ⌘ 可叠加，Esc 取消）',
+  'canvas.marqueeReadyBanner': '框选模式：拖动鼠标选中多个主题（按住 Shift / {mod} 可叠加，Esc 取消）',
   'canvas.marqueeCountBanner': '框选中：已命中 {count} 个主题（松开完成选择，Esc 取消）',
   'canvas.inlineTitleHint': 'Enter 确认，Shift+Enter 换行，Esc 取消',
   'canvas.resizeImageHint': '拖拽调整图片尺寸',
@@ -264,7 +264,7 @@ export const zhCN = {
   'minimap.title': '小地图',
   'minimap.wheelZoom': '滚轮:缩放',
   'minimap.wheelScroll': '滚轮:平移',
-  'minimap.wheelTooltip': '点击切换鼠标滚轮模式（平移画布 / 直接缩放）；随时可用 Ctrl/⌘+滚轮缩放、Shift+滚轮横向滚动',
+  'minimap.wheelTooltip': '点击切换鼠标滚轮模式（平移画布 / 直接缩放）；随时可用 {mod}+滚轮缩放、Shift+滚轮横向滚动',
   'minimap.zoomOut': '缩小',
   'minimap.zoomReset': '重置 100%',
   'minimap.zoomIn': '放大',
@@ -415,8 +415,8 @@ export const zhCN = {
   'outline.placeholder': '输入主题内容...',
   'outline.unfoldChild': '展开子项',
   'outline.foldChild': '折叠子项',
-  'outline.moveUpHint': '上移 (Alt+↑)',
-  'outline.moveDownHint': '下移 (Alt+↓)',
+  'outline.moveUpHint': '上移 ({shortcut})',
+  'outline.moveDownHint': '下移 ({shortcut})',
   'outline.addChild': '子项',
   'outline.addChildHint': '添加子主题',
   'outline.guide': '大纲视图 · Enter 新建同级 · Tab / Shift+Tab 缩进升降级 · ↑↓ 跨行移动',
@@ -716,7 +716,7 @@ export const zhCN = {
   'settings.interactionTitle': '交互与编辑',
   'settings.interactionDesc': '控制滚轮响应模式、节点拖拽重组方式及键盘快捷键',
   'settings.wheelModeLabel': '默认滚轮行为',
-  'settings.wheelModeDesc': '支持随时使用 Ctrl/⌘ + 滚轮缩放，Shift + 滚轮横向滚动',
+  'settings.wheelModeDesc': '支持随时使用 {mod} + 滚轮缩放，Shift + 滚轮横向滚动',
   'settings.wheelScroll': '滚动平移',
   'settings.wheelZoom': '直接缩放',
   'settings.leftDragModeLabel': '画布左键拖拽行为',
@@ -1064,7 +1064,7 @@ export const zhCN = {
   'drill.exit': '退出聚焦',
   'drill.exitTooltip': '返回完整画布视角',
 
-  'zen.enterTooltip': '禅模式：隐藏干扰，专注思考 ({mod}⇧F)',
+  'zen.enterTooltip': '禅模式：隐藏干扰，专注思考 ({shortcut})',
   'zen.exit': '退出禅模式',
   'zen.stats': '{topics} 节点 · {chars} 字',
   'zen.switchTimerMode': '点击切换正计时 / 25 分钟番茄钟',
@@ -1166,7 +1166,7 @@ export const zhCN = {
   'equation.title': 'LaTeX 数学公式编辑器',
   'equation.subtitle': '目标主题：{title}',
   'equation.quickSymbols': '快捷符号与片段',
-  'equation.inputLabel': 'LaTeX 表达式（⌘/Ctrl + Enter 保存）',
+  'equation.inputLabel': 'LaTeX 表达式（{shortcut} 保存）',
   'equation.preview': '实时渲染预览',
   'equation.emptyPreview': '输入 LaTeX 公式查看矢量预览',
   'equation.presets': '常用公式模板',
@@ -1219,7 +1219,7 @@ export const zhCN = {
   'mutations.editTask': '更新任务属性',
   'titlebar.viewGantt': '甘特图',
   'titlebar.viewKanban': '看板',
-  'titlebar.filterTooltip': '多维筛选与聚光灯高亮 ({mod}⇧L)',
+  'titlebar.filterTooltip': '多维筛选与聚光灯高亮 ({shortcut})',
   'inspector.task': '任务',
   'canvas.taskHint': '任务进度 {progress}%（点击打开任务属性）',
 
@@ -1298,7 +1298,7 @@ export const zhCN = {
   'comments.resolve': '标记为已解决',
   'comments.reopen': '重新打开评论',
   'comments.authorPlaceholder': '你的名字',
-  'comments.sendHint': '⌘/Ctrl + Enter 发送',
+  'comments.sendHint': '{shortcut} 发送',
   'comments.inputPlaceholder': '输入评论或审阅意见...',
   'comments.send': '发送评论',
 
@@ -1654,7 +1654,25 @@ export const zhCN = {
   'security.auditStatusFailure': '失败',
   'security.auditExportBtn': '导出 JSON',
   'security.auditCountLabel': '显示最新 {shown} 条（共匹配 {total} 条记录）',
-  'security.auditEmpty': '暂无匹配的审计日志记录'
+  'security.auditEmpty': '暂无匹配的审计日志记录',
+
+  // Close App Guard & TitleBar More Menu
+  'unsaved.actionCloseApp': '关闭应用',
+  'unsaved.closeBody': '关闭应用前是否保存当前思维导图？选择“不保存直接关闭”将丢失自上次保存以来的修改。',
+  'unsaved.discardAndClose': '不保存直接关闭',
+  'unsaved.saveAndClose': '保存并关闭',
+  'titlebar.moreTooltip': '更多工具与偏好',
+  'titlebar.morePitch': '演说模式',
+  'titlebar.moreZen': '禅模式',
+  'titlebar.moreFilter': '筛选与聚光灯',
+  'titlebar.moreShare': '分享与嵌入',
+  'titlebar.moreAppearance': '外观',
+  'titlebar.moreLanguage': '语言',
+  'titlebar.moreShortcuts': '快捷键速查',
+  'titlebar.filterActiveBadge': '已启用',
+  'home.clearRecents': '清空记录',
+  'home.removeRecentTooltip': '从最近记录中移除',
+  'toasts.recentsCleared': '已清空最近文件记录'
 } as const;
 
 export type TranslationKey = keyof typeof zhCN;

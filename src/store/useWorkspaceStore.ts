@@ -185,9 +185,13 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => ({
             includeHook: true,
             availableCustomGroups: sampleWb.embeddedCustomMarkers
           });
-          await adapter.saveFile(t('defaults.sampleFilename'), sampleXml, {
+          const savedSample = await adapter.saveFile(t('defaults.sampleFilename'), sampleXml, {
             targetFolderRelPath: sampleFolder
           });
+          // Do not treat the seeded sample as a user-opened recent file on first launch
+          if (savedSample?.filePath && adapter.removeRecentFile) {
+            await adapter.removeRecentFile(savedSample.filePath);
+          }
         }
         localStorage.setItem(SEEDED_BROWSER_WS_KEY, 'true');
       }
@@ -415,12 +419,34 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => ({
     } else {
       set((s) => ({ recentFiles: s.recentFiles.filter((p) => p !== filePath) }));
     }
+    try {
+      if (typeof localStorage !== 'undefined') {
+        const raw = localStorage.getItem('mf_last_opened_file_v1');
+        if (raw) {
+          const parsed = JSON.parse(raw) as { filePath?: string };
+          if (parsed?.filePath === filePath) {
+            localStorage.removeItem('mf_last_opened_file_v1');
+          }
+        }
+      }
+    } catch {
+      // ignore
+    }
+    broadcastWindowSync({ domain: 'workspace-refresh' });
   },
 
   clearRecents: async () => {
     const adapter = getPlatformAdapter();
     await adapter.clearRecentFiles?.();
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.removeItem('mf_last_opened_file_v1');
+      }
+    } catch {
+      // ignore
+    }
     set({ recentFiles: [] });
+    broadcastWindowSync({ domain: 'workspace-refresh' });
   },
 
   setSearchQuery: (searchQuery) => set({ searchQuery }),

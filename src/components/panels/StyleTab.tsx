@@ -21,6 +21,7 @@ import { findTopicWithParent } from '../../core/model/treeUtils';
 import type { Boundary, LineStyle, NodeShape, Relationship, StructureType, Summary } from '../../core/model/types';
 import { useUIStore } from '../../store/useUIStore';
 import { getActiveSheetFromWorkbook, useWorkbookStore } from '../../store/useWorkbookStore';
+import { SelectControl } from '../common/SelectControl';
 
 const FILL_SWATCHES = ['#2563eb', '#0ea5e9', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6', '#ffffff', '#1e293b'];
 const TEXT_SWATCHES = ['#0f172a', '#475569', '#ffffff', '#2563eb', '#059669', '#d97706', '#dc2626', '#7c3aed'];
@@ -403,21 +404,20 @@ export const StyleTab: React.FC = () => {
         <div className="text-[13px] font-semibold mb-2" style={{ color: 'var(--wb-text-secondary)' }}>
           {t('styleTab.branchStructure')}
         </div>
-        <select
+        <SelectControl
           value={topic.structure || 'inherit'}
-          onChange={(e) => {
-            const val = e.target.value;
+          onChange={(val) => {
             setTopicStructure(topic.id, val === 'inherit' ? undefined : (val as StructureType));
           }}
-          className="wb-select w-full h-9 pl-3 text-[13.5px]"
-        >
-          {isRoot && <option value="mind-map">{t('styleTab.mindMapLR')}</option>}
-          {branchStructures.filter((s) => !(isRoot && s.id === 'inherit')).map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.label}
-            </option>
-          ))}
-        </select>
+          className="w-full h-9 text-[13.5px]"
+          ariaLabel={t('styleTab.branchStructure')}
+          options={[
+            ...(isRoot ? [{ value: 'mind-map', label: t('styleTab.mindMapLR') }] : []),
+            ...branchStructures
+              .filter((s) => !(isRoot && s.id === 'inherit'))
+              .map((s) => ({ value: s.id, label: s.label }))
+          ]}
+        />
       </div>
 
       {/* Node Shape */}

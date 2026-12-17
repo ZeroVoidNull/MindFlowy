@@ -421,19 +421,31 @@ export class BrowserLocalPlatformAdapter implements PlatformAdapter {
   async addRecentFile(filePath: string): Promise<string[]> {
     const cur = await this.getRecentFiles();
     const next = [filePath, ...cur.filter((p) => p !== filePath)].slice(0, 16);
-    localStorage.setItem('mf_browser_recent', JSON.stringify(next));
+    try {
+      localStorage.setItem('mf_browser_recent', JSON.stringify(next));
+    } catch {
+      // ignore storage errors
+    }
     return next;
   }
 
   async removeRecentFile(filePath: string): Promise<string[]> {
     const cur = await this.getRecentFiles();
     const next = cur.filter((p) => p !== filePath);
-    localStorage.setItem('mf_browser_recent', JSON.stringify(next));
+    try {
+      localStorage.setItem('mf_browser_recent', JSON.stringify(next));
+    } catch {
+      // ignore storage errors
+    }
     return next;
   }
 
   async clearRecentFiles(): Promise<void> {
-    localStorage.removeItem('mf_browser_recent');
+    try {
+      localStorage.removeItem('mf_browser_recent');
+    } catch {
+      // ignore storage errors
+    }
   }
 
   async listExternalPlugins(): Promise<ExternalPluginPackage[]> {

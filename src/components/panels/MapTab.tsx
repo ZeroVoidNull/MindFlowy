@@ -5,6 +5,7 @@ import type { NumberingFormat, StructureType } from '../../core/model/types';
 import { getAllThemes } from '../../core/themes/presets';
 import { useUIStore } from '../../store/useUIStore';
 import { getActiveSheetFromWorkbook, useWorkbookStore } from '../../store/useWorkbookStore';
+import { SelectControl } from '../common/SelectControl';
 import { StructureMiniSvg } from '../common/StructureMiniSvg';
 import { SwitchControl } from '../common/SwitchControl';
 
@@ -101,16 +102,20 @@ export const MapTab: React.FC = () => {
         </div>
         <div className="flex items-center justify-between gap-2 pt-2.5 border-t" style={{ borderColor: 'var(--wb-border)' }}>
           <span className="font-medium shrink-0">{t('mapTab.autoNumbering')}</span>
-          <select
+          <SelectControl
             value={sheet.autoNumbering || 'none'}
-            onChange={(e) => setSheetConfig({ autoNumbering: e.target.value as NumberingFormat })}
-            className="wb-select h-7 px-2 text-[12px] max-w-[126px]"
-          >
-            <option value="none">{t('mapTab.numberingNone')}</option>
-            <option value="decimal">{t('mapTab.numberingDecimal')}</option>
-            <option value="roman">{t('mapTab.numberingRoman')}</option>
-            <option value="alpha">{t('mapTab.numberingAlpha')}</option>
-          </select>
+            onChange={(val) => setSheetConfig({ autoNumbering: val as NumberingFormat })}
+            className="h-7 px-2 text-[12px] max-w-[136px]"
+            ariaLabel={t('mapTab.autoNumbering')}
+            align="right"
+            menuMinWidth={136}
+            options={[
+              { value: 'none', label: t('mapTab.numberingNone') },
+              { value: 'decimal', label: t('mapTab.numberingDecimal') },
+              { value: 'roman', label: t('mapTab.numberingRoman') },
+              { value: 'alpha', label: t('mapTab.numberingAlpha') }
+            ]}
+          />
         </div>
       </div>
 

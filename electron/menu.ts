@@ -259,6 +259,7 @@ export function buildApplicationMenu(
   };
 
   const isMac = process.platform === 'darwin';
+  const isWin = process.platform === 'win32';
   const template: MenuItemConstructorOptions[] = [
     ...(isMac
       ? [
@@ -303,7 +304,11 @@ export function buildApplicationMenu(
       label: m.edit,
       submenu: [
         { label: m.undo, accelerator: 'CmdOrCtrl+Z', click: () => send('edit:undo') },
-        { label: m.redo, accelerator: 'CmdOrCtrl+Shift+Z', click: () => send('edit:redo') },
+        {
+          label: m.redo,
+          accelerator: isMac ? 'Cmd+Shift+Z' : isWin ? 'Ctrl+Y' : 'Ctrl+Shift+Z',
+          click: () => send('edit:redo')
+        },
         { type: 'separator' },
         { role: 'cut', label: m.cut },
         { role: 'copy', label: m.copy },

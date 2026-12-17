@@ -44,6 +44,18 @@
 
 ## 下载
 
+### macOS 一键安装（推荐）
+
+自动识别 Apple Silicon / Intel 架构、校验 SHA-256、安装至 `/Applications` 并自动移除 macOS 隔离属性（避免未签名应用被系统拦截无法打开）：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ZeroVoidNull/MindFlowy/main/install.sh | bash
+```
+
+> 可选参数：指定版本 `bash -s -- --version v1.0.1`、自定义目录 `--dir ~/Applications`、安装后不自动启动 `--no-open`。
+
+### 手动下载安装包
+
 桌面端预构建安装包发布在 [Releases](https://github.com/ZeroVoidNull/MindFlowy/releases) 页面：
 
 | 平台 | 安装包格式 |
@@ -54,7 +66,7 @@
 
 > [!WARNING]
 > 当前发布的安装包**未进行代码签名**。
-> - **macOS**：若系统提示应用无法打开或已损坏，请右键应用选择**打开**，或执行：
+> - **macOS**：推荐使用上方一键安装脚本；若手动下载 `.dmg`/`.zip` 后系统提示应用无法打开或已损坏，请右键应用选择**打开**，或执行：
 >   `xattr -dr com.apple.quarantine /Applications/MindFlowy.app`
 > - **Windows**：SmartScreen 可能会拦截未签名程序，点击**更多信息 → 仍要运行**继续。
 

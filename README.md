@@ -44,6 +44,18 @@ Screenshots will be added in a future update. <!-- TODO: add docs/images/*.png -
 
 ## Download
 
+### macOS One-Line Install (Recommended)
+
+Automatically detects Apple Silicon / Intel, verifies SHA-256, installs to `/Applications`, and clears macOS quarantine attributes so Gatekeeper opens the unsigned app smoothly:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ZeroVoidNull/MindFlowy/main/install.sh | bash
+```
+
+> Optional flags: pin a version (`bash -s -- --version v1.0.1`), choose a custom directory (`--dir ~/Applications`), or skip auto-launch (`--no-open`).
+
+### Manual Downloads
+
 Prebuilt desktop packages are published on the [Releases](https://github.com/ZeroVoidNull/MindFlowy/releases) page:
 
 | Platform | Formats |
@@ -54,7 +66,7 @@ Prebuilt desktop packages are published on the [Releases](https://github.com/Zer
 
 > [!WARNING]
 > Release binaries are currently **not code-signed**.
-> - **macOS**: if Gatekeeper reports that the application cannot be opened or is damaged, right-click the app and choose **Open**, or run
+> - **macOS**: use the one-line installer above, or if installing manually and Gatekeeper reports that the application cannot be opened or is damaged, right-click the app and choose **Open**, or run
 >   `xattr -dr com.apple.quarantine /Applications/MindFlowy.app`.
 > - **Windows**: SmartScreen may display a warning. Select **More info → Run anyway** to proceed.
 

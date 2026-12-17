@@ -18,6 +18,7 @@ import {
   Globe,
   History,
   Kanban,
+  Keyboard,
   LayoutGrid,
   LayoutTemplate,
   ListTree,
@@ -25,6 +26,7 @@ import {
   Minus,
   Monitor,
   Moon,
+  MoreHorizontal,
   Network,
   PanelLeft,
   PanelRight,
@@ -44,6 +46,7 @@ import { LOCALE_OPTIONS, useI18n } from '../../core/i18n';
 import { createEmptyWorkbook } from '../../core/model/factory';
 import { isFilterActive } from '../../core/model/topicFilter';
 import { buildMindFlowyDeepLink, buildSelfHostedWebUrl } from '../../core/sync/deepLink';
+import { formatShortcutLabel, getModPrefix } from '../../hooks/useKeyboardShortcuts';
 import { useRemoteServerStore } from '../../store/useRemoteServerStore';
 import { useUIStore, type AppearanceMode } from '../../store/useUIStore';
 import { useWorkbookStore } from '../../store/useWorkbookStore';
@@ -67,6 +70,7 @@ export const TitleBar: React.FC = () => {
   const loadWorkbook = useWorkbookStore((s) => s.loadWorkbook);
 
   const recentFiles = useWorkspaceStore((s) => s.recentFiles);
+  const clearRecents = useWorkspaceStore((s) => s.clearRecents);
   const workspaceInfo = useWorkspaceStore((s) => s.workspaceInfo);
   const chooseWorkspaceDirectory = useWorkspaceStore((s) => s.chooseWorkspaceDirectory);
   const revealEntry = useWorkspaceStore((s) => s.revealEntry);
@@ -103,26 +107,29 @@ export const TitleBar: React.FC = () => {
   const [editingTitle, setEditingTitle] = useState(false);
   const [draftTitle, setDraftTitle] = useState(docTitle);
   const [fileMenuOpen, setFileMenuOpen] = useState(false);
-  const [appearanceMenuOpen, setAppearanceMenuOpen] = useState(false);
-  const [langMenuOpen, setLangMenuOpen] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [langExpanded, setLangExpanded] = useState(false);
   const [menuPos, setMenuPos] = useState<{
     file?: { top: number; left: number };
-    appearance?: { top: number; right: number };
-    lang?: { top: number; right: number };
+    more?: { top: number; right: number };
   }>({});
   const menuRef = useRef<HTMLDivElement | null>(null);
   const fileDropdownRef = useRef<HTMLDivElement | null>(null);
-  const appearanceMenuRef = useRef<HTMLDivElement | null>(null);
-  const appearanceDropdownRef = useRef<HTMLDivElement | null>(null);
-  const langMenuRef = useRef<HTMLDivElement | null>(null);
-  const langDropdownRef = useRef<HTMLDivElement | null>(null);
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
+  const moreDropdownRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setDraftTitle(docTitle);
   }, [docTitle]);
 
   useEffect(() => {
-    if (!fileMenuOpen && !appearanceMenuOpen && !langMenuOpen) return;
+    if (!moreMenuOpen) {
+      setLangExpanded(false);
+    }
+  }, [moreMenuOpen]);
+
+  useEffect(() => {
+    if (!fileMenuOpen && !moreMenuOpen) return;
 
     const updatePositions = () => {
       const next: typeof menuPos = {};
@@ -130,18 +137,11 @@ export const TitleBar: React.FC = () => {
         const r = menuRef.current.getBoundingClientRect();
         next.file = { top: Math.round(r.bottom + 6), left: Math.round(r.left) };
       }
-      if (appearanceMenuOpen && appearanceMenuRef.current) {
-        const r = appearanceMenuRef.current.getBoundingClientRect();
-        next.appearance = {
+      if (moreMenuOpen && moreMenuRef.current) {
+        const r = moreMenuRef.current.getBoundingClientRect();
+        next.more = {
           top: Math.round(r.bottom + 6),
-          right: Math.round(window.innerWidth - r.right)
-        };
-      }
-      if (langMenuOpen && langMenuRef.current) {
-        const r = langMenuRef.current.getBoundingClientRect();
-        next.lang = {
-          top: Math.round(r.bottom + 6),
-          right: Math.round(window.innerWidth - r.right)
+          right: Math.max(8, Math.round(window.innerWidth - r.right))
         };
       }
       setMenuPos(next);
@@ -159,18 +159,11 @@ export const TitleBar: React.FC = () => {
         setFileMenuOpen(false);
       }
       if (
-        appearanceMenuOpen &&
-        !appearanceMenuRef.current?.contains(target) &&
-        !appearanceDropdownRef.current?.contains(target)
+        moreMenuOpen &&
+        !moreMenuRef.current?.contains(target) &&
+        !moreDropdownRef.current?.contains(target)
       ) {
-        setAppearanceMenuOpen(false);
-      }
-      if (
-        langMenuOpen &&
-        !langMenuRef.current?.contains(target) &&
-        !langDropdownRef.current?.contains(target)
-      ) {
-        setLangMenuOpen(false);
+        setMoreMenuOpen(false);
       }
     };
 
@@ -178,8 +171,7 @@ export const TitleBar: React.FC = () => {
       if (e.key === 'Escape') {
         e.stopPropagation();
         setFileMenuOpen(false);
-        setAppearanceMenuOpen(false);
-        setLangMenuOpen(false);
+        setMoreMenuOpen(false);
       }
     };
 
@@ -191,7 +183,7 @@ export const TitleBar: React.FC = () => {
       window.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('resize', updatePositions);
     };
-  }, [appearanceMenuOpen, fileMenuOpen, langMenuOpen]);
+  }, [fileMenuOpen, moreMenuOpen]);
 
   const portalRoot =
     typeof document !== 'undefined'
@@ -211,14 +203,19 @@ export const TitleBar: React.FC = () => {
   const isMacDesktop = platformKind === 'electron' && osPlatform === 'darwin';
   const showMacTrafficLightInset = isMacDesktop && !isFullScreen;
   const isWinLinuxDesktop = platformKind === 'electron' && osPlatform !== 'darwin';
-  const modSymbol = osPlatform === 'darwin' ? '⌘' : 'Ctrl+';
-
-  const appearanceLabel =
-    appearanceMode === 'system'
-      ? t('titlebar.appearanceSystem')
-      : appearanceMode === 'light'
-        ? t('titlebar.appearanceLight')
-        : t('titlebar.appearanceDark');
+  const modSymbol = getModPrefix(osPlatform);
+  const fmtKey = (spec: string) => formatShortcutLabel(spec, osPlatform);
+  const hasActiveFilter = isFilterActive(filterCriteria);
+  const hasMoreActiveModal =
+    activeModal === 'settings' ||
+    activeModal === 'licenses' ||
+    activeModal === 'pluginManager' ||
+    activeModal === 'shortcuts' ||
+    activeModal === 'shareModal' ||
+    openModalWindows.includes('settings') ||
+    openModalWindows.includes('licenses') ||
+    openModalWindows.includes('pluginManager') ||
+    openModalWindows.includes('shortcuts');
 
   const currentLangLabel =
     localePref === 'system'
@@ -269,7 +266,7 @@ export const TitleBar: React.FC = () => {
                   ? 'var(--wb-accent-soft)'
                   : undefined
             }}
-            title={t('titlebar.homeLibrary', { mod: modSymbol })}
+            title={t('titlebar.homeLibrary', { shortcut: fmtKey('Mod+Shift+H') })}
             aria-label={t('home.title')}
           >
             <LayoutGrid size={17} />
@@ -313,7 +310,7 @@ export const TitleBar: React.FC = () => {
                     <LayoutGrid size={15} className="opacity-70" /> {t('titlebar.menuHome')}
                   </span>
                   <span className="text-[11px] font-mono" style={{ color: 'var(--wb-text-muted)' }}>
-                    {modSymbol}⇧H
+                    {fmtKey('Mod+Shift+H')}
                   </span>
                 </button>
                 <button
@@ -364,7 +361,7 @@ export const TitleBar: React.FC = () => {
                     <Sparkles size={15} className="opacity-70" /> {t('titlebar.menuAiGenerate')}
                   </span>
                   <span className="text-[11px] font-mono" style={{ color: 'var(--wb-text-muted)' }}>
-                    {modSymbol}⇧G
+                    {fmtKey('Mod+Shift+G')}
                   </span>
                 </button>
                 <button
@@ -438,7 +435,7 @@ export const TitleBar: React.FC = () => {
                     <FileDown size={15} className="opacity-70" /> {t('titlebar.menuSaveAs')}
                   </span>
                   <span className="text-[11px] font-mono" style={{ color: 'var(--wb-text-muted)' }}>
-                    {modSymbol}⇧S
+                    {fmtKey('Mod+Shift+S')}
                   </span>
                 </button>
                 <button
@@ -485,11 +482,24 @@ export const TitleBar: React.FC = () => {
                   <>
                     <div className="h-px my-1" style={{ background: 'var(--wb-border)' }} />
                     <div
-                      className="px-2.5 py-1 text-[11px] font-semibold flex items-center gap-1.5"
+                      className="px-2.5 py-1 text-[11px] font-semibold flex items-center justify-between gap-1.5"
                       style={{ color: 'var(--wb-text-muted)' }}
                     >
-                      <Clock size={12} />
-                      <span>{t('titlebar.recentFiles')}</span>
+                      <span className="flex items-center gap-1.5">
+                        <Clock size={12} />
+                        <span>{t('titlebar.recentFiles')}</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await clearRecents();
+                          showToast(t('toasts.recentsCleared'));
+                        }}
+                        className="text-[11px] font-medium hover:underline cursor-pointer"
+                        style={{ color: 'var(--wb-text-muted)' }}
+                      >
+                        {t('common.clear')}
+                      </button>
                     </div>
                     {recentFiles.slice(0, 5).map((rf) => {
                       const name = rf.split(/[/\\]/).pop() || rf;
@@ -685,283 +695,338 @@ export const TitleBar: React.FC = () => {
         ]}
       />
 
-      {/* Right: Pitch, Zen, AI, Utilities, Export, Inspector & Window Controls */}
+      {/* Right: Streamlined Primary Actions + More Menu + Inspector & Window Controls */}
       <div className="flex flex-1 items-center justify-end min-w-max">
         <div className="no-drag flex items-center gap-1 shrink-0">
-        <button
-          onClick={() => openPitchMode(0)}
-          className="wb-btn w-8 h-8 rounded-ctl flex items-center justify-center shrink-0"
-          style={{ color: 'var(--wb-text-secondary)' }}
-          title={t('pitch.startTooltip')}
-        >
-          <Presentation size={16} />
-        </button>
+          <button
+            onClick={() => setSearchOpen(true)}
+            className="wb-btn w-8 h-8 rounded-ctl flex items-center justify-center shrink-0"
+            style={{ color: 'var(--wb-text-secondary)' }}
+            title={t('titlebar.searchTooltip', { mod: modSymbol })}
+            aria-label={t('titlebar.searchTooltip', { mod: modSymbol })}
+          >
+            <Search size={16} />
+          </button>
 
-        <button
-          onClick={toggleZenMode}
-          className="wb-btn w-8 h-8 rounded-ctl hidden xl:flex items-center justify-center shrink-0"
-          style={{ color: 'var(--wb-text-secondary)' }}
-          title={t('zen.enterTooltip', { mod: modSymbol })}
-        >
-          <Maximize2 size={15} />
-        </button>
-
-        <button
-          onClick={toggleAiPanel}
-          className={`wb-btn h-8 px-2 2xl:px-2.5 rounded-ctl text-[13px] font-medium flex items-center gap-1.5 shrink-0 border ${
-            aiPanelOpen ? 'wb-btn-active' : 'border-transparent'
-          }`}
-          style={{
-            color: aiPanelOpen ? 'var(--wb-accent)' : 'var(--wb-text-secondary)'
-          }}
-          title={t('titlebar.aiAssistantTooltip', { mod: modSymbol })}
-        >
-          <Sparkles size={15} />
-          <span className="hidden 2xl:inline">{t('titlebar.aiAssistant')}</span>
-        </button>
-
-        <button
-          onClick={() => setSearchOpen(true)}
-          className="wb-btn w-8 h-8 rounded-ctl flex items-center justify-center shrink-0"
-          style={{ color: 'var(--wb-text-secondary)' }}
-          title={t('titlebar.searchTooltip', { mod: modSymbol })}
-        >
-          <Search size={16} />
-        </button>
-
-        <button
-          onClick={() => setFilterOpen(!filterOpen)}
-          className="wb-btn relative w-8 h-8 rounded-ctl flex items-center justify-center shrink-0"
-          style={{
-            color:
-              filterOpen || isFilterActive(filterCriteria)
-                ? 'var(--wb-accent)'
-                : 'var(--wb-text-secondary)',
-            background: filterOpen ? 'var(--wb-accent-soft)' : undefined
-          }}
-          title={t('titlebar.filterTooltip', { mod: modSymbol })}
-        >
-          <Filter size={15.5} />
-          {isFilterActive(filterCriteria) && (
-            <span
-              className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full"
-              style={{ background: 'var(--wb-accent)' }}
-            />
+          {(filterOpen || hasActiveFilter) && (
+            <button
+              onClick={() => setFilterOpen(!filterOpen)}
+              className="wb-btn relative w-8 h-8 rounded-ctl flex items-center justify-center shrink-0"
+              style={{
+                color: 'var(--wb-accent)',
+                background: 'var(--wb-accent-soft)'
+              }}
+              title={t('titlebar.filterTooltip', { shortcut: fmtKey('Mod+Shift+L') })}
+              aria-label={t('titlebar.moreFilter')}
+            >
+              <Filter size={15.5} />
+              {hasActiveFilter && (
+                <span
+                  className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full"
+                  style={{ background: 'var(--wb-accent)' }}
+                />
+              )}
+            </button>
           )}
-        </button>
 
-        {/* 3-State Appearance Dropdown */}
-        <div className="relative" ref={appearanceMenuRef}>
           <button
-            onClick={() => setAppearanceMenuOpen((v) => !v)}
-            className="wb-btn w-8 h-8 rounded-ctl flex items-center justify-center shrink-0"
+            onClick={toggleAiPanel}
+            className={`wb-btn h-8 px-2 2xl:px-2.5 rounded-ctl text-[13px] font-medium flex items-center gap-1.5 shrink-0 border ${
+              aiPanelOpen ? 'wb-btn-active' : 'border-transparent'
+            }`}
             style={{
-              color: appearanceMenuOpen ? 'var(--wb-accent)' : 'var(--wb-text-secondary)',
-              background: appearanceMenuOpen ? 'var(--wb-accent-soft)' : undefined
+              color: aiPanelOpen ? 'var(--wb-accent)' : 'var(--wb-text-secondary)'
             }}
-            title={t('titlebar.appearanceTooltip', { mode: appearanceLabel })}
-            aria-label={t('titlebar.appearanceTooltip', { mode: appearanceLabel })}
+            title={t('titlebar.aiAssistantTooltip', { mod: modSymbol })}
           >
-            {appearanceMode === 'system' ? (
-              <Monitor size={16} />
-            ) : workbench === 'light' ? (
-              <Sun size={16} />
-            ) : (
-              <Moon size={16} />
-            )}
+            <Sparkles size={15} />
+            <span className="hidden 2xl:inline">{t('titlebar.aiAssistant')}</span>
           </button>
-          {appearanceMenuOpen &&
-            portalRoot &&
-            menuPos.appearance &&
-            createPortal(
-              <div
-                ref={appearanceDropdownRef}
-                className="fixed w-44 rounded-panel p-1.5 wb-acrylic-menu z-50 mf-animate-in space-y-0.5 overflow-hidden"
-                style={{ top: menuPos.appearance.top, right: menuPos.appearance.right }}
-              >
-                {(
-                  [
-                    { id: 'system', icon: <Monitor size={14} />, label: t('titlebar.appearanceSystem') },
-                    { id: 'light', icon: <Sun size={14} />, label: t('titlebar.appearanceLight') },
-                    { id: 'dark', icon: <Moon size={14} />, label: t('titlebar.appearanceDark') }
-                  ] as Array<{ id: AppearanceMode; icon: React.ReactNode; label: string }>
-                ).map((opt) => {
-                  const active = appearanceMode === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      onClick={() => {
-                        setAppearanceMode(opt.id);
-                        setAppearanceMenuOpen(false);
-                      }}
-                      className="wb-btn w-full px-2.5 py-1.5 rounded-ctl text-[13px] flex items-center justify-between"
-                      style={{
-                        background: active ? 'var(--wb-accent-soft)' : undefined,
-                        color: active ? 'var(--wb-accent)' : 'var(--wb-text)'
-                      }}
-                    >
-                      <span className="flex items-center gap-2">
-                        {opt.icon}
-                        <span>{opt.label}</span>
-                      </span>
-                      {active && <Check size={14} />}
-                    </button>
-                  );
-                })}
-              </div>,
-              portalRoot
-            )}
-        </div>
 
-        {/* Language Quick Switcher */}
-        <div className="relative hidden xl:block" ref={langMenuRef}>
           <button
-            onClick={() => setLangMenuOpen((v) => !v)}
-            className="wb-btn w-8 h-8 rounded-ctl flex items-center justify-center shrink-0"
-            style={{
-              color: langMenuOpen ? 'var(--wb-accent)' : 'var(--wb-text-secondary)',
-              background: langMenuOpen ? 'var(--wb-accent-soft)' : undefined
-            }}
-            title={t('titlebar.languageTooltip', { lang: currentLangLabel })}
-            aria-label={t('titlebar.languageTooltip', { lang: currentLangLabel })}
+            onClick={() => toggleModal('exportCenter')}
+            className={`h-8 px-2.5 rounded-ctl text-[13px] font-medium whitespace-nowrap flex items-center gap-1.5 shrink-0 ${
+              activeModal === 'exportCenter' ? 'wb-btn wb-btn-active border' : 'wb-secondary-btn'
+            }`}
+            title={`${t('titlebar.export')} (${fmtKey('Mod+E')})`}
           >
-            <Globe size={16} />
+            <Download size={15} />
+            <span className="hidden lg:inline">{t('titlebar.export')}</span>
           </button>
-          {langMenuOpen &&
-            portalRoot &&
-            menuPos.lang &&
-            createPortal(
-              <div
-                ref={langDropdownRef}
-                className="fixed w-48 rounded-panel p-1.5 wb-acrylic-menu z-50 mf-animate-in space-y-0.5 overflow-hidden"
-                style={{ top: menuPos.lang.top, right: menuPos.lang.right }}
-              >
-                <button
-                  onClick={() => {
-                    setLocalePreference('system');
-                    setLangMenuOpen(false);
-                  }}
-                  className="wb-btn w-full px-2.5 py-1.5 rounded-ctl text-[13px] flex items-center justify-between"
-                  style={{
-                    background: localePref === 'system' ? 'var(--wb-accent-soft)' : undefined,
-                    color: localePref === 'system' ? 'var(--wb-accent)' : 'var(--wb-text)'
-                  }}
+
+          {/* Consolidated More Menu (Pitch, Zen, Filter, Share, Appearance, Language, Plugins, Shortcuts, Settings) */}
+          <div className="relative" ref={moreMenuRef}>
+            <button
+              onClick={() => setMoreMenuOpen((v) => !v)}
+              className="wb-btn relative w-8 h-8 rounded-ctl flex items-center justify-center shrink-0"
+              style={{
+                color:
+                  moreMenuOpen || hasMoreActiveModal
+                    ? 'var(--wb-accent)'
+                    : 'var(--wb-text-secondary)',
+                background:
+                  moreMenuOpen || hasMoreActiveModal ? 'var(--wb-accent-soft)' : undefined
+              }}
+              title={t('titlebar.moreTooltip')}
+              aria-label={t('titlebar.moreTooltip')}
+              aria-expanded={moreMenuOpen}
+            >
+              <MoreHorizontal size={17} />
+            </button>
+
+            {moreMenuOpen &&
+              portalRoot &&
+              menuPos.more &&
+              createPortal(
+                <div
+                  ref={moreDropdownRef}
+                  className="fixed w-[272px] rounded-panel p-1.5 wb-acrylic-menu z-50 mf-animate-in space-y-0.5 overflow-hidden"
+                  style={{ top: menuPos.more.top, right: menuPos.more.right }}
                 >
-                  <span className="flex items-center gap-2">
-                    <Monitor size={14} />
-                    <span>{t('titlebar.languageSystem')}</span>
-                  </span>
-                  {localePref === 'system' && <Check size={14} />}
-                </button>
-                <div className="h-px my-1" style={{ background: 'var(--wb-border)' }} />
-                {LOCALE_OPTIONS.map((opt) => {
-                  const active = localePref === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      onClick={() => {
-                        setLocalePreference(opt.id);
-                        setLangMenuOpen(false);
-                      }}
-                      className="wb-btn w-full px-2.5 py-1.5 rounded-ctl text-[13px] flex items-center justify-between"
-                      style={{
-                        background: active ? 'var(--wb-accent-soft)' : undefined,
-                        color: active ? 'var(--wb-accent)' : 'var(--wb-text)'
-                      }}
+                  {/* Inline 3-State Appearance Switcher */}
+                  <div className="px-2 pt-1 pb-1.5">
+                    <div
+                      className="text-[11px] font-semibold mb-1.5 px-0.5"
+                      style={{ color: 'var(--wb-text-muted)' }}
                     >
-                      <span className="flex items-center gap-2">
-                        <Globe size={14} className="opacity-70" />
-                        <span>{opt.nativeName}</span>
-                      </span>
-                      {active && <Check size={14} />}
-                    </button>
-                  );
-                })}
-              </div>,
-              portalRoot
-            )}
-        </div>
+                      {t('titlebar.moreAppearance')}
+                    </div>
+                    <div className="wb-segmented grid grid-cols-3 gap-0.5 p-0.5 rounded-ctl">
+                      {(
+                        [
+                          { id: 'system', icon: <Monitor size={13} />, label: t('titlebar.appearanceSystem') },
+                          { id: 'light', icon: <Sun size={13} />, label: t('titlebar.appearanceLight') },
+                          { id: 'dark', icon: <Moon size={13} />, label: t('titlebar.appearanceDark') }
+                        ] as Array<{ id: AppearanceMode; icon: React.ReactNode; label: string }>
+                      ).map((opt) => {
+                        const active = appearanceMode === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setAppearanceMode(opt.id)}
+                            className={`h-7 px-1.5 rounded-[6px] text-[11.5px] font-medium flex items-center justify-center gap-1 transition-all cursor-pointer ${
+                              active ? 'wb-segmented-pill-active' : 'hover:opacity-90'
+                            }`}
+                            style={active ? undefined : { color: 'var(--wb-text-secondary)' }}
+                            title={opt.label}
+                          >
+                            {opt.icon}
+                            <span className="truncate">{opt.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
 
-        <button
-          onClick={() => toggleModal('pluginManager')}
-          className="wb-btn w-8 h-8 rounded-ctl hidden 2xl:flex items-center justify-center shrink-0"
-          style={{
-            color:
-              activeModal === 'pluginManager' || openModalWindows.includes('pluginManager')
-                ? 'var(--wb-accent)'
-                : 'var(--wb-text-secondary)',
-            background:
-              activeModal === 'pluginManager' || openModalWindows.includes('pluginManager')
-                ? 'var(--wb-accent-soft)'
-                : undefined
-          }}
-          title={t('titlebar.pluginsTooltip')}
-        >
-          <Puzzle size={16} />
-        </button>
+                  <div className="h-px my-1" style={{ background: 'var(--wb-border)' }} />
 
-        <button
-          onClick={() => toggleModal('settings')}
-          className="wb-btn w-8 h-8 rounded-ctl flex items-center justify-center shrink-0"
-          style={{
-            color:
-              activeModal === 'settings' ||
-              activeModal === 'licenses' ||
-              openModalWindows.includes('settings') ||
-              openModalWindows.includes('licenses')
-                ? 'var(--wb-accent)'
-                : 'var(--wb-text-secondary)',
-            background:
-              activeModal === 'settings' ||
-              activeModal === 'licenses' ||
-              openModalWindows.includes('settings') ||
-              openModalWindows.includes('licenses')
-                ? 'var(--wb-accent-soft)'
-                : undefined
-          }}
-          title={t('titlebar.settingsTooltip', { mod: modSymbol })}
-          aria-label={t('common.settings')}
-        >
-          <Settings size={16} />
-        </button>
+                  {/* View & Workflow Tools */}
+                  <button
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      openPitchMode(0);
+                    }}
+                    className={menuItemClass}
+                  >
+                    <span className="flex items-center gap-2">
+                      <Presentation size={15} className="opacity-70" />
+                      <span>{t('titlebar.morePitch')}</span>
+                    </span>
+                    <span className="text-[11px] font-mono" style={{ color: 'var(--wb-text-muted)' }}>
+                      F5
+                    </span>
+                  </button>
 
-        <div className="h-5 w-px mx-1 shrink-0" style={{ background: 'var(--wb-border)' }} />
+                  <button
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      toggleZenMode();
+                    }}
+                    className={menuItemClass}
+                  >
+                    <span className="flex items-center gap-2">
+                      <Maximize2 size={14.5} className="opacity-70" />
+                      <span>{t('titlebar.moreZen')}</span>
+                    </span>
+                    <span className="text-[11px] font-mono" style={{ color: 'var(--wb-text-muted)' }}>
+                      {fmtKey('Mod+Shift+F')}
+                    </span>
+                  </button>
 
-        <button
-          onClick={() => toggleModal('shareModal')}
-          className="wb-btn w-8 h-8 rounded-ctl flex items-center justify-center shrink-0"
-          style={{
-            color: activeModal === 'shareModal' ? 'var(--wb-accent)' : 'var(--wb-text-secondary)',
-            background: activeModal === 'shareModal' ? 'var(--wb-accent-soft)' : undefined
-          }}
-          title={t('titlebar.shareTooltip')}
-          aria-label={t('titlebar.shareTooltip')}
-        >
-          <Share2 size={16} />
-        </button>
+                  <button
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      setFilterOpen(!filterOpen);
+                    }}
+                    className={menuItemClass}
+                    style={hasActiveFilter ? { color: 'var(--wb-accent)' } : undefined}
+                  >
+                    <span className="flex items-center gap-2">
+                      <Filter size={14.5} className={hasActiveFilter ? '' : 'opacity-70'} />
+                      <span>{t('titlebar.moreFilter')}</span>
+                      {hasActiveFilter && (
+                        <span
+                          className="px-1.5 py-0.5 rounded-chip text-[10px] font-semibold"
+                          style={{ background: 'var(--wb-accent-soft)', color: 'var(--wb-accent)' }}
+                        >
+                          {t('titlebar.filterActiveBadge')}
+                        </span>
+                      )}
+                    </span>
+                    <span className="text-[11px] font-mono" style={{ color: 'var(--wb-text-muted)' }}>
+                      {fmtKey('Mod+Shift+L')}
+                    </span>
+                  </button>
 
-        <button
-          onClick={() => toggleModal('exportCenter')}
-          className={`h-8 px-2.5 rounded-ctl text-[13px] font-medium whitespace-nowrap flex items-center gap-1.5 shrink-0 ${
-            activeModal === 'exportCenter' ? 'wb-btn wb-btn-active border' : 'wb-secondary-btn'
-          }`}
-          title={t('titlebar.export')}
-        >
-          <Download size={15} />
-          <span className="hidden lg:inline">{t('titlebar.export')}</span>
-        </button>
+                  <button
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      toggleModal('shareModal');
+                    }}
+                    className={menuItemClass}
+                  >
+                    <span className="flex items-center gap-2">
+                      <Share2 size={14.5} className="opacity-70" />
+                      <span>{t('titlebar.moreShare')}</span>
+                    </span>
+                  </button>
 
-        <button
-          onClick={() => setInspectorOpen(!inspectorOpen)}
-          className="wb-btn w-8 h-8 rounded-ctl flex items-center justify-center shrink-0"
-          style={{
-            color: inspectorOpen ? 'var(--wb-accent)' : 'var(--wb-text-secondary)',
-            background: inspectorOpen ? 'var(--wb-accent-soft)' : undefined
-          }}
-          title={t('titlebar.inspectorTooltip')}
-        >
-          <PanelRight size={17} />
-        </button>
+                  <div className="h-px my-1" style={{ background: 'var(--wb-border)' }} />
+
+                  {/* Expandable Language Selector */}
+                  <button
+                    type="button"
+                    onClick={() => setLangExpanded((v) => !v)}
+                    className={menuItemClass}
+                  >
+                    <span className="flex items-center gap-2">
+                      <Globe size={15} className="opacity-70" />
+                      <span>{t('titlebar.moreLanguage')}</span>
+                    </span>
+                    <span
+                      className="flex items-center gap-1 text-[11.5px]"
+                      style={{ color: 'var(--wb-text-muted)' }}
+                    >
+                      <span className="max-w-[90px] truncate">{currentLangLabel}</span>
+                      <ChevronDown
+                        size={12.5}
+                        className={`transition-transform duration-150 ${langExpanded ? 'rotate-180' : ''}`}
+                      />
+                    </span>
+                  </button>
+
+                  {langExpanded && (
+                    <div
+                      className="mx-1.5 my-1 p-1 rounded-ctl space-y-0.5 border"
+                      style={{ background: 'var(--wb-well)', borderColor: 'var(--wb-border)' }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setLocalePreference('system');
+                          setMoreMenuOpen(false);
+                        }}
+                        className="wb-btn w-full px-2.5 py-1.5 rounded-ctl text-[12.5px] flex items-center justify-between"
+                        style={{
+                          background: localePref === 'system' ? 'var(--wb-accent-soft)' : undefined,
+                          color: localePref === 'system' ? 'var(--wb-accent)' : 'var(--wb-text)'
+                        }}
+                      >
+                        <span className="flex items-center gap-2">
+                          <Monitor size={13} />
+                          <span>{t('titlebar.languageSystem')}</span>
+                        </span>
+                        {localePref === 'system' && <Check size={13.5} />}
+                      </button>
+                      {LOCALE_OPTIONS.map((opt) => {
+                        const active = localePref === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => {
+                              setLocalePreference(opt.id);
+                              setMoreMenuOpen(false);
+                            }}
+                            className="wb-btn w-full px-2.5 py-1.5 rounded-ctl text-[12.5px] flex items-center justify-between"
+                            style={{
+                              background: active ? 'var(--wb-accent-soft)' : undefined,
+                              color: active ? 'var(--wb-accent)' : 'var(--wb-text)'
+                            }}
+                          >
+                            <span>{opt.nativeName}</span>
+                            {active && <Check size={13.5} />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {/* Plugins, Shortcuts & Settings */}
+                  <button
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      toggleModal('pluginManager');
+                    }}
+                    className={menuItemClass}
+                  >
+                    <span className="flex items-center gap-2">
+                      <Puzzle size={15} className="opacity-70" />
+                      <span>{t('titlebar.pluginsTooltip')}</span>
+                    </span>
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      toggleModal('shortcuts');
+                    }}
+                    className={menuItemClass}
+                  >
+                    <span className="flex items-center gap-2">
+                      <Keyboard size={15} className="opacity-70" />
+                      <span>{t('titlebar.moreShortcuts')}</span>
+                    </span>
+                    <span className="text-[11px] font-mono" style={{ color: 'var(--wb-text-muted)' }}>
+                      {fmtKey('Mod+/')}
+                    </span>
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      toggleModal('settings');
+                    }}
+                    className={menuItemClass}
+                  >
+                    <span className="flex items-center gap-2">
+                      <Settings size={15} className="opacity-70" />
+                      <span>{t('titlebar.menuSettings')}</span>
+                    </span>
+                    <span className="text-[11px] font-mono" style={{ color: 'var(--wb-text-muted)' }}>
+                      {fmtKey('Mod+,')}
+                    </span>
+                  </button>
+                </div>,
+                portalRoot
+              )}
+          </div>
+
+          <div className="h-5 w-px mx-0.5 shrink-0" style={{ background: 'var(--wb-border)' }} />
+
+          <button
+            onClick={() => setInspectorOpen(!inspectorOpen)}
+            className="wb-btn w-8 h-8 rounded-ctl flex items-center justify-center shrink-0"
+            style={{
+              color: inspectorOpen ? 'var(--wb-accent)' : 'var(--wb-text-secondary)',
+              background: inspectorOpen ? 'var(--wb-accent-soft)' : undefined
+            }}
+            title={t('titlebar.inspectorTooltip')}
+            aria-label={t('titlebar.inspectorTooltip')}
+          >
+            <PanelRight size={17} />
+          </button>
 
         {isWinLinuxDesktop && (
           <div

@@ -116,7 +116,7 @@ export const ja: Record<TranslationKey, string> = {
 
   // TitleBar
   'titlebar.toggleWorkspace': 'ワークスペースサイドバーを表示 / 非表示 ({mod}\\)',
-  'titlebar.homeLibrary': 'ドキュメントライブラリ ({mod}⇧H)',
+  'titlebar.homeLibrary': 'ドキュメントライブラリ ({shortcut})',
   'titlebar.fileMenu': 'ファイル',
   'titlebar.menuHome': 'ドキュメントライブラリ',
   'titlebar.menuQuickSwitch': 'ドキュメントを切り替え...',
@@ -182,7 +182,7 @@ export const ja: Record<TranslationKey, string> = {
   'toolbar.undo': '元に戻す',
   'toolbar.redo': 'やり直し',
   'toolbar.aiGenerate': 'AI 生成',
-  'toolbar.aiGenerateTooltip': 'AI でマインドマップを自動生成 ({mod}⇧G)',
+  'toolbar.aiGenerateTooltip': 'AI でマインドマップを自動生成 ({shortcut})',
   'toolbar.aiCopilot': 'AI 助手',
   'toolbar.aiCopilotTooltip': 'AI アシスタントを開く ({mod}J)',
 
@@ -255,7 +255,7 @@ export const ja: Record<TranslationKey, string> = {
 
   // Canvas & Inline & MiniMap
   'canvas.relationBanner': '接続先のトピックをクリックして関連線を完成させてください',
-  'canvas.marqueeReadyBanner': '範囲選択モード：ドラッグして複数選択（Shift / Ctrl / ⌘ で追加、Esc で解除）',
+  'canvas.marqueeReadyBanner': '範囲選択モード：ドラッグして複数選択（Shift / {mod} で追加、Esc で解除）',
   'canvas.marqueeCountBanner': '範囲選択中：{count} 件ヒット（離すと確定、Esc で解除）',
   'canvas.inlineTitleHint': 'Enter で確定、Shift+Enter で改行、Esc でキャンセル',
   'canvas.resizeImageHint': 'ドラッグして画像サイズを変更',
@@ -266,7 +266,7 @@ export const ja: Record<TranslationKey, string> = {
   'minimap.title': 'ミニマップ',
   'minimap.wheelZoom': 'ホイール:拡大縮小',
   'minimap.wheelScroll': 'ホイール:移動',
-  'minimap.wheelTooltip': 'クリックでホイール動作を切り替え（移動 / 拡大縮小）。Ctrl/⌘+ホイールで常時ズーム、Shift+ホイールで横スクロール',
+  'minimap.wheelTooltip': 'クリックでホイール動作を切り替え（移動 / 拡大縮小）。{mod}+ホイールで常時ズーム、Shift+ホイールで横スクロール',
   'minimap.zoomOut': '縮小',
   'minimap.zoomReset': '100% リセット',
   'minimap.zoomIn': '拡大',
@@ -417,8 +417,8 @@ export const ja: Record<TranslationKey, string> = {
   'outline.placeholder': 'トピック内容を入力...',
   'outline.unfoldChild': '子項目を展開',
   'outline.foldChild': '子項目を折りたたむ',
-  'outline.moveUpHint': '上へ移動 (Alt+↑)',
-  'outline.moveDownHint': '下へ移動 (Alt+↓)',
+  'outline.moveUpHint': '上へ移動 ({shortcut})',
+  'outline.moveDownHint': '下へ移動 ({shortcut})',
   'outline.addChild': '子項目',
   'outline.addChildHint': 'サブトピックを追加',
   'outline.guide': 'アウトライン · Enter: 同階層追加 · Tab / Shift+Tab: 字下げ/字上げ · ↑↓: 移動',
@@ -718,7 +718,7 @@ export const ja: Record<TranslationKey, string> = {
   'settings.interactionTitle': '操作と編集',
   'settings.interactionDesc': 'マウスホイール動作、ノードドラッグ分離、ショートカットを設定します',
   'settings.wheelModeLabel': '既定のホイール動作',
-  'settings.wheelModeDesc': 'Ctrl/⌘ + ホイールで拡大縮小、Shift + ホイールで横スクロールできます',
+  'settings.wheelModeDesc': '{mod} + ホイールで拡大縮小、Shift + ホイールで横スクロールできます',
   'settings.wheelScroll': 'スクロール移動',
   'settings.wheelZoom': '直接ズーム',
   'settings.leftDragModeLabel': '左ドラッグのキャンバス操作',
@@ -1065,7 +1065,7 @@ export const ja: Record<TranslationKey, string> = {
   'drill.exit': 'フォーカス終了',
   'drill.exitTooltip': '全体マップ表示に戻る',
 
-  'zen.enterTooltip': 'Zen モード：集中編集 ({mod}⇧F)',
+  'zen.enterTooltip': 'Zen モード：集中編集 ({shortcut})',
   'zen.exit': 'Zen 終了',
   'zen.stats': '{topics} ノード · {chars} 文字',
   'zen.switchTimerMode': 'ストップウォッチ / 25分ポモドーロ切替',
@@ -1166,7 +1166,7 @@ export const ja: Record<TranslationKey, string> = {
   'equation.title': 'LaTeX 数式エディタ',
   'equation.subtitle': '対象トピック：{title}',
   'equation.quickSymbols': 'クイック記号・スニペット',
-  'equation.inputLabel': 'LaTeX 式（⌘/Ctrl + Enter で保存）',
+  'equation.inputLabel': 'LaTeX 式（{shortcut} で保存）',
   'equation.preview': 'ライブプレビュー',
   'equation.emptyPreview': 'LaTeX 式を入力するとここにプレビューが表示されます',
   'equation.presets': 'よく使う数式テンプレート',
@@ -1218,7 +1218,7 @@ export const ja: Record<TranslationKey, string> = {
   'mutations.editTask': 'タスク属性を更新',
   'titlebar.viewGantt': 'ガント',
   'titlebar.viewKanban': 'カンバン',
-  'titlebar.filterTooltip': 'マルチフィルタ・スポットライト ({mod}⇧L)',
+  'titlebar.filterTooltip': 'マルチフィルタ・スポットライト ({shortcut})',
   'inspector.task': 'タスク',
   'canvas.taskHint': 'タスク進捗 {progress}%（クリックで詳細編集）',
 
@@ -1297,7 +1297,7 @@ export const ja: Record<TranslationKey, string> = {
   'comments.resolve': '解決済みにする',
   'comments.reopen': '未解決に戻す',
   'comments.authorPlaceholder': 'お名前',
-  'comments.sendHint': '⌘/Ctrl + Enter で送信',
+  'comments.sendHint': '{shortcut} で送信',
   'comments.inputPlaceholder': 'コメントやレビュー内容を入力...',
   'comments.send': 'コメントを送信',
 
@@ -1653,5 +1653,23 @@ export const ja: Record<TranslationKey, string> = {
   'security.auditStatusFailure': '失敗',
   'security.auditExportBtn': 'JSON 出力',
   'security.auditCountLabel': '最新 {shown} 件を表示（全 {total} 件一致）',
-  'security.auditEmpty': '一致する監査ログはありません'
+  'security.auditEmpty': '一致する監査ログはありません',
+
+  // Close App Guard & TitleBar More Menu
+  'unsaved.actionCloseApp': 'アプリを閉じる',
+  'unsaved.closeBody': '閉じる前に現在のマインドマップの変更を保存しますか？「保存せずに閉じる」を選ぶと前回保存以降の編集内容が失われます。',
+  'unsaved.discardAndClose': '保存せずに閉じる',
+  'unsaved.saveAndClose': '保存して閉じる',
+  'titlebar.moreTooltip': 'その他のツールと設定',
+  'titlebar.morePitch': 'ピッチモード',
+  'titlebar.moreZen': 'Zen モード',
+  'titlebar.moreFilter': 'フィルタ・スポットライト',
+  'titlebar.moreShare': '共有と埋め込み',
+  'titlebar.moreAppearance': '外観',
+  'titlebar.moreLanguage': '言語',
+  'titlebar.moreShortcuts': 'キーボードショートカット',
+  'titlebar.filterActiveBadge': '適用中',
+  'home.clearRecents': '履歴をクリア',
+  'home.removeRecentTooltip': '履歴から削除',
+  'toasts.recentsCleared': '最近のファイル履歴をクリアしました'
 };

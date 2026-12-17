@@ -19,6 +19,7 @@ import {
 import type { TaskStatus } from '../../core/model/types';
 import { useUIStore } from '../../store/useUIStore';
 import { getActiveSheetFromWorkbook, useWorkbookStore } from '../../store/useWorkbookStore';
+import { SelectControl } from '../common/SelectControl';
 
 const STATUS_PILLS: Array<{ id: TaskStatus; color: string }> = [
   { id: 'todo', color: '#64748b' },
@@ -265,18 +266,17 @@ export const FilterBar: React.FC = () => {
           style={{ borderColor: 'var(--wb-border)' }}
         >
           {facets.assignees.length > 0 && (
-            <select
+            <SelectControl
               value={filterCriteria.assignee || ''}
-              onChange={(e) => setFilterCriteria({ assignee: e.target.value || undefined })}
-              className="wb-select h-6 px-2 text-[11.5px] max-w-[130px]"
-            >
-              <option value="">{t('filter.allAssignees')}</option>
-              {facets.assignees.map((a) => (
-                <option key={a} value={a}>
-                  {a}
-                </option>
-              ))}
-            </select>
+              onChange={(val) => setFilterCriteria({ assignee: val || undefined })}
+              className="h-6 px-2 text-[11.5px] max-w-[140px]"
+              ariaLabel={t('filter.allAssignees')}
+              menuMinWidth={140}
+              options={[
+                { value: '', label: t('filter.allAssignees') },
+                ...facets.assignees.map((a) => ({ value: a, label: a }))
+              ]}
+            />
           )}
           {facets.labels.map((lb) => {
             const isOn = Boolean(filterCriteria.labels?.includes(lb));

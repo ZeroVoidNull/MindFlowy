@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme, screen } from 'electron';
+import { app, BrowserWindow, ipcMain, nativeTheme, screen } from 'electron';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { registerAIHandlers } from './ipc/aiHandlers';
@@ -20,46 +20,9 @@ let mainWindow: BrowserWindow | null = null;
 let pendingOpenFile: string | null = null;
 let pendingDeepLink: string | null = null;
 let allowWindowClose = false;
+let quitRequested = false;
 let currentLocale: ElectronLocaleId = 'zh-CN';
 const windowManager = new ModalWindowManager(() => mainWindow);
-
-const CLOSE_DIALOG_STRINGS: Record<
-  ElectronLocaleId,
-  { save: string; discard: string; cancel: string; title: string; message: string; detail: string }
-> = {
-  'zh-CN': {
-    save: '保存并关闭',
-    discard: '不保存直接关闭',
-    cancel: '取消',
-    title: '未保存的更改',
-    message: '当前思维导图有未保存的更改，是否在关闭前保存？',
-    detail: '选择“不保存直接关闭”将丢失自上次保存以来的修改。'
-  },
-  en: {
-    save: 'Save & Close',
-    discard: 'Discard & Close',
-    cancel: 'Cancel',
-    title: 'Unsaved Changes',
-    message: 'The current mind map has unsaved changes. Save before closing?',
-    detail: 'Choosing "Discard & Close" will permanently lose modifications made since your last save.'
-  },
-  'zh-TW': {
-    save: '儲存並關閉',
-    discard: '不儲存直接關閉',
-    cancel: '取消',
-    title: '未儲存的變更',
-    message: '目前心智圖有未儲存的變更，是否在關閉前儲存？',
-    detail: '選擇「不儲存直接關閉」將遺失自上次儲存以來的修改。'
-  },
-  ja: {
-    save: '保存して閉じる',
-    discard: '保存せずに閉じる',
-    cancel: 'キャンセル',
-    title: '未保存の変更',
-    message: '現在のマインドマップには未保存の変更があります。閉じる前に保存しますか？',
-    detail: '「保存せずに閉じる」を選択すると、前回の保存以降の編集内容が失われます。'
-  }
-};
 
 function isUsableWindow(win: BrowserWindow | null | undefined): win is BrowserWindow {
   return Boolean(win && !win.isDestroyed());
@@ -310,40 +273,31 @@ if (!gotLock) {
       }
     });
 
+    app.on('before-quit', () => {
+      quitRequested = true;
+    });
+
+    ipcMain.handle('win:focus-main', () => {
+      if (!isUsableWindow(mainWindow)) return;
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+    });
+
+    ipcMain.handle('app:cancel-close', () => {
+      quitRequested = false;
+    });
+
     ipcMain.handle('app:force-close', () => {
       if (!isUsableWindow(mainWindow)) return;
       allowWindowClose = true;
+      windowManager.closeAllModalWindows();
+      const shouldQuit = quitRequested;
+      quitRequested = false;
       mainWindow.close();
-    });
-
-    ipcMain.handle('app:confirm-close', async (_evt, isDirty: boolean): Promise<'save' | 'discard' | 'cancel'> => {
-      if (!isUsableWindow(mainWindow)) return 'cancel';
-      const targetWin = mainWindow;
-      if (!isDirty) {
-        allowWindowClose = true;
-        targetWin.close();
-        return 'discard';
+      if (shouldQuit) {
+        app.quit();
       }
-      const d = CLOSE_DIALOG_STRINGS[currentLocale] || CLOSE_DIALOG_STRINGS['zh-CN'];
-      const res = await dialog.showMessageBox(targetWin, {
-        type: 'warning',
-        buttons: [d.save, d.discard, d.cancel],
-        defaultId: 0,
-        cancelId: 2,
-        title: d.title,
-        message: d.message,
-        detail: d.detail
-      });
-      if (!isUsableWindow(targetWin)) return 'cancel';
-      if (res.response === 0) {
-        return 'save';
-      }
-      if (res.response === 1) {
-        allowWindowClose = true;
-        targetWin.close();
-        return 'discard';
-      }
-      return 'cancel';
     });
 
     createWindow();

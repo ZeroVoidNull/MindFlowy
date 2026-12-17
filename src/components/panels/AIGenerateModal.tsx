@@ -16,6 +16,7 @@ import { isAIConfigReady, useAIStore } from '../../store/useAIStore';
 import { useUIStore } from '../../store/useUIStore';
 import { FluidSegmentedControl } from '../common/FluidSegmentedControl';
 import { ModalFooter, ModalHeader, ModalShell } from '../common/ModalShell';
+import { SelectControl } from '../common/SelectControl';
 
 const STRUCTURE_CHOICES: StructureType[] = [
   'mind-map',
@@ -244,33 +245,36 @@ export const AIGenerateModal: React.FC = () => {
               <label className="text-[12px] font-semibold block mb-1.5" style={{ color: 'var(--wb-text-secondary)' }}>
                 {t('ai.genStructureLabel')}
               </label>
-              <select
+              <SelectControl
                 value={structure}
-                onChange={(e) => setStructure(e.target.value as StructureType | 'auto')}
-                className="wb-select w-full h-9 pl-3 text-[13px]"
-              >
-                <option value="auto">{t('ai.genStructureAuto')}</option>
-                {STRUCTURE_CHOICES.map((st) => (
-                  <option key={st} value={st}>
-                    {getLocalizedStructureName(st)}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => setStructure(val as StructureType | 'auto')}
+                className="w-full h-9 text-[13px]"
+                ariaLabel={t('ai.genStructureLabel')}
+                options={[
+                  { value: 'auto', label: t('ai.genStructureAuto') },
+                  ...STRUCTURE_CHOICES.map((st) => ({
+                    value: st,
+                    label: getLocalizedStructureName(st)
+                  }))
+                ]}
+              />
             </div>
 
             <div>
               <label className="text-[12px] font-semibold block mb-1.5" style={{ color: 'var(--wb-text-secondary)' }}>
                 {t('ai.genDepthLabel')}
               </label>
-              <select
-                value={depth}
-                onChange={(e) => setDepth(Number(e.target.value) as 2 | 3 | 4)}
-                className="wb-select w-full h-9 pl-3 text-[13px]"
-              >
-                <option value={2}>{t('ai.genDepth2')}</option>
-                <option value={3}>{t('ai.genDepth3')}</option>
-                <option value={4}>{t('ai.genDepth4')}</option>
-              </select>
+              <SelectControl
+                value={String(depth)}
+                onChange={(val) => setDepth(Number(val) as 2 | 3 | 4)}
+                className="w-full h-9 text-[13px]"
+                ariaLabel={t('ai.genDepthLabel')}
+                options={[
+                  { value: '2', label: t('ai.genDepth2') },
+                  { value: '3', label: t('ai.genDepth3') },
+                  { value: '4', label: t('ai.genDepth4') }
+                ]}
+              />
             </div>
           </div>
 

@@ -20,6 +20,7 @@ import {
 import { useI18n } from '../../core/i18n';
 import { findTopicWithParent } from '../../core/model/treeUtils';
 import { computeLayoutInsets } from '../../core/ui/panelLayout';
+import { formatShortcutLabel, getModPrefix } from '../../hooks/useKeyboardShortcuts';
 import { useWindowWidth } from '../../hooks/useWindowWidth';
 import { usePluginStore } from '../../store/usePluginStore';
 import { useUIStore } from '../../store/useUIStore';
@@ -112,7 +113,7 @@ export const Toolbar: React.FC = () => {
   const hasSummary = Boolean(
     summaryTargetParent?.summaries && summaryTargetParent.summaries.length > 0
   );
-  const modSymbol = osPlatform === 'darwin' ? '⌘' : 'Ctrl+';
+  const modSymbol = getModPrefix(osPlatform);
   const insets = computeLayoutInsets(
     {
       workspaceSidebarOpen,
@@ -240,14 +241,14 @@ export const Toolbar: React.FC = () => {
           <ToolBtn
             icon={<Undo2 size={19} />}
             label={t('toolbar.undo')}
-            title={`${t('toolbar.undo')} (${modSymbol}Z)`}
+            title={`${t('toolbar.undo')} (${formatShortcutLabel('Mod+Z', osPlatform)})`}
             disabled={!canUndo}
             onClick={undo}
           />
           <ToolBtn
             icon={<Redo2 size={19} />}
             label={t('toolbar.redo')}
-            title={`${t('toolbar.redo')} (${modSymbol}⇧Z)`}
+            title={`${t('toolbar.redo')} (${formatShortcutLabel('Mod+Redo', osPlatform)})`}
             disabled={!canRedo}
             onClick={redo}
           />
@@ -257,7 +258,9 @@ export const Toolbar: React.FC = () => {
           <ToolBtn
             icon={<Wand2 size={19} />}
             label={t('toolbar.aiGenerate')}
-            title={t('toolbar.aiGenerateTooltip', { mod: modSymbol })}
+            title={t('toolbar.aiGenerateTooltip', {
+              shortcut: formatShortcutLabel('Mod+Shift+G', osPlatform)
+            })}
             onClick={() => openModal('aiGenerate')}
           />
           <ToolBtn

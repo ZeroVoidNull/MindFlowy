@@ -12,8 +12,8 @@ import {
 } from '../core/markers/customMarkerStore';
 import {
   createDefaultSheet,
+  createEmptyWorkbook,
   createTopic,
-  createWorkbookFromTemplate,
   makeId
 } from '../core/model/factory';
 import {
@@ -51,6 +51,64 @@ import { useUIStore } from './useUIStore';
 import { useWorkspaceStore } from './useWorkspaceStore';
 
 const AUTOSAVE_DRAFT_KEY = 'mf_autosave_draft_v1';
+const LAST_OPENED_FILE_KEY = 'mf_last_opened_file_v1';
+
+export interface LastOpenedFileRecord {
+  filePath: string;
+  scope: 'local' | 'remote';
+  serverId?: string;
+  spaceId?: string | null;
+  updatedAt: string;
+}
+
+function readLastOpenedFile(): LastOpenedFileRecord | null {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    const raw = localStorage.getItem(LAST_OPENED_FILE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<LastOpenedFileRecord>;
+    if (parsed && typeof parsed.filePath === 'string' && parsed.filePath.trim()) {
+      return {
+        filePath: parsed.filePath,
+        scope: parsed.scope === 'remote' ? 'remote' : 'local',
+        serverId: typeof parsed.serverId === 'string' ? parsed.serverId : undefined,
+        spaceId: parsed.spaceId ?? null,
+        updatedAt:
+          typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString()
+      };
+    }
+  } catch {
+    // ignore corrupted record
+  }
+  return null;
+}
+
+function writeLastOpenedFile(record: LastOpenedFileRecord | null): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    if (!record) {
+      localStorage.removeItem(LAST_OPENED_FILE_KEY);
+    } else {
+      localStorage.setItem(LAST_OPENED_FILE_KEY, JSON.stringify(record));
+    }
+  } catch {
+    // ignore quota error
+  }
+}
+
+function clearUnsavedDraft(): void {
+  if (draftSaveTimer) {
+    clearTimeout(draftSaveTimer);
+    draftSaveTimer = null;
+  }
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(AUTOSAVE_DRAFT_KEY);
+    }
+  } catch {
+    // ignore
+  }
+}
 
 const commandManager = new CommandManager<Workbook>(150);
 const workbookListeners = new Map<'change' | 'selectionChange' | 'sheetChange', Set<() => void>>();
@@ -285,17 +343,23 @@ interface WorkbookState {
   createManualSnapshot: () => void;
   restoreFromSnapshotXml: (xmlContent: string, docTitle: string, filePath?: string) => void;
   restoreDraftIfAvailable: () => boolean;
+  restoreStartupSession: () => Promise<'draft' | 'last-file' | 'library'>;
   openWorkbookFromPicker: () => Promise<boolean>;
-  openWorkspaceFile: (targetPath: string, spaceIdOverride?: string | null) => Promise<boolean>;
+  openWorkspaceFile: (
+    targetPath: string,
+    spaceIdOverride?: string | null,
+    opts?: { silent?: boolean; forceLocal?: boolean }
+  ) => Promise<boolean>;
   openWorkbookFromBytes: (
     data: Uint8Array | string,
     fileName: string,
     filePath?: string,
-    origin?: DocOriginInfo
+    origin?: DocOriginInfo,
+    opts?: { silent?: boolean }
   ) => Promise<void>;
 }
 
-const initialWorkbook = createWorkbookFromTemplate('product-roadmap');
+const initialWorkbook = createEmptyWorkbook(t('defaults.centralTopic'));
 const initialSheet = getActiveSheetFromWorkbook(initialWorkbook);
 
 function scheduleDraftAndAutoSave(get: () => WorkbookState): void {
@@ -304,12 +368,17 @@ function scheduleDraftAndAutoSave(get: () => WorkbookState): void {
     try {
       if (typeof localStorage !== 'undefined') {
         const s = get();
+        if (!s.dirty) {
+          localStorage.removeItem(AUTOSAVE_DRAFT_KEY);
+          return;
+        }
         localStorage.setItem(
           AUTOSAVE_DRAFT_KEY,
           JSON.stringify({
             workbook: s.workbook,
             docTitle: s.docTitle,
             dirty: s.dirty,
+            docOrigin: s.docOrigin,
             savedAt: new Date().toISOString()
           })
         );
@@ -338,7 +407,7 @@ function scheduleDraftAndAutoSave(get: () => WorkbookState): void {
 
 export const useWorkbookStore = create<WorkbookState>((set, get) => ({
   workbook: initialWorkbook,
-  docTitle: '产品研发规划',
+  docTitle: t('defaults.untitledMap'),
   dirty: false,
   lastSavedAt: null,
   docOrigin: { scope: 'local' },
@@ -1678,7 +1747,16 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
     useUIStore.getState().setDrillRootTopicId(null);
     emitWorkbookEvent('change');
     emitWorkbookEvent('sheetChange');
-    scheduleDraftAndAutoSave(get);
+    clearUnsavedDraft();
+    if (wb.filePath && wb.filePath.trim()) {
+      writeLastOpenedFile({
+        filePath: wb.filePath,
+        scope: resolvedOrigin.scope,
+        serverId: resolvedOrigin.serverId,
+        spaceId: resolvedOrigin.spaceId ?? null,
+        updatedAt: new Date().toISOString()
+      });
+    }
   },
 
   saveWorkbook: async (saveAs = false, opts) => {
@@ -1885,6 +1963,16 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
         pendingConflict: null,
         workbook: updatedWb
       });
+      clearUnsavedDraft();
+      if (updatedWb.filePath && updatedWb.filePath.trim()) {
+        writeLastOpenedFile({
+          filePath: updatedWb.filePath,
+          scope: nextOrigin.scope,
+          serverId: nextOrigin.serverId,
+          spaceId: nextOrigin.spaceId ?? null,
+          updatedAt: nowIso
+        });
+      }
 
       useWorkspaceStore.getState().recordSnapshot(updatedWb, nextTitle, xml);
       void useWorkspaceStore.getState().refreshWorkspace();
@@ -2010,16 +2098,76 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
         workbook?: Workbook;
         docTitle?: string;
         dirty?: boolean;
+        docOrigin?: DocOriginInfo;
       };
-      if (parsed?.workbook && Array.isArray(parsed.workbook.sheets) && parsed.workbook.sheets.length > 0) {
-        get().loadWorkbook(parsed.workbook, parsed.docTitle);
-        set({ dirty: Boolean(parsed.dirty) });
+      if (
+        parsed?.dirty &&
+        parsed.workbook &&
+        Array.isArray(parsed.workbook.sheets) &&
+        parsed.workbook.sheets.length > 0
+      ) {
+        get().loadWorkbook(parsed.workbook, parsed.docTitle, parsed.docOrigin);
+        set({ dirty: true });
         return true;
       }
     } catch {
       // ignore corrupted draft
     }
     return false;
+  },
+
+  restoreStartupSession: async () => {
+    // 1. Always preserve unsaved edits if the previous session closed with a dirty draft
+    if (get().restoreDraftIfAvailable()) {
+      return 'draft';
+    }
+
+    const adapter = getPlatformAdapter();
+    const remoteState = useRemoteServerStore.getState();
+
+    // 2. Try reopening the explicitly remembered last opened file
+    const lastRecord = readLastOpenedFile();
+    if (lastRecord) {
+      if (lastRecord.scope === 'remote') {
+        const canOpenRemote =
+          adapter.kind === 'server'
+            ? remoteState.connectionStatus === 'connected'
+            : adapter.kind === 'electron' &&
+              useUIStore.getState().accountFeaturesEnabled &&
+              remoteState.isRemoteConnected() &&
+              (!lastRecord.serverId || remoteState.activeServerId === lastRecord.serverId);
+        if (canOpenRemote) {
+          if (adapter.kind === 'electron' && remoteState.activeWorkspaceScope !== 'remote') {
+            remoteState.setActiveWorkspaceScope('remote');
+          }
+          const opened = await get().openWorkspaceFile(lastRecord.filePath, lastRecord.spaceId, {
+            silent: true
+          });
+          if (opened) return 'last-file';
+        }
+      } else {
+        const opened = await get().openWorkspaceFile(lastRecord.filePath, undefined, {
+          silent: true,
+          forceLocal: true
+        });
+        if (opened) return 'last-file';
+      }
+      // Last opened file no longer exists or is inaccessible -> clear stale pointer
+      writeLastOpenedFile(null);
+    }
+
+    // 3. Fallback for existing users upgrading without LAST_OPENED_FILE_KEY: try most recent file
+    const recentFiles = useWorkspaceStore.getState().recentFiles;
+    if (recentFiles.length > 0) {
+      const opened = await get().openWorkspaceFile(recentFiles[0], undefined, {
+        silent: true,
+        forceLocal: adapter.kind === 'electron'
+      });
+      if (opened) return 'last-file';
+    }
+
+    // 4. First launch or no valid recent file -> open Document Library
+    return 'library';
   },
 
   openWorkbookFromPicker: async () => {
@@ -2034,10 +2182,11 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
     return true;
   },
 
-  openWorkspaceFile: async (targetPath, spaceIdOverride) => {
+  openWorkspaceFile: async (targetPath, spaceIdOverride, opts) => {
     const adapter = getPlatformAdapter();
     const remoteState = useRemoteServerStore.getState();
     const isDesktopRemote =
+      !opts?.forceLocal &&
       adapter.kind === 'electron' &&
       remoteState.activeWorkspaceScope === 'remote' &&
       remoteState.isRemoteConnected();
@@ -2057,15 +2206,21 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
           effectiveSpaceId
         );
         const fileName = targetPath.split('/').pop() || targetPath;
-        await get().openWorkbookFromBytes(data, fileName, targetPath, {
-          scope: 'remote',
-          serverId: profile?.id,
-          serverName: profile?.name,
-          spaceId: effectiveSpaceId,
-          spaceName: teamSpace?.name,
-          readOnly: canWrite === false || (teamSpace ? !teamSpace.canWrite : false),
-          etag
-        });
+        await get().openWorkbookFromBytes(
+          data,
+          fileName,
+          targetPath,
+          {
+            scope: 'remote',
+            serverId: profile?.id,
+            serverName: profile?.name,
+            spaceId: effectiveSpaceId,
+            spaceName: teamSpace?.name,
+            readOnly: canWrite === false || (teamSpace ? !teamSpace.canWrite : false),
+            etag
+          },
+          { silent: opts?.silent }
+        );
         void useWorkspaceStore.getState().refreshWorkspace();
         useUIStore.getState().closeAllModals();
         return true;
@@ -2096,7 +2251,8 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
               readOnly: res.canWrite === false || (teamSpace ? !teamSpace.canWrite : false),
               etag: res.etag
             }
-          : { scope: 'local' }
+          : { scope: 'local' },
+        { silent: opts?.silent }
       );
       await adapter.addRecentFile(res.filePath || targetPath);
       void useWorkspaceStore.getState().refreshWorkspace();
@@ -2104,18 +2260,20 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
       ui.closeAllModals();
       return true;
     } catch (err) {
-      useUIStore
-        .getState()
-        .showToast(
-          t('toasts.openFailed', {
-            err: err instanceof Error ? err.message : String(err)
-          })
-        );
+      if (!opts?.silent) {
+        useUIStore
+          .getState()
+          .showToast(
+            t('toasts.openFailed', {
+              err: err instanceof Error ? err.message : String(err)
+            })
+          );
+      }
       return false;
     }
   },
 
-  openWorkbookFromBytes: async (data, fileName, filePath, origin) => {
+  openWorkbookFromBytes: async (data, fileName, filePath, origin, opts) => {
     const textProbe = typeof data === 'string' ? data : new TextDecoder().decode(data);
     if (fileName.toLowerCase().endsWith('.mfenc') || isEncryptedMindFlowyEnvelope(textProbe)) {
       let hint: string | undefined;
@@ -2138,6 +2296,8 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
     get().loadWorkbook(wb, fileName.replace(/\.[^.]+$/, ''), origin);
     const ui = useUIStore.getState();
     ui.closeAllModals();
-    ui.showToast(t('toasts.fileOpened', { name: fileName }));
+    if (!opts?.silent) {
+      ui.showToast(t('toasts.fileOpened', { name: fileName }));
+    }
   }
 }));

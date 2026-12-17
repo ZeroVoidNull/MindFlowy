@@ -251,7 +251,7 @@ export const App: React.FC = () => {
     const cleanupFns: Array<() => void> = [];
 
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (window.electronAPI) return; // Handled by Electron native close dialog
+      if (window.electronAPI) return; // Handled by Electron app:before-close + in-app UnsavedGuardModal
       if (useWorkbookStore.getState().dirty) {
         e.preventDefault();
         e.returnValue = '';
@@ -260,55 +260,17 @@ export const App: React.FC = () => {
     window.addEventListener('beforeunload', onBeforeUnload);
     cleanupFns.push(() => window.removeEventListener('beforeunload', onBeforeUnload));
 
+    let openedFromExternal = false;
+    const webQueryOpen =
+      typeof window !== 'undefined' && !window.electronAPI
+        ? parseWebQueryOpenParams(window.location.search)
+        : null;
+
     const boot = async () => {
       const adapter = await initPlatformAdapter();
       useUIStore.getState().setPlatformInfo(adapter.kind, adapter.osPlatform);
 
-      // Handle Self-Hosted Web OIDC/SSO callback ticket (?mf_sso_ticket=...)
-      if (adapter.kind === 'server' && typeof window !== 'undefined') {
-        const ssoTicket = parseWebSsoTicket(window.location.search);
-        if (ssoTicket) {
-          const cleanUrl = `${window.location.pathname}${window.location.hash}`;
-          window.history.replaceState({}, '', cleanUrl);
-          const ssoRes = await useRemoteServerStore.getState().webCompleteSsoTicket(ssoTicket);
-          if (ssoRes.ok) {
-            useUIStore.getState().showToast(t('toasts.authSuccess'));
-          } else if (ssoRes.requires2FA) {
-            useUIStore.getState().openModal('authModal');
-          } else if (ssoRes.error) {
-            useUIStore.getState().showToast(ssoRes.error);
-          }
-        }
-      }
-
-      await useRemoteServerStore.getState().initRemoteState();
-
-      // Auto-enable account features for existing Desktop users who already saved server profiles
-      if (adapter.kind === 'electron' && typeof localStorage !== 'undefined') {
-        const explicitPref = localStorage.getItem('mf_account_features_enabled');
-        if (explicitPref === null && useRemoteServerStore.getState().profiles.length > 0) {
-          useUIStore.getState().setAccountFeaturesEnabled(true);
-        } else if (!useUIStore.getState().accountFeaturesEnabled) {
-          useRemoteServerStore.getState().setActiveWorkspaceScope('local');
-        }
-      }
-
-      const remoteStatus = useRemoteServerStore.getState().connectionStatus;
-
-      if (adapter.kind === 'server' && (remoteStatus === 'auth_required' || adapter.isAuthRequired?.())) {
-        useUIStore.getState().openModal('authModal');
-      }
-      if (adapter.kind === 'server' && remoteStatus === 'connected') {
-        void useAIStore.getState().loadServerAIConfig();
-      }
-
-      await useMarkerStore.getState().loadFromPlatform();
-      await usePluginStore.getState().bootPlugins();
-      await useWorkspaceStore.getState().refreshWorkspace();
-      await useWorkspaceStore.getState().refreshSnapshots();
-      useWorkbookStore.getState().restoreDraftIfAvailable();
-
-      // Wire Electron Menu & Lifecycle Events
+      // Wire Electron Menu & Lifecycle Events early so startup file/deep-link events are never missed
       const api = window.electronAPI;
       if (api) {
         const uiSnap = useUIStore.getState();
@@ -333,6 +295,7 @@ export const App: React.FC = () => {
                 api.onDeepLink((rawUrl) => {
                   const target = parseMindFlowyDeepLink(rawUrl);
                   if (!target) return;
+                  if (target.action !== 'sso') openedFromExternal = true;
                   void (async () => {
                     if (!useUIStore.getState().accountFeaturesEnabled) {
                       useUIStore.getState().setAccountFeaturesEnabled(true);
@@ -559,17 +522,36 @@ export const App: React.FC = () => {
                 })
               ]
             : []),
-          api.onBeforeClose(async () => {
+          api.onBeforeClose(() => {
             const wb = useWorkbookStore.getState();
-            const choice = await api.confirmClose(wb.dirty);
-            if (choice === 'save') {
-              const saved = await wb.saveWorkbook(false);
-              if (saved) {
-                await api.forceClose();
-              }
+            if (!wb.dirty) {
+              void api.forceClose();
+              return;
             }
+            const ui = useUIStore.getState();
+            if (ui.pitchModeOpen) {
+              ui.closePitchMode();
+            }
+            void api.focusMainWindow?.();
+            if (ui.activeModal === 'unsavedGuard' && ui.pendingDirtyAction?.variant === 'close') {
+              return;
+            }
+            ui.requestWithDirtyGuard(
+              true,
+              t('unsaved.actionCloseApp'),
+              async () => {
+                await api.forceClose();
+              },
+              {
+                variant: 'close',
+                onCancel: () => {
+                  void api.cancelClose?.();
+                }
+              }
+            );
           }),
           api.onOpenFile((filePath) => {
+            openedFromExternal = true;
             const wb = useWorkbookStore.getState();
             const ui = useUIStore.getState();
             const name = filePath.split(/[/\\]/).pop() || 'document.mm';
@@ -631,12 +613,32 @@ export const App: React.FC = () => {
               case 'file:export':
                 ui.openModal('exportCenter');
                 break;
-              case 'edit:undo':
-                wb.undo();
+              case 'edit:undo': {
+                const active = document.activeElement;
+                const isEditingText =
+                  active instanceof HTMLInputElement ||
+                  active instanceof HTMLTextAreaElement ||
+                  (active instanceof HTMLElement && active.isContentEditable);
+                if (isEditingText) {
+                  document.execCommand?.('undo');
+                } else {
+                  wb.undo();
+                }
                 break;
-              case 'edit:redo':
-                wb.redo();
+              }
+              case 'edit:redo': {
+                const active = document.activeElement;
+                const isEditingText =
+                  active instanceof HTMLInputElement ||
+                  active instanceof HTMLTextAreaElement ||
+                  (active instanceof HTMLElement && active.isContentEditable);
+                if (isEditingText) {
+                  document.execCommand?.('redo');
+                } else {
+                  wb.redo();
+                }
                 break;
+              }
               case 'edit:search':
                 ui.setSearchOpen(true);
                 break;
@@ -702,6 +704,65 @@ export const App: React.FC = () => {
             }
           })
         );
+      }
+
+      // Handle Self-Hosted Web OIDC/SSO callback ticket (?mf_sso_ticket=...)
+      if (adapter.kind === 'server' && typeof window !== 'undefined') {
+        const ssoTicket = parseWebSsoTicket(window.location.search);
+        if (ssoTicket) {
+          const cleanUrl = `${window.location.pathname}${window.location.hash}`;
+          window.history.replaceState({}, '', cleanUrl);
+          const ssoRes = await useRemoteServerStore.getState().webCompleteSsoTicket(ssoTicket);
+          if (ssoRes.ok) {
+            useUIStore.getState().showToast(t('toasts.authSuccess'));
+          } else if (ssoRes.requires2FA) {
+            useUIStore.getState().openModal('authModal');
+          } else if (ssoRes.error) {
+            useUIStore.getState().showToast(ssoRes.error);
+          }
+        }
+      }
+
+      await useRemoteServerStore.getState().initRemoteState();
+
+      // Auto-enable account features for existing Desktop users who already saved server profiles
+      if (adapter.kind === 'electron' && typeof localStorage !== 'undefined') {
+        const explicitPref = localStorage.getItem('mf_account_features_enabled');
+        if (explicitPref === null && useRemoteServerStore.getState().profiles.length > 0) {
+          useUIStore.getState().setAccountFeaturesEnabled(true);
+        } else if (!useUIStore.getState().accountFeaturesEnabled) {
+          useRemoteServerStore.getState().setActiveWorkspaceScope('local');
+        }
+      }
+
+      const remoteStatus = useRemoteServerStore.getState().connectionStatus;
+
+      if (adapter.kind === 'server' && (remoteStatus === 'auth_required' || adapter.isAuthRequired?.())) {
+        useUIStore.getState().openModal('authModal');
+      }
+      if (adapter.kind === 'server' && remoteStatus === 'connected') {
+        void useAIStore.getState().loadServerAIConfig();
+      }
+
+      await useMarkerStore.getState().loadFromPlatform();
+      await usePluginStore.getState().bootPlugins();
+      await useWorkspaceStore.getState().refreshWorkspace();
+      await useWorkspaceStore.getState().refreshSnapshots();
+
+      // Restore unsaved draft or last opened file; otherwise open the Document Library instead of a sample doc
+      if (
+        !openedFromExternal &&
+        !webQueryOpen?.filePath &&
+        useUIStore.getState().activeModal === 'none'
+      ) {
+        const outcome = await useWorkbookStore.getState().restoreStartupSession();
+        if (
+          outcome === 'library' &&
+          !openedFromExternal &&
+          useUIStore.getState().activeModal === 'none'
+        ) {
+          useUIStore.getState().openModal('home', { inline: true });
+        }
       }
     };
 

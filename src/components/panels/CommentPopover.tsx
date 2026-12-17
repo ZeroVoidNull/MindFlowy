@@ -3,6 +3,7 @@ import { CheckCircle2, Circle, MessageSquare, Send, Trash2, X } from 'lucide-rea
 import { useI18n } from '../../core/i18n';
 import { findTopicWithParent } from '../../core/model/treeUtils';
 import { computeLayoutInsets } from '../../core/ui/panelLayout';
+import { formatShortcutLabel, isPrimaryModKey } from '../../hooks/useKeyboardShortcuts';
 import { useWindowWidth } from '../../hooks/useWindowWidth';
 import { useUIStore } from '../../store/useUIStore';
 import { getActiveSheetFromWorkbook, useWorkbookStore } from '../../store/useWorkbookStore';
@@ -17,6 +18,7 @@ export const CommentPopover: React.FC = () => {
   const inspectorWidth = useUIStore((s) => s.inspectorWidth);
   const aiPanelOpen = useUIStore((s) => s.aiPanelOpen);
   const aiPanelWidth = useUIStore((s) => s.aiPanelWidth);
+  const osPlatform = useUIStore((s) => s.osPlatform);
   const windowWidth = useWindowWidth();
 
   const workbook = useWorkbookStore((s) => s.workbook);
@@ -157,7 +159,7 @@ export const CommentPopover: React.FC = () => {
             className="wb-input w-28 h-7 px-2 text-[12px]"
           />
           <span className="text-[11px]" style={{ color: 'var(--wb-text-muted)' }}>
-            {t('comments.sendHint')}
+            {t('comments.sendHint', { shortcut: formatShortcutLabel('Mod+Enter', osPlatform) })}
           </span>
         </div>
         <div className="flex items-end gap-1.5">
@@ -165,7 +167,7 @@ export const CommentPopover: React.FC = () => {
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
-              if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+              if (isPrimaryModKey(e, osPlatform) && e.key === 'Enter') {
                 e.preventDefault();
                 handleSubmit();
               }

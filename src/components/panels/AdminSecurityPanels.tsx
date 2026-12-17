@@ -15,6 +15,7 @@ import type { RemoteTotpSetupResult } from '../../platform/remoteServerClient';
 import { triggerBrowserDownload } from '../../platform/browserLocalAdapter';
 import { useRemoteServerStore } from '../../store/useRemoteServerStore';
 import { useUIStore } from '../../store/useUIStore';
+import { SelectControl } from '../common/SelectControl';
 import { SwitchControl } from '../common/SwitchControl';
 
 export const UserTwoFactorPanel: React.FC = () => {
@@ -440,14 +441,16 @@ export const AdminOidcSettingsTab: React.FC<{ serverOrigin: string }> = ({ serve
           <span className="text-[11px]" style={{ color: 'var(--wb-text-muted)' }}>
             {t('security.oidcDefaultRoleLabel')}
           </span>
-          <select
+          <SelectControl
             value={defaultRole}
-            onChange={(e) => setDefaultRole(e.target.value as 'member' | 'admin')}
-            className="wb-select h-7 pl-2 text-[11.5px]"
-          >
-            <option value="member">{t('remote.roleMember')}</option>
-            <option value="admin">{t('remote.roleAdmin')}</option>
-          </select>
+            onChange={(val) => setDefaultRole(val as 'member' | 'admin')}
+            className="h-7 text-[11.5px] min-w-[100px]"
+            ariaLabel={t('security.oidcDefaultRoleLabel')}
+            options={[
+              { value: 'member', label: t('remote.roleMember') },
+              { value: 'admin', label: t('remote.roleAdmin') }
+            ]}
+          />
         </div>
       </div>
 
@@ -587,15 +590,17 @@ export const AdminAuditLogTab: React.FC = () => {
             className="bg-transparent outline-none flex-1 min-w-0 text-[12px]"
           />
         </div>
-        <select
+        <SelectControl
           value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value as 'all' | 'success' | 'failure')}
-          className="wb-select h-8 pl-2 text-[12px]"
-        >
-          <option value="all">{t('security.auditStatusAll')}</option>
-          <option value="success">{t('security.auditStatusSuccess')}</option>
-          <option value="failure">{t('security.auditStatusFailure')}</option>
-        </select>
+          onChange={(val) => setStatusFilter(val as 'all' | 'success' | 'failure')}
+          className="h-8 text-[12px] min-w-[108px]"
+          ariaLabel={t('security.auditStatusAll')}
+          options={[
+            { value: 'all', label: t('security.auditStatusAll') },
+            { value: 'success', label: t('security.auditStatusSuccess') },
+            { value: 'failure', label: t('security.auditStatusFailure') }
+          ]}
+        />
         <button
           type="button"
           onClick={runQuery}

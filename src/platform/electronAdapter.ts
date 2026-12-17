@@ -58,7 +58,8 @@ export interface ElectronWindowAPI {
   ): Promise<string | null>;
   listLocalPlugins(): Promise<Array<{ id: string; dir: string; manifestJson: string; entryCode?: string }>>;
   openPluginsDirectory(): Promise<string>;
-  confirmClose(isDirty: boolean): Promise<'save' | 'discard' | 'cancel'>;
+  focusMainWindow?(): Promise<void>;
+  cancelClose?(): Promise<void>;
   forceClose(): Promise<void>;
   setAppearance?(mode: 'system' | 'light' | 'dark', resolved: 'light' | 'dark'): Promise<void>;
   setLocale?(locale: 'zh-CN' | 'en' | 'zh-TW' | 'ja'): Promise<void>;

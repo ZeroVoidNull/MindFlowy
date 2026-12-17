@@ -20,6 +20,7 @@ import { useRemoteServerStore } from '../../store/useRemoteServerStore';
 import { useUIStore } from '../../store/useUIStore';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { ModalFooter, ModalHeader, ModalShell } from '../common/ModalShell';
+import { SelectControl } from '../common/SelectControl';
 
 function formatBytes(bytes: number): string {
   if (!bytes || bytes <= 0) return '0 B';
@@ -587,11 +588,11 @@ export const TeamSpacesModal: React.FC = () => {
 
                         <div className="flex items-center gap-1.5 shrink-0">
                           {canEditMember ? (
-                            <select
+                            <SelectControl
                               value={m.role}
                               disabled={busy}
-                              onChange={async (e) => {
-                                const nextRole = e.target.value as RemoteTeamSpaceRole;
+                              onChange={async (val) => {
+                                const nextRole = val as RemoteTeamSpaceRole;
                                 setBusy(true);
                                 try {
                                   await updateTeamSpaceMemberRole(
@@ -608,17 +609,19 @@ export const TeamSpacesModal: React.FC = () => {
                                   setBusy(false);
                                 }
                               }}
-                              className="wb-select h-7 pl-2 text-[11.5px]"
-                            >
-                              <option value="viewer">{t('teamSpaces.roleViewer')}</option>
-                              <option value="editor">{t('teamSpaces.roleEditor')}</option>
-                              {isOwnerActor && (
-                                <option value="admin">{t('teamSpaces.roleAdmin')}</option>
-                              )}
-                              {isOwnerActor && (
-                                <option value="owner">{t('teamSpaces.roleOwnerTransfer')}</option>
-                              )}
-                            </select>
+                              className="h-7 text-[11.5px] min-w-[96px]"
+                              align="right"
+                              options={[
+                                { value: 'viewer', label: t('teamSpaces.roleViewer') },
+                                { value: 'editor', label: t('teamSpaces.roleEditor') },
+                                ...(isOwnerActor
+                                  ? [
+                                      { value: 'admin', label: t('teamSpaces.roleAdmin') },
+                                      { value: 'owner', label: t('teamSpaces.roleOwnerTransfer') }
+                                    ]
+                                  : [])
+                              ]}
+                            />
                           ) : (
                             <span
                               className="text-[11px] px-2 py-0.5 rounded-chip font-medium"
@@ -714,17 +717,18 @@ export const TeamSpacesModal: React.FC = () => {
                         ))}
                       </datalist>
 
-                      <select
+                      <SelectControl
                         value={memberRole}
-                        onChange={(e) => setMemberRole(e.target.value as RemoteTeamSpaceRole)}
-                        className="wb-select h-8 pl-2 text-[12px]"
-                      >
-                        <option value="editor">{t('teamSpaces.roleEditor')}</option>
-                        <option value="viewer">{t('teamSpaces.roleViewer')}</option>
-                        {(selectedSpace.myRole === 'owner' || currentUser?.role === 'admin') && (
-                          <option value="admin">{t('teamSpaces.roleAdmin')}</option>
-                        )}
-                      </select>
+                        onChange={(val) => setMemberRole(val as RemoteTeamSpaceRole)}
+                        className="h-8 text-[12px] min-w-[104px]"
+                        options={[
+                          { value: 'editor', label: t('teamSpaces.roleEditor') },
+                          { value: 'viewer', label: t('teamSpaces.roleViewer') },
+                          ...(selectedSpace.myRole === 'owner' || currentUser?.role === 'admin'
+                            ? [{ value: 'admin', label: t('teamSpaces.roleAdmin') }]
+                            : [])
+                        ]}
+                      />
 
                       <button
                         type="submit"

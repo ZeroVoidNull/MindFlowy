@@ -3,6 +3,7 @@ import { Maximize2, Minus, Move, Plus, ZoomIn } from 'lucide-react';
 import { useI18n } from '../../core/i18n';
 import type { LayoutResult } from '../../core/model/types';
 import { computeHorizontalUiOffset } from '../../core/ui/panelLayout';
+import { getModKeyLabel } from '../../hooks/useKeyboardShortcuts';
 import { useUIStore } from '../../store/useUIStore';
 
 interface Props {
@@ -36,6 +37,7 @@ export const MiniMap: React.FC<Props> = ({
   const zenMode = useUIStore((s) => s.zenMode);
   const viewMode = useUIStore((s) => s.viewMode);
   const showMiniMap = useUIStore((s) => s.showMiniMap);
+  const osPlatform = useUIStore((s) => s.osPlatform);
 
   const mmW = 184;
   const mmH = 98;
@@ -153,7 +155,7 @@ export const MiniMap: React.FC<Props> = ({
             color: wheelMode === 'zoom' ? 'var(--wb-accent)' : 'var(--wb-text-secondary)',
             background: wheelMode === 'zoom' ? 'var(--wb-accent-soft)' : undefined
           }}
-          title={t('minimap.wheelTooltip')}
+          title={t('minimap.wheelTooltip', { mod: getModKeyLabel(osPlatform) })}
         >
           {wheelMode === 'zoom' ? <ZoomIn size={14} /> : <Move size={14} />}
           <span>{wheelMode === 'zoom' ? t('minimap.wheelZoom') : t('minimap.wheelScroll')}</span>

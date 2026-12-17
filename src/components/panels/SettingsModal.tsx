@@ -32,6 +32,7 @@ import {
 import { AI_PROVIDER_PRESETS, getProviderPreset } from '../../core/ai/providers';
 import type { AIOutputLanguage, AIProtocol } from '../../core/ai/types';
 import { LOCALE_OPTIONS, useI18n, type LocalePreference } from '../../core/i18n';
+import { getModKeyLabel } from '../../hooks/useKeyboardShortcuts';
 import { useAIStore } from '../../store/useAIStore';
 import { usePluginStore } from '../../store/usePluginStore';
 import {
@@ -44,6 +45,7 @@ import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { BrandLogo } from '../common/BrandLogo';
 import { FluidSegmentedControl } from '../common/FluidSegmentedControl';
 import { ModalFooter, ModalHeader, ModalShell } from '../common/ModalShell';
+import { SelectControl } from '../common/SelectControl';
 import { SwitchControl } from '../common/SwitchControl';
 import { RemoteStorageSettingsPanel } from './RemoteStorageSettingsPanel';
 
@@ -251,19 +253,17 @@ export const SettingsModal: React.FC = () => {
                     {t('settings.languageDesc')}
                   </div>
                 </div>
-                <select
+                <SelectControl
                   value={localePref}
-                  onChange={(e) => setLocalePreference(e.target.value as LocalePreference)}
-                  className="wb-select h-9 pl-3 rounded-ctl text-[13px] font-medium shrink-0"
-                  aria-label={t('settings.languageLabel')}
-                >
-                  <option value="system">{t('titlebar.languageSystem')}</option>
-                  {LOCALE_OPTIONS.map((opt) => (
-                    <option key={opt.id} value={opt.id}>
-                      {opt.nativeName}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(val) => setLocalePreference(val as LocalePreference)}
+                  className="h-9 text-[13px] font-medium shrink-0 min-w-[156px]"
+                  ariaLabel={t('settings.languageLabel')}
+                  align="right"
+                  options={[
+                    { value: 'system', label: t('titlebar.languageSystem') },
+                    ...LOCALE_OPTIONS.map((opt) => ({ value: opt.id, label: opt.nativeName }))
+                  ]}
+                />
               </div>
 
               {/* 3-State Appearance Mode */}
@@ -470,14 +470,16 @@ export const SettingsModal: React.FC = () => {
                   <label className="text-[12.5px] font-semibold block mb-1.5">
                     {t('ai.protocolLabel')}
                   </label>
-                  <select
+                  <SelectControl
                     value={aiConfig.protocol}
-                    onChange={(e) => updateAiConfig({ protocol: e.target.value as AIProtocol })}
-                    className="wb-select w-full h-9 pl-3 rounded-ctl text-[13px]"
-                  >
-                    <option value="openai">{t('ai.protocolOpenAI')}</option>
-                    <option value="anthropic">{t('ai.protocolAnthropic')}</option>
-                  </select>
+                    onChange={(val) => updateAiConfig({ protocol: val as AIProtocol })}
+                    className="w-full h-9 text-[13px]"
+                    ariaLabel={t('ai.protocolLabel')}
+                    options={[
+                      { value: 'openai', label: t('ai.protocolOpenAI') },
+                      { value: 'anthropic', label: t('ai.protocolAnthropic') }
+                    ]}
+                  />
                 </div>
                 <div className="sm:col-span-8 flex flex-col">
                   <label className="text-[12.5px] font-semibold block mb-1.5">
@@ -672,21 +674,19 @@ export const SettingsModal: React.FC = () => {
                   <label className="text-[12.5px] font-semibold block mb-1.5">
                     {t('ai.outputLangLabel')}
                   </label>
-                  <select
+                  <SelectControl
                     value={aiConfig.outputLanguage}
-                    onChange={(e) =>
-                      updateAiConfig({ outputLanguage: e.target.value as AIOutputLanguage })
+                    onChange={(val) =>
+                      updateAiConfig({ outputLanguage: val as AIOutputLanguage })
                     }
-                    className="wb-select w-full h-9 pl-3 rounded-ctl text-[13px]"
-                  >
-                    <option value="auto-ui">{t('ai.outputLangAutoUi')}</option>
-                    <option value="auto-map">{t('ai.outputLangAutoMap')}</option>
-                    {LOCALE_OPTIONS.map((opt) => (
-                      <option key={opt.id} value={opt.id}>
-                        {opt.nativeName}
-                      </option>
-                    ))}
-                  </select>
+                    className="w-full h-9 text-[13px]"
+                    ariaLabel={t('ai.outputLangLabel')}
+                    options={[
+                      { value: 'auto-ui', label: t('ai.outputLangAutoUi') },
+                      { value: 'auto-map', label: t('ai.outputLangAutoMap') },
+                      ...LOCALE_OPTIONS.map((opt) => ({ value: opt.id, label: opt.nativeName }))
+                    ]}
+                  />
                 </div>
               </div>
 
@@ -755,7 +755,7 @@ export const SettingsModal: React.FC = () => {
                 <div className="min-w-0 flex-1 flex flex-col gap-0.5">
                   <div className="text-[13px] font-semibold">{t('settings.wheelModeLabel')}</div>
                   <div className="text-[11.5px]" style={{ color: 'var(--wb-text-muted)' }}>
-                    {t('settings.wheelModeDesc')}
+                    {t('settings.wheelModeDesc', { mod: getModKeyLabel(osPlatform) })}
                   </div>
                 </div>
                 <FluidSegmentedControl
@@ -1105,7 +1105,7 @@ export const SettingsModal: React.FC = () => {
                   className="text-[12.5px] font-mono font-semibold shrink-0"
                   style={{ color: 'var(--wb-text-secondary)' }}
                 >
-                  v1.0.1
+                  v1.0.2
                 </span>
               </div>
             </div>

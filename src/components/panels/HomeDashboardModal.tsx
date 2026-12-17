@@ -18,7 +18,8 @@ import {
   Sparkles,
   Star,
   Trash2,
-  Upload
+  Upload,
+  X
 } from 'lucide-react';
 import {
   getLocalizedStructureName,
@@ -82,6 +83,8 @@ export const HomeDashboardModal: React.FC = () => {
   const deleteEntry = useWorkspaceStore((s) => s.deleteEntry);
   const revealEntry = useWorkspaceStore((s) => s.revealEntry);
   const toggleFavorite = useWorkspaceStore((s) => s.toggleFavorite);
+  const removeRecent = useWorkspaceStore((s) => s.removeRecent);
+  const clearRecents = useWorkspaceStore((s) => s.clearRecents);
   const setActiveFolderRelPath = useWorkspaceStore((s) => s.setActiveFolderRelPath);
 
   const [activeTab, setActiveTab] = useState<'workspace' | 'favorites' | 'recents' | 'templates'>('workspace');
@@ -659,39 +662,78 @@ export const HomeDashboardModal: React.FC = () => {
 
           {/* TAB 3: RECENTS */}
           {activeTab === 'recents' && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {recentFiles.map((rf) => {
-                const name = rf.split(/[/\\]/).pop() || rf;
-                return (
-                  <div
-                    key={rf}
-                    onClick={() => handleOpenFile(rf, name)}
-                    className="wb-btn p-3 rounded-card border flex items-center justify-between gap-2.5 cursor-pointer"
+            <div className="space-y-2.5">
+              {recentFiles.length > 0 && (
+                <div className="flex items-center justify-between gap-2 px-0.5">
+                  <span className="text-[12px]" style={{ color: 'var(--wb-text-muted)' }}>
+                    {t('sidebar.recentCount', { count: recentFiles.length })}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await clearRecents();
+                      showToast(t('toasts.recentsCleared'));
+                    }}
+                    className="wb-btn h-7 px-2.5 rounded-ctl text-[12px] font-medium flex items-center gap-1.5 border"
                     style={{
-                      background: 'var(--wb-well)',
+                      color: 'var(--wb-text-secondary)',
                       borderColor: 'var(--wb-border)'
                     }}
                   >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <Clock size={15} style={{ color: 'var(--wb-accent)' }} className="shrink-0" />
-                      <div className="min-w-0">
-                        <div className="text-[13px] font-semibold truncate">{name}</div>
-                        <div className="text-[11.5px] truncate" style={{ color: 'var(--wb-text-muted)' }}>
-                          {rf}
-                        </div>
-                      </div>
-                    </div>
-                    <span className="text-[12px] font-medium shrink-0" style={{ color: 'var(--wb-accent)' }}>
-                      {t('common.open')}
-                    </span>
-                  </div>
-                );
-              })}
-              {recentFiles.length === 0 && (
-                <div className="col-span-full py-10 text-center text-[12.5px]" style={{ color: 'var(--wb-text-muted)' }}>
-                  {t('home.emptyRecents')}
+                    <Trash2 size={13} />
+                    <span>{t('home.clearRecents')}</span>
+                  </button>
                 </div>
               )}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {recentFiles.map((rf) => {
+                  const name = rf.split(/[/\\]/).pop() || rf;
+                  return (
+                    <div
+                      key={rf}
+                      onClick={() => handleOpenFile(rf, name)}
+                      className="wb-btn group p-3 rounded-card border flex items-center justify-between gap-2.5 cursor-pointer"
+                      style={{
+                        background: 'var(--wb-well)',
+                        borderColor: 'var(--wb-border)'
+                      }}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Clock size={15} style={{ color: 'var(--wb-accent)' }} className="shrink-0" />
+                        <div className="min-w-0">
+                          <div className="text-[13px] font-semibold truncate">{name}</div>
+                          <div className="text-[11.5px] truncate" style={{ color: 'var(--wb-text-muted)' }}>
+                            {rf}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="text-[12px] font-medium" style={{ color: 'var(--wb-accent)' }}>
+                          {t('common.open')}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void removeRecent(rf);
+                          }}
+                          className="wb-btn w-6 h-6 rounded-chip flex items-center justify-center opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity"
+                          style={{ color: 'var(--wb-text-muted)' }}
+                          title={t('home.removeRecentTooltip')}
+                          aria-label={t('home.removeRecentTooltip')}
+                        >
+                          <X size={13} />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+                {recentFiles.length === 0 && (
+                  <div className="col-span-full py-10 text-center text-[12.5px]" style={{ color: 'var(--wb-text-muted)' }}>
+                    {t('home.emptyRecents')}
+                  </div>
+                )}
+              </div>
             </div>
           )}
 

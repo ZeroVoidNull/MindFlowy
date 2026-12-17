@@ -20,6 +20,7 @@ import { mergeMarkerGroups } from '../../core/markers/customMarkerStore';
 import { getMarkerRenderInfo } from '../../core/markers/markerSvg';
 import type { CustomMarkerDef, Topic } from '../../core/model/types';
 import { computeLayoutInsets } from '../../core/ui/panelLayout';
+import { formatShortcutLabel, isPrimaryModKey } from '../../hooks/useKeyboardShortcuts';
 import { useWindowWidth } from '../../hooks/useWindowWidth';
 import { useMarkerStore } from '../../store/useMarkerStore';
 import { useUIStore } from '../../store/useUIStore';
@@ -133,7 +134,7 @@ export const OutlineView: React.FC<OutlineViewProps> = ({ embedded = false }) =>
   const showToast = useUIStore((s) => s.showToast);
   const windowWidth = useWindowWidth();
 
-  const modSymbol = osPlatform === 'darwin' ? '⌘' : 'Ctrl+';
+  const fmtKey = (spec: string) => formatShortcutLabel(spec, osPlatform);
 
   const [pendingFocusId, setPendingFocusId] = useState<string | null>(null);
   const rowRefs = useRef<Map<string, HTMLInputElement>>(new Map());
@@ -198,13 +199,19 @@ export const OutlineView: React.FC<OutlineViewProps> = ({ embedded = false }) =>
     topic: Topic,
     currentVal: string
   ) => {
-    const isMod = e.metaKey || e.ctrlKey;
+    const isMod = isPrimaryModKey(e, osPlatform);
     const isRoot = topic.id === sheet.rootTopic.id;
 
     if (isMod && e.key.toLowerCase() === 'z') {
       e.preventDefault();
       if (e.shiftKey) redo();
       else undo();
+      return;
+    }
+
+    if (isMod && e.key.toLowerCase() === 'y') {
+      e.preventDefault();
+      redo();
       return;
     }
 
@@ -383,14 +390,14 @@ export const OutlineView: React.FC<OutlineViewProps> = ({ embedded = false }) =>
                 <button
                   onClick={() => reorderSibling(topic.id, -1)}
                   className="wb-btn p-1 rounded-chip"
-                  title={t('outline.moveUpHint')}
+                  title={t('outline.moveUpHint', { shortcut: fmtKey('Alt+↑') })}
                 >
                   <ArrowUp size={13} />
                 </button>
                 <button
                   onClick={() => reorderSibling(topic.id, 1)}
                   className="wb-btn p-1 rounded-chip"
-                  title={t('outline.moveDownHint')}
+                  title={t('outline.moveDownHint', { shortcut: fmtKey('Alt+↓') })}
                 >
                   <ArrowDown size={13} />
                 </button>
@@ -503,7 +510,7 @@ export const OutlineView: React.FC<OutlineViewProps> = ({ embedded = false }) =>
                 onClick={undo}
                 disabled={!canUndo}
                 className="wb-secondary-btn w-8 h-8 rounded-ctl flex items-center justify-center disabled:opacity-35"
-                title={`${t('toolbar.undo')} (${modSymbol}Z)`}
+                title={`${t('toolbar.undo')} (${fmtKey('Mod+Z')})`}
               >
                 <Undo2 size={14} />
               </button>
@@ -511,7 +518,7 @@ export const OutlineView: React.FC<OutlineViewProps> = ({ embedded = false }) =>
                 onClick={redo}
                 disabled={!canRedo}
                 className="wb-secondary-btn w-8 h-8 rounded-ctl flex items-center justify-center disabled:opacity-35"
-                title={`${t('toolbar.redo')} (${modSymbol}⇧Z)`}
+                title={`${t('toolbar.redo')} (${fmtKey('Mod+Redo')})`}
               >
                 <Redo2 size={14} />
               </button>

@@ -116,7 +116,7 @@ export const en: Record<TranslationKey, string> = {
 
   // TitleBar
   'titlebar.toggleWorkspace': 'Toggle Workspace Sidebar ({mod}\\)',
-  'titlebar.homeLibrary': 'Document Library ({mod}⇧H)',
+  'titlebar.homeLibrary': 'Document Library ({shortcut})',
   'titlebar.fileMenu': 'File',
   'titlebar.menuHome': 'Document Library',
   'titlebar.menuQuickSwitch': 'Quick Switch Document...',
@@ -182,7 +182,7 @@ export const en: Record<TranslationKey, string> = {
   'toolbar.undo': 'Undo',
   'toolbar.redo': 'Redo',
   'toolbar.aiGenerate': 'AI Map',
-  'toolbar.aiGenerateTooltip': 'Generate Mind Map with AI ({mod}⇧G)',
+  'toolbar.aiGenerateTooltip': 'Generate Mind Map with AI ({shortcut})',
   'toolbar.aiCopilot': 'AI Copilot',
   'toolbar.aiCopilotTooltip': 'Open AI Copilot Panel ({mod}J)',
 
@@ -255,7 +255,7 @@ export const en: Record<TranslationKey, string> = {
 
   // Canvas & Inline & MiniMap
   'canvas.relationBanner': 'Click any target topic to complete the relationship',
-  'canvas.marqueeReadyBanner': 'Marquee Select: Drag to select multiple topics (hold Shift / Ctrl / ⌘ to add, Esc to cancel)',
+  'canvas.marqueeReadyBanner': 'Marquee Select: Drag to select multiple topics (hold Shift / {mod} to add, Esc to cancel)',
   'canvas.marqueeCountBanner': 'Marquee Select: {count} topics matched (release to select, Esc to cancel)',
   'canvas.inlineTitleHint': 'Enter to confirm, Shift+Enter for newline, Esc to cancel',
   'canvas.resizeImageHint': 'Drag to resize image',
@@ -266,7 +266,7 @@ export const en: Record<TranslationKey, string> = {
   'minimap.title': 'MiniMap',
   'minimap.wheelZoom': 'Wheel: Zoom',
   'minimap.wheelScroll': 'Wheel: Pan',
-  'minimap.wheelTooltip': 'Toggle mouse wheel mode (Pan / Zoom); Ctrl/⌘+Wheel always zooms, Shift+Wheel pans horizontally',
+  'minimap.wheelTooltip': 'Toggle mouse wheel mode (Pan / Zoom); {mod}+Wheel always zooms, Shift+Wheel pans horizontally',
   'minimap.zoomOut': 'Zoom Out',
   'minimap.zoomReset': 'Reset 100%',
   'minimap.zoomIn': 'Zoom In',
@@ -417,8 +417,8 @@ export const en: Record<TranslationKey, string> = {
   'outline.placeholder': 'Enter topic title...',
   'outline.unfoldChild': 'Expand children',
   'outline.foldChild': 'Collapse children',
-  'outline.moveUpHint': 'Move Up (Alt+↑)',
-  'outline.moveDownHint': 'Move Down (Alt+↓)',
+  'outline.moveUpHint': 'Move Up ({shortcut})',
+  'outline.moveDownHint': 'Move Down ({shortcut})',
   'outline.addChild': 'Child',
   'outline.addChildHint': 'Add Subtopic',
   'outline.guide': 'Outline View · Enter: New Sibling · Tab / Shift+Tab: Indent/Outdent · ↑↓: Navigate',
@@ -718,7 +718,7 @@ export const en: Record<TranslationKey, string> = {
   'settings.interactionTitle': 'Interaction & Editing',
   'settings.interactionDesc': 'Customize mouse wheel behavior, node drag-and-drop detaching, and keyboard shortcuts',
   'settings.wheelModeLabel': 'Default Mouse Wheel Behavior',
-  'settings.wheelModeDesc': 'Ctrl/⌘ + Wheel always zooms; Shift + Wheel always scrolls horizontally',
+  'settings.wheelModeDesc': '{mod} + Wheel always zooms; Shift + Wheel always scrolls horizontally',
   'settings.wheelScroll': 'Pan Canvas',
   'settings.wheelZoom': 'Direct Zoom',
   'settings.leftDragModeLabel': 'Left-Click Canvas Drag Behavior',
@@ -1065,7 +1065,7 @@ export const en: Record<TranslationKey, string> = {
   'drill.exit': 'Exit Focus',
   'drill.exitTooltip': 'Return to full canvas view',
 
-  'zen.enterTooltip': 'Zen Mode: distraction-free focus ({mod}⇧F)',
+  'zen.enterTooltip': 'Zen Mode: distraction-free focus ({shortcut})',
   'zen.exit': 'Exit Zen',
   'zen.stats': '{topics} topics · {chars} chars',
   'zen.switchTimerMode': 'Toggle stopwatch / 25-min Pomodoro',
@@ -1166,7 +1166,7 @@ export const en: Record<TranslationKey, string> = {
   'equation.title': 'LaTeX Math Equation Editor',
   'equation.subtitle': 'Target topic: {title}',
   'equation.quickSymbols': 'Quick Symbols & Snippets',
-  'equation.inputLabel': 'LaTeX Expression (⌘/Ctrl + Enter to save)',
+  'equation.inputLabel': 'LaTeX Expression ({shortcut} to save)',
   'equation.preview': 'Live Math Preview',
   'equation.emptyPreview': 'Enter a LaTeX expression to preview',
   'equation.presets': 'Common Presets',
@@ -1218,7 +1218,7 @@ export const en: Record<TranslationKey, string> = {
   'mutations.editTask': 'Update task properties',
   'titlebar.viewGantt': 'Gantt',
   'titlebar.viewKanban': 'Kanban',
-  'titlebar.filterTooltip': 'Multi-facet Filter & Spotlight ({mod}⇧L)',
+  'titlebar.filterTooltip': 'Multi-facet Filter & Spotlight ({shortcut})',
   'inspector.task': 'Task',
   'canvas.taskHint': 'Task progress {progress}% (click to inspect)',
 
@@ -1297,7 +1297,7 @@ export const en: Record<TranslationKey, string> = {
   'comments.resolve': 'Mark as resolved',
   'comments.reopen': 'Reopen comment',
   'comments.authorPlaceholder': 'Your name',
-  'comments.sendHint': '⌘/Ctrl + Enter to send',
+  'comments.sendHint': '{shortcut} to send',
   'comments.inputPlaceholder': 'Write a comment or review note...',
   'comments.send': 'Send comment',
 
@@ -1653,5 +1653,23 @@ export const en: Record<TranslationKey, string> = {
   'security.auditStatusFailure': 'Failure',
   'security.auditExportBtn': 'Export JSON',
   'security.auditCountLabel': 'Showing latest {shown} of {total} matching events',
-  'security.auditEmpty': 'No matching audit log entries'
+  'security.auditEmpty': 'No matching audit log entries',
+
+  // Close App Guard & TitleBar More Menu
+  'unsaved.actionCloseApp': 'close the app',
+  'unsaved.closeBody': 'Save changes to the current mind map before closing? Choosing "Discard & Close" will lose edits made since your last save.',
+  'unsaved.discardAndClose': 'Discard & Close',
+  'unsaved.saveAndClose': 'Save & Close',
+  'titlebar.moreTooltip': 'More Tools & Preferences',
+  'titlebar.morePitch': 'Pitch Mode',
+  'titlebar.moreZen': 'Zen Mode',
+  'titlebar.moreFilter': 'Filter & Spotlight',
+  'titlebar.moreShare': 'Share & Embed',
+  'titlebar.moreAppearance': 'Appearance',
+  'titlebar.moreLanguage': 'Language',
+  'titlebar.moreShortcuts': 'Keyboard Shortcuts',
+  'titlebar.filterActiveBadge': 'Active',
+  'home.clearRecents': 'Clear History',
+  'home.removeRecentTooltip': 'Remove from Recents',
+  'toasts.recentsCleared': 'Cleared recent files'
 };

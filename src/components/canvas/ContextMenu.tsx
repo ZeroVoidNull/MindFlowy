@@ -53,6 +53,7 @@ import { copyLayoutAsPNGToClipboard } from '../../core/io/imageExporter';
 import { computeSheetLayout } from '../../core/layout/engine';
 import { mergeMarkerGroups } from '../../core/markers/customMarkerStore';
 import { findTopicWithParent } from '../../core/model/treeUtils';
+import { formatShortcutLabel } from '../../hooks/useKeyboardShortcuts';
 import type { Boundary, LayoutResult, Summary } from '../../core/model/types';
 import {
   computeContextMenuPosition,
@@ -296,7 +297,7 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
   if (!menu) return null;
 
   const sheet = getActiveSheetFromWorkbook(workbook);
-  const modSymbol = osPlatform === 'darwin' ? '⌘' : 'Ctrl+';
+  const fmtKey = (spec: string) => formatShortcutLabel(spec, osPlatform);
 
   const run = (fn: () => void) => {
     setContextMenu(null);
@@ -447,7 +448,7 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
             <MenuRow
               icon={<CornerLeftUp size={15} />}
               label={t('contextMenu.insertParent')}
-              shortcut={`${modSymbol}Enter`}
+              shortcut={fmtKey('Mod+Enter')}
               onMouseEnter={closeSubmenu}
               onClick={() => run(() => addParentTopic(targetId))}
             />
@@ -461,7 +462,7 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
               <MenuRow
                 icon={<ArrowUp size={15} />}
                 label={t('contextMenu.moveUp')}
-                shortcut="Alt+↑"
+                shortcut={fmtKey('Alt+↑')}
                 onMouseEnter={closeSubmenu}
                 onClick={() => run(() => reorderSibling(targetId, -1))}
               />
@@ -470,7 +471,7 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
               <MenuRow
                 icon={<ArrowDown size={15} />}
                 label={t('contextMenu.moveDown')}
-                shortcut="Alt+↓"
+                shortcut={fmtKey('Alt+↓')}
                 onMouseEnter={closeSubmenu}
                 onClick={() => run(() => reorderSibling(targetId, 1))}
               />
@@ -525,21 +526,21 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
         <MenuRow
           icon={<BoxSelect size={15} />}
           label={t('contextMenu.toggleBoundary')}
-          shortcut={`${modSymbol}B`}
+          shortcut={fmtKey('Mod+B')}
           onMouseEnter={closeSubmenu}
           onClick={() => run(toggleBoundaryOnSelected)}
         />
         <MenuRow
           icon={<Braces size={15} />}
           label={t('contextMenu.toggleSummary')}
-          shortcut={`${modSymbol}]`}
+          shortcut={fmtKey('Mod+]')}
           onMouseEnter={closeSubmenu}
           onClick={() => run(toggleSummaryOnSelected)}
         />
         <MenuRow
           icon={<ArrowUpRight size={15} />}
           label={t('contextMenu.addRelationship')}
-          shortcut={`${modSymbol}L`}
+          shortcut={fmtKey('Mod+L')}
           onMouseEnter={closeSubmenu}
           onClick={() => run(() => setRelationDraftFromId(targetId))}
         />
@@ -629,7 +630,7 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
                 ? t('contextMenu.exitDrillDown')
                 : t('contextMenu.drillDown')
             }
-            shortcut={`${modSymbol}⇧D`}
+            shortcut={fmtKey('Mod+Shift+D')}
             onMouseEnter={closeSubmenu}
             onClick={() =>
               run(() => {
@@ -654,7 +655,7 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
         <MenuRow
           icon={<Paintbrush size={15} />}
           label={t('contextMenu.copyStyle')}
-          shortcut={`${modSymbol}⌥C`}
+          shortcut={fmtKey('Mod+Alt+C')}
           onMouseEnter={closeSubmenu}
           onClick={() =>
             run(() => {
@@ -666,7 +667,7 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
           <MenuRow
             icon={<ClipboardPaste size={15} />}
             label={t('contextMenu.pasteStyle')}
-            shortcut={`${modSymbol}⌥V`}
+            shortcut={fmtKey('Mod+Alt+V')}
             onMouseEnter={closeSubmenu}
             onClick={() =>
               run(() => {
@@ -702,7 +703,7 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
         <MenuRow
           icon={<Copy size={15} />}
           label={t('contextMenu.copyTopic')}
-          shortcut={`${modSymbol}C`}
+          shortcut={fmtKey('Mod+C')}
           onMouseEnter={closeSubmenu}
           onClick={() => run(copySelected)}
         />
@@ -710,7 +711,7 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
           <MenuRow
             icon={<Scissors size={15} />}
             label={t('contextMenu.cut')}
-            shortcut={`${modSymbol}X`}
+            shortcut={fmtKey('Mod+X')}
             onMouseEnter={closeSubmenu}
             onClick={() => run(cutSelected)}
           />
@@ -718,7 +719,7 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
         <MenuRow
           icon={<ClipboardPaste size={15} />}
           label={t('contextMenu.pasteChild')}
-          shortcut={`${modSymbol}V`}
+          shortcut={fmtKey('Mod+V')}
           onMouseEnter={closeSubmenu}
           onClick={() => run(pasteWithClipboard)}
         />
@@ -779,13 +780,13 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
         <MenuRow
           icon={<BoxSelect size={15} />}
           label={t('contextMenu.toggleBoundary')}
-          shortcut={`${modSymbol}B`}
+          shortcut={fmtKey('Mod+B')}
           onClick={() => run(toggleBoundaryOnSelected)}
         />
         <MenuRow
           icon={<Braces size={15} />}
           label={t('contextMenu.toggleSummary')}
-          shortcut={`${modSymbol}]`}
+          shortcut={fmtKey('Mod+]')}
           onClick={() => run(toggleSummaryOnSelected)}
         />
         {validIds.length === 2 && (
@@ -834,7 +835,7 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
         <MenuRow
           icon={<Copy size={15} />}
           label={t('contextMenu.copySelected')}
-          shortcut={`${modSymbol}C`}
+          shortcut={fmtKey('Mod+C')}
           onClick={() => run(copySelected)}
         />
         {nonRootIds.length > 0 && (
@@ -842,7 +843,7 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
             <MenuRow
               icon={<Scissors size={15} />}
               label={t('contextMenu.cutSelected')}
-              shortcut={`${modSymbol}X`}
+              shortcut={fmtKey('Mod+X')}
               onClick={() => run(cutSelected)}
             />
             <MenuRow
@@ -878,14 +879,14 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
         <MenuRow
           icon={<ClipboardPaste size={15} />}
           label={t('contextMenu.pasteHere')}
-          shortcut={`${modSymbol}V`}
+          shortcut={fmtKey('Mod+V')}
           onClick={() => run(pasteWithClipboard)}
         />
         <MenuDivider />
         <MenuRow
           icon={<CheckSquare size={15} />}
           label={t('contextMenu.selectAllTopics')}
-          shortcut={`${modSymbol}A`}
+          shortcut={fmtKey('Mod+A')}
           onClick={() =>
             run(() => {
               const ids = selectAllTopics();
@@ -898,13 +899,13 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
         <MenuRow
           icon={<Maximize2 size={15} />}
           label={t('contextMenu.fitCanvas')}
-          shortcut={`${modSymbol}1`}
+          shortcut={fmtKey('Mod+1')}
           onClick={() => run(() => onFitCanvas?.())}
         />
         <MenuRow
           icon={<RotateCcw size={15} />}
           label={t('contextMenu.resetZoom')}
-          shortcut={`${modSymbol}0`}
+          shortcut={fmtKey('Mod+0')}
           onClick={() => run(() => setViewport({ panX: 0, panY: 0, scale: 1 }))}
         />
         <MenuDivider />
@@ -922,14 +923,14 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
         <MenuRow
           icon={<Undo2 size={15} />}
           label={t('contextMenu.undo')}
-          shortcut={`${modSymbol}Z`}
+          shortcut={fmtKey('Mod+Z')}
           disabled={!canUndo}
           onClick={() => run(undo)}
         />
         <MenuRow
           icon={<Redo2 size={15} />}
           label={t('contextMenu.redo')}
-          shortcut={`${modSymbol}⇧Z`}
+          shortcut={fmtKey('Mod+Redo')}
           disabled={!canRedo}
           onClick={() => run(redo)}
         />
@@ -937,7 +938,7 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
         <MenuRow
           icon={<Search size={15} />}
           label={t('contextMenu.findReplace')}
-          shortcut={`${modSymbol}F`}
+          shortcut={fmtKey('Mod+F')}
           onClick={() => run(() => setSearchOpen(true))}
         />
         <MenuRow
@@ -961,13 +962,13 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
         <MenuRow
           icon={<Download size={15} />}
           label={t('contextMenu.exportDoc')}
-          shortcut={`${modSymbol}E`}
+          shortcut={fmtKey('Mod+E')}
           onClick={() => run(() => openModal('exportCenter'))}
         />
         <MenuRow
           icon={<Wand2 size={15} />}
           label={t('contextMenu.aiGenerateMap')}
-          shortcut={`${modSymbol}⇧G`}
+          shortcut={fmtKey('Mod+Shift+G')}
           accent
           onClick={() => run(() => openModal('aiGenerate'))}
         />

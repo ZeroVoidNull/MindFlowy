@@ -3,6 +3,7 @@ import { Sigma, Trash2 } from 'lucide-react';
 import { useI18n } from '../../core/i18n';
 import { EQUATION_PRESETS, renderLatexToMathML } from '../../core/math/latexRenderer';
 import { findTopicWithParent } from '../../core/model/treeUtils';
+import { formatShortcutLabel, isPrimaryModKey } from '../../hooks/useKeyboardShortcuts';
 import { useUIStore } from '../../store/useUIStore';
 import { getActiveSheetFromWorkbook, useWorkbookStore } from '../../store/useWorkbookStore';
 import { ModalFooter, ModalHeader, ModalShell } from '../common/ModalShell';
@@ -31,6 +32,7 @@ export const EquationModal: React.FC = () => {
   const activeModal = useUIStore((s) => s.activeModal);
   const closeModal = useUIStore((s) => s.closeModal);
   const showToast = useUIStore((s) => s.showToast);
+  const osPlatform = useUIStore((s) => s.osPlatform);
 
   const workbook = useWorkbookStore((s) => s.workbook);
   const selectedTopicIds = useWorkbookStore((s) => s.selectedTopicIds);
@@ -98,14 +100,14 @@ export const EquationModal: React.FC = () => {
         {/* LaTeX Source */}
         <div>
           <label className="text-[12px] font-semibold block mb-1.5" style={{ color: 'var(--wb-text-secondary)' }}>
-            {t('equation.inputLabel')}
+            {t('equation.inputLabel', { shortcut: formatShortcutLabel('Mod+Enter', osPlatform) })}
           </label>
           <textarea
             autoFocus
             value={latex}
             onChange={(e) => setLatex(e.target.value)}
             onKeyDown={(e) => {
-              if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+              if (isPrimaryModKey(e, osPlatform) && e.key === 'Enter') {
                 e.preventDefault();
                 handleSave();
               }

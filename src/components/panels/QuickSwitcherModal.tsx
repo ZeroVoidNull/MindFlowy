@@ -38,6 +38,7 @@ import {
 import { createWorkbookFromTemplate, TEMPLATE_LIST } from '../../core/model/factory';
 import type { StructureType } from '../../core/model/types';
 import { getAllThemes } from '../../core/themes/presets';
+import { formatShortcutLabel } from '../../hooks/useKeyboardShortcuts';
 import { usePluginStore } from '../../store/usePluginStore';
 import { useUIStore } from '../../store/useUIStore';
 import { getActiveSheetFromWorkbook, useWorkbookStore } from '../../store/useWorkbookStore';
@@ -150,7 +151,7 @@ export const QuickSwitcherModal: React.FC = () => {
     }
   }, [activeModal, quickSwitcherInitialMode]);
 
-  const modSymbol = osPlatform === 'darwin' ? '⌘' : 'Ctrl+';
+  const fmtKey = (spec: string) => formatShortcutLabel(spec, osPlatform);
 
   const items = useMemo<SwitcherItem[]>(() => {
     const rawTrimmed = query.trim();
@@ -184,7 +185,7 @@ export const QuickSwitcherModal: React.FC = () => {
           id: 'cmd:zen',
           title: zenMode ? t('palette.cmdExitZen') : t('palette.cmdZen'),
           subtitle: t('palette.cmdZenDesc'),
-          badge: `${modSymbol}⇧F`,
+          badge: fmtKey('Mod+Shift+F'),
           kind: 'command',
           icon: <Maximize2 size={15} className="shrink-0 opacity-80" />,
           keywords: 'zen focus 禅 专注 全屏',
@@ -204,7 +205,7 @@ export const QuickSwitcherModal: React.FC = () => {
           id: 'cmd:view-split',
           title: t('palette.cmdViewSplit'),
           subtitle: t('palette.cmdViewSplitDesc'),
-          badge: `${modSymbol}⇧O`,
+          badge: fmtKey('Mod+Shift+O'),
           kind: 'command',
           icon: <Columns2 size={15} className="shrink-0 opacity-80" />,
           keywords: 'split outline mindmap 分屏 联动 双栏',
@@ -244,7 +245,7 @@ export const QuickSwitcherModal: React.FC = () => {
           id: 'cmd:filter',
           title: t('palette.cmdFilter'),
           subtitle: t('palette.cmdFilterDesc'),
-          badge: `${modSymbol}⇧L`,
+          badge: fmtKey('Mod+Shift+L'),
           kind: 'command',
           icon: <Filter size={15} className="shrink-0 opacity-80" />,
           keywords: 'filter spotlight overdue assignee 筛选 过滤 聚光灯',
@@ -284,7 +285,7 @@ export const QuickSwitcherModal: React.FC = () => {
           id: 'cmd:drill',
           title: drillRootTopicId ? t('palette.cmdExitDrill') : t('palette.cmdDrill'),
           subtitle: t('palette.cmdDrillDesc'),
-          badge: `${modSymbol}⇧D`,
+          badge: fmtKey('Mod+Shift+D'),
           kind: 'command',
           icon: <Focus size={15} className="shrink-0 opacity-80" />,
           keywords: 'drill focus branch 下钻 只看分支 聚焦',
@@ -303,7 +304,7 @@ export const QuickSwitcherModal: React.FC = () => {
           id: 'cmd:copy-style',
           title: t('contextMenu.copyStyle'),
           subtitle: t('styleTab.copyStyleHint'),
-          badge: `${modSymbol}⌥C`,
+          badge: fmtKey('Mod+Alt+C'),
           kind: 'command',
           icon: <Paintbrush size={15} className="shrink-0 opacity-80" />,
           keywords: 'format painter copy style 格式刷 复制样式',
@@ -318,7 +319,7 @@ export const QuickSwitcherModal: React.FC = () => {
                 id: 'cmd:paste-style',
                 title: t('contextMenu.pasteStyle'),
                 subtitle: t('styleTab.pasteStyleHint'),
-                badge: `${modSymbol}⌥V`,
+                badge: fmtKey('Mod+Alt+V'),
                 kind: 'command' as const,
                 icon: <Paintbrush size={15} className="shrink-0 opacity-80" />,
                 keywords: 'format painter paste style 格式刷 粘贴样式',
@@ -353,7 +354,7 @@ export const QuickSwitcherModal: React.FC = () => {
           id: 'cmd:ai-generate',
           title: t('toolbar.aiGenerate'),
           subtitle: t('ai.genModalTitle'),
-          badge: `${modSymbol}⇧G`,
+          badge: fmtKey('Mod+Shift+G'),
           kind: 'command',
           icon: <Wand2 size={15} className="shrink-0 opacity-80" />,
           keywords: 'ai generate mindmap 生成 导图',
@@ -363,7 +364,7 @@ export const QuickSwitcherModal: React.FC = () => {
           id: 'cmd:ai-copilot',
           title: t('toolbar.aiCopilot'),
           subtitle: t('titlebar.aiAssistant'),
-          badge: `${modSymbol}J`,
+          badge: fmtKey('Mod+J'),
           kind: 'command',
           icon: <Sparkles size={15} className="shrink-0 opacity-80" />,
           keywords: 'ai chat copilot 助手 对话',
@@ -373,7 +374,7 @@ export const QuickSwitcherModal: React.FC = () => {
           id: 'cmd:export',
           title: t('titlebar.menuExport'),
           subtitle: t('export.subtitle'),
-          badge: `${modSymbol}E`,
+          badge: fmtKey('Mod+E'),
           kind: 'command',
           icon: <Download size={15} className="shrink-0 opacity-80" />,
           keywords: 'export png svg pdf xmind markdown docx 导出',
@@ -393,7 +394,7 @@ export const QuickSwitcherModal: React.FC = () => {
           id: 'cmd:settings',
           title: t('titlebar.menuSettings'),
           subtitle: t('settings.title'),
-          badge: `${modSymbol},`,
+          badge: fmtKey('Mod+,'),
           kind: 'command',
           icon: <Settings size={15} className="shrink-0 opacity-80" />,
           keywords: 'settings preferences 设置 偏好',
@@ -433,7 +434,7 @@ export const QuickSwitcherModal: React.FC = () => {
           id: 'cmd:shortcuts',
           title: t('shortcuts.title'),
           subtitle: t('palette.cmdShortcutsDesc'),
-          badge: `${modSymbol}/`,
+          badge: fmtKey('Mod+/'),
           kind: 'command',
           icon: <Keyboard size={15} className="shrink-0 opacity-80" />,
           keywords: 'keyboard shortcuts 快捷键',
@@ -448,7 +449,7 @@ export const QuickSwitcherModal: React.FC = () => {
           id: `plugin:${pc.pluginId}:${pc.id}`,
           title: pc.title,
           subtitle: t('palette.pluginCommandDesc', { plugin: pc.pluginId }),
-          badge: pc.shortcut || t('palette.badgePlugin'),
+          badge: pc.shortcut ? formatShortcutLabel(pc.shortcut, osPlatform) : t('palette.badgePlugin'),
           kind: 'plugin',
           icon: <Puzzle size={15} className="shrink-0 opacity-80" />,
           keywords: `plugin ${pc.pluginId} ${pc.title}`,
@@ -584,7 +585,7 @@ export const QuickSwitcherModal: React.FC = () => {
     foldAll,
     loadWorkbook,
     locale,
-    modSymbol,
+    osPlatform,
     openModal,
     openPitchMode,
     openWorkspaceFile,

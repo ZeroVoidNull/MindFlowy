@@ -69,8 +69,8 @@ const electronAPI = {
     ipcRenderer.invoke('plugins:list'),
   openPluginsDirectory: (): Promise<string> => ipcRenderer.invoke('plugins:open-dir'),
 
-  confirmClose: (isDirty: boolean): Promise<'save' | 'discard' | 'cancel'> =>
-    ipcRenderer.invoke('app:confirm-close', isDirty),
+  focusMainWindow: (): Promise<void> => ipcRenderer.invoke('win:focus-main'),
+  cancelClose: (): Promise<void> => ipcRenderer.invoke('app:cancel-close'),
   forceClose: (): Promise<void> => ipcRenderer.invoke('app:force-close'),
 
   setAppearance: (mode: 'system' | 'light' | 'dark', resolved: 'light' | 'dark'): Promise<void> =>

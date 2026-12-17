@@ -23,6 +23,7 @@ import { useRemoteServerStore } from '../../store/useRemoteServerStore';
 import { useUIStore } from '../../store/useUIStore';
 import { getActiveSheetFromWorkbook, useWorkbookStore } from '../../store/useWorkbookStore';
 import { ModalFooter, ModalHeader, ModalShell } from '../common/ModalShell';
+import { SelectControl } from '../common/SelectControl';
 
 export const ShareModal: React.FC = () => {
   const { t, formatDate } = useI18n();
@@ -219,16 +220,18 @@ export const ShareModal: React.FC = () => {
                 <label className="text-[11.5px] block mb-1" style={{ color: 'var(--wb-text-muted)' }}>
                   {t('share.expiryLabel')}
                 </label>
-                <select
-                  value={expiresDays}
-                  onChange={(e) => setExpiresDays(Number(e.target.value))}
-                  className="wb-select w-full h-8 px-2.5 text-[12.5px]"
-                >
-                  <option value={1}>{t('share.expiry1d')}</option>
-                  <option value={7}>{t('share.expiry7d')}</option>
-                  <option value={30}>{t('share.expiry30d')}</option>
-                  <option value={0}>{t('share.expiryNever')}</option>
-                </select>
+                <SelectControl
+                  value={String(expiresDays)}
+                  onChange={(val) => setExpiresDays(Number(val))}
+                  className="w-full h-8 text-[12.5px]"
+                  ariaLabel={t('share.expiryLabel')}
+                  options={[
+                    { value: '1', label: t('share.expiry1d') },
+                    { value: '7', label: t('share.expiry7d') },
+                    { value: '30', label: t('share.expiry30d') },
+                    { value: '0', label: t('share.expiryNever') }
+                  ]}
+                />
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">

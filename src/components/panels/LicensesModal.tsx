@@ -19,6 +19,7 @@ import {
 import { useUIStore } from '../../store/useUIStore';
 import { FluidSegmentedControl } from '../common/FluidSegmentedControl';
 import { ModalFooter, ModalHeader, ModalShell } from '../common/ModalShell';
+import { SelectControl } from '../common/SelectControl';
 import { useModalWindowContext } from '../common/ModalWindowContext';
 
 export const LicensesModal: React.FC = () => {
@@ -141,17 +142,19 @@ export const LicensesModal: React.FC = () => {
             ]}
           />
 
-          <select
+          <SelectControl
             value={licenseFilter}
-            onChange={(e) => setLicenseFilter(e.target.value as 'all' | LicenseKey)}
-            className="wb-select h-9 pl-3 text-[13px]"
-            aria-label={t('licenses.filterAria')}
-          >
-            <option value="all">{t('licenses.allLicenses')}</option>
-            <option value="MIT">MIT</option>
-            <option value="ISC">ISC</option>
-            <option value="Apache-2.0">Apache-2.0</option>
-          </select>
+            onChange={(val) => setLicenseFilter(val as 'all' | LicenseKey)}
+            className="h-9 text-[13px] min-w-[136px]"
+            ariaLabel={t('licenses.filterAria')}
+            align="right"
+            options={[
+              { value: 'all', label: t('licenses.allLicenses') },
+              { value: 'MIT', label: 'MIT' },
+              { value: 'ISC', label: 'ISC' },
+              { value: 'Apache-2.0', label: 'Apache-2.0' }
+            ]}
+          />
         </div>
       </div>
 
