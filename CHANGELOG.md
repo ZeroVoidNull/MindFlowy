@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-18
+
+### Added
+- Close current document workflow (`Cmd/Ctrl+W` on Desktop, `Mod+Shift+W` on Web, TitleBar button, File menu, and Command Palette) with unsaved-change protection and a dedicated `EmptyDocumentState` landing view.
+- Extended branch connection line styles to 9 types (`bezier`, `curve-tapered`, `arc`, `rounded-elbow`, `polyline`, `chamfer`, `straight`, `dashed`, `dotted`) with visual SVG previews in `StyleTab`, sheet-level default selection in `MapTab`, and SVG export support.
+- Extended relationship connector types (`bezier`, `straight`, `rounded-elbow`, `polyline`), dash patterns (`dashed`, `dotted`, `solid`), and start/end endpoint markers (`none`, `arrow`, `dot`, `diamond`).
+- Built-in GitHub Releases self-updater (`electron/ipc/updateHandlers.ts`, `src/core/meta/githubUpdater.ts`, `src/store/useUpdateStore.ts`) supporting SemVer comparison, platform/architecture asset matching, trusted HTTPS host validation, in-app download progress with cancellation, one-click installer launch, and automatic startup checks.
+
+### Changed
+- Consolidated and shortened right-click context menus (`ContextMenu.tsx`) with categorized submenus (Insert & Attach, AI Assistant, Branch & Order, Style & Format, View & Display, Export & Generate) and compact horizontal Clipboard / Undo-Redo strips.
+- Updated `electron-builder.yml` with GitHub release publisher metadata.
+
+### Fixed
+- Aligned in-app license declaration in `LicensesModal` and `openSourceLicenses.ts` with the repository's actual `Apache-2.0` license (`Apache License 2.0`, `Copyright 2026 ZeroVoidNull`), embedded the full verbatim Apache-2.0 text, and synced all 21 direct dependency versions and copyright notices with `package.json` and `node_modules`.
+
 ## [1.0.2] - 2026-12-17
 
 ### Added
@@ -45,7 +60,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Local document encryption (`.mfenc`, AES-256-GCM + PBKDF2-SHA256), multiple views (canvas, outline, Kanban, Gantt), Pitch mode, Zen mode, custom markers, plugin system, optional AI assistance, themes, dark mode, and four locales (`en`, `zh-CN`, `zh-TW`, `ja`).
 - Apache-2.0 licensing, repository documentation, CI checks, automated GitHub Releases with `SHA256SUMS.txt`, and GHCR multi-architecture image publishing.
 
-[Unreleased]: https://github.com/ZeroVoidNull/MindFlowy/compare/v1.0.2...HEAD
+[Unreleased]: https://github.com/ZeroVoidNull/MindFlowy/compare/v1.0.3...HEAD
+[1.0.3]: https://github.com/ZeroVoidNull/MindFlowy/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/ZeroVoidNull/MindFlowy/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/ZeroVoidNull/MindFlowy/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/ZeroVoidNull/MindFlowy/releases/tag/v1.0.0
