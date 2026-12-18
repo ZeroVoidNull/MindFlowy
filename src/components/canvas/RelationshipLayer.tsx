@@ -97,6 +97,20 @@ export const RelationshipLayer: React.FC<Props> = ({
               }
             : r.labelPos;
 
+        const lineType = r.relationship.lineType || 'bezier';
+        const isBezier = lineType === 'bezier';
+        const markerUrl = (kind: 'none' | 'arrow' | 'dot' | 'diamond' | undefined, fallback: 'none' | 'arrow') => {
+          const eff = kind ?? fallback;
+          if (eff === 'none') return undefined;
+          if (eff === 'dot') return 'url(#mf-rel-dot)';
+          if (eff === 'diamond') return 'url(#mf-rel-diamond)';
+          return 'url(#mf-rel-arrow)';
+        };
+        const markerStartAttr = markerUrl(r.relationship.end1Arrow, 'none');
+        const markerEndAttr = markerUrl(r.relationship.end2Arrow, 'arrow');
+        const effectiveDash =
+          r.strokeDasharray === 'none' ? undefined : r.strokeDasharray || '6 4';
+
         return (
           <g
             key={r.id}
@@ -113,8 +127,10 @@ export const RelationshipLayer: React.FC<Props> = ({
               fill="none"
               stroke={r.stroke}
               strokeWidth={isSelected ? r.strokeWidth + 1 : r.strokeWidth}
-              strokeDasharray={r.strokeDasharray || '6 4'}
-              markerEnd="url(#mf-rel-arrow)"
+              strokeLinecap="round"
+              strokeDasharray={effectiveDash}
+              markerStart={markerStartAttr}
+              markerEnd={markerEndAttr}
             />
             <path d={path} fill="none" stroke="transparent" strokeWidth={14} />
 
@@ -148,7 +164,7 @@ export const RelationshipLayer: React.FC<Props> = ({
             </g>
 
             {/* Bezier Control Handles when Selected */}
-            {isSelected && (
+            {isSelected && isBezier && (
               <g>
                 <line
                   x1={r.x1}

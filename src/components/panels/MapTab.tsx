@@ -1,7 +1,7 @@
 import React from 'react';
 import { Moon, Palette, Plus, SlidersHorizontal } from 'lucide-react';
 import { getLocalizedStructureName, getLocalizedThemeMeta, useI18n } from '../../core/i18n';
-import type { NumberingFormat, StructureType } from '../../core/model/types';
+import type { LineStyle, NumberingFormat, StructureType } from '../../core/model/types';
 import { getAllThemes } from '../../core/themes/presets';
 import { useUIStore } from '../../store/useUIStore';
 import { getActiveSheetFromWorkbook, useWorkbookStore } from '../../store/useWorkbookStore';
@@ -98,6 +98,31 @@ export const MapTab: React.FC = () => {
             checked={Boolean(sheet.sketchMode)}
             onChange={(next) => setSheetConfig({ sketchMode: next })}
             ariaLabel={t('mapTab.sketchMode')}
+          />
+        </div>
+        <div className="flex items-center justify-between gap-2 pt-2.5 border-t" style={{ borderColor: 'var(--wb-border)' }}>
+          <span className="font-medium shrink-0">{t('mapTab.defaultLineStyle')}</span>
+          <SelectControl
+            value={sheet.lineStyle || 'inherit'}
+            onChange={(val) =>
+              setSheetConfig({ lineStyle: val === 'inherit' ? undefined : (val as LineStyle) })
+            }
+            className="h-7 px-2 text-[12px] max-w-[144px]"
+            ariaLabel={t('mapTab.defaultLineStyle')}
+            align="right"
+            menuMinWidth={148}
+            options={[
+              { value: 'inherit', label: t('mapTab.lineStyleFollowTheme') },
+              { value: 'bezier', label: t('styleTab.lineBezier') },
+              { value: 'curve-tapered', label: t('styleTab.lineTapered') },
+              { value: 'arc', label: t('styleTab.lineArc') },
+              { value: 'rounded-elbow', label: t('styleTab.lineRoundedElbow') },
+              { value: 'polyline', label: t('styleTab.linePolyline') },
+              { value: 'chamfer', label: t('styleTab.lineChamfer') },
+              { value: 'straight', label: t('styleTab.lineStraight') },
+              { value: 'dashed', label: t('styleTab.lineDashed') },
+              { value: 'dotted', label: t('styleTab.lineDotted') }
+            ]}
           />
         </div>
         <div className="flex items-center justify-between gap-2 pt-2.5 border-t" style={{ borderColor: 'var(--wb-border)' }}>

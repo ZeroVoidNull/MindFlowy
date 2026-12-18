@@ -18,6 +18,7 @@ export const EdgeLayer: React.FC<Props> = React.memo(({ edges }) => (
             stroke={e.color}
             strokeWidth={e.width}
             strokeLinecap="round"
+            strokeDasharray={e.strokeDasharray}
             markerEnd={e.markerEndArrow ? 'url(#mf-spine-arrow)' : undefined}
           />
         )}

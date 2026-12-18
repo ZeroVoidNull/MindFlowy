@@ -8,6 +8,7 @@ import { registerMarkerHandlers } from './ipc/markerHandlers';
 import { registerPluginHandlers } from './ipc/pluginHandlers';
 import { registerRemoteServerHandlers } from './ipc/remoteServerHandlers';
 import { registerSyncEngineHandlers } from './ipc/syncEngineHandlers';
+import { registerUpdateHandlers } from './ipc/updateHandlers';
 import { buildApplicationMenu, type ElectronLocaleId } from './menu';
 import {
   isElectronModalKind,
@@ -209,6 +210,7 @@ if (!gotLock) {
     registerAIHandlers(() => mainWindow);
     registerRemoteServerHandlers(() => mainWindow);
     registerSyncEngineHandlers();
+    registerUpdateHandlers();
 
     const resolveSenderWin = (evt: Electron.IpcMainInvokeEvent): BrowserWindow | null => {
       const senderWin = BrowserWindow.fromWebContents(evt.sender);

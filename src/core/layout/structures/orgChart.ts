@@ -80,14 +80,29 @@ export function layoutOrgChartSubtree(
           const y1 = parentNode.y + dirY * (parentNode.height / 2);
           const x2 = node.x;
           const y2 = node.y - dirY * (node.height / 2);
+          const hasExplicitLineStyle = Boolean(node.topic.style?.lineStyle || cctx.sheet.lineStyle);
+          const effectiveLineStyle =
+            !hasExplicitLineStyle && node.style.lineStyle === 'bezier'
+              ? 'rounded-elbow'
+              : node.style.lineStyle;
+          const isTaperedRoot = Boolean(cctx.sheet.taperedLines && parentNode.depth === 0);
+          const { path, isFilledTapered, strokeDasharray } = buildVerticalEdgePath(
+            x1,
+            y1,
+            x2,
+            y2,
+            effectiveLineStyle,
+            isTaperedRoot
+          );
           cctx.edges.push({
             id: `edge-${parentNode.id}-${node.id}`,
             fromId: parentNode.id,
             toId: node.id,
-            path: buildVerticalEdgePath(x1, y1, x2, y2, node.style.lineStyle === 'bezier' ? 'rounded-elbow' : node.style.lineStyle),
-            isFilledTapered: false,
+            path,
+            isFilledTapered,
             color: node.style.lineColor,
-            width: node.style.lineWidth
+            width: node.style.lineWidth,
+            strokeDasharray
           });
         }
       }

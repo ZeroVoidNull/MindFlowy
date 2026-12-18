@@ -5,10 +5,13 @@ import {
   CheckCircle2,
   ChevronRight,
   Clock,
+  Download,
+  ExternalLink,
   Eye,
   EyeOff,
   FileCode2,
   FolderCog,
+  FolderOpen,
   History,
   Keyboard,
   Loader2,
@@ -32,6 +35,7 @@ import {
 import { AI_PROVIDER_PRESETS, getProviderPreset } from '../../core/ai/providers';
 import type { AIOutputLanguage, AIProtocol } from '../../core/ai/types';
 import { LOCALE_OPTIONS, useI18n, type LocalePreference } from '../../core/i18n';
+import { formatBytes } from '../../core/meta/githubUpdater';
 import { getModKeyLabel } from '../../hooks/useKeyboardShortcuts';
 import { useAIStore } from '../../store/useAIStore';
 import { usePluginStore } from '../../store/usePluginStore';
@@ -41,6 +45,7 @@ import {
   type GlassStyle,
   type SettingsSectionId
 } from '../../store/useUIStore';
+import { useUpdateStore } from '../../store/useUpdateStore';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { BrandLogo } from '../common/BrandLogo';
 import { FluidSegmentedControl } from '../common/FluidSegmentedControl';
@@ -90,6 +95,15 @@ export const SettingsModal: React.FC = () => {
   const chooseWorkspaceDirectory = useWorkspaceStore((s) => s.chooseWorkspaceDirectory);
 
   const plugins = usePluginStore((s) => s.plugins);
+  const updateState = useUpdateStore((s) => s.updateState);
+  const autoCheckUpdates = useUpdateStore((s) => s.autoCheckUpdates);
+  const setAutoCheckUpdates = useUpdateStore((s) => s.setAutoCheckUpdates);
+  const checkForUpdates = useUpdateStore((s) => s.checkForUpdates);
+  const downloadUpdate = useUpdateStore((s) => s.downloadUpdate);
+  const cancelDownload = useUpdateStore((s) => s.cancelDownload);
+  const installUpdate = useUpdateStore((s) => s.installUpdate);
+  const revealDownloaded = useUpdateStore((s) => s.revealDownloaded);
+  const openReleasePage = useUpdateStore((s) => s.openReleasePage);
   const enabledPluginCount = plugins.filter((p) => p.enabled).length;
 
   const aiConfig = useAIStore((s) => s.config);
@@ -1105,8 +1119,223 @@ export const SettingsModal: React.FC = () => {
                   className="text-[12.5px] font-mono font-semibold shrink-0"
                   style={{ color: 'var(--wb-text-secondary)' }}
                 >
-                  v1.0.2
+                  v{updateState.currentVersion}
                 </span>
+              </div>
+
+              {/* GitHub Releases Self-Updater */}
+              <div
+                className="pt-3 border-t space-y-3"
+                style={{ borderColor: 'var(--wb-border)' }}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[13px] font-semibold">{t('updater.sectionTitle')}</span>
+                      {updateState.status === 'available' && updateState.latestRelease && (
+                        <span
+                          className="text-[10.5px] font-mono font-semibold px-1.5 py-[1px] rounded-chip"
+                          style={{ background: 'var(--wb-accent-soft)', color: 'var(--wb-accent)' }}
+                        >
+                          v{updateState.latestRelease.version}
+                        </span>
+                      )}
+                      {updateState.status === 'up-to-date' && (
+                        <span
+                          className="text-[10.5px] font-medium px-1.5 py-[1px] rounded-chip inline-flex items-center gap-1"
+                          style={{ background: 'rgba(16, 185, 129, 0.14)', color: 'var(--wb-success)' }}
+                        >
+                          <CheckCircle2 size={11} />
+                          <span>{t('updater.upToDate')}</span>
+                        </span>
+                      )}
+                      {updateState.status === 'downloaded' && (
+                        <span
+                          className="text-[10.5px] font-medium px-1.5 py-[1px] rounded-chip inline-flex items-center gap-1"
+                          style={{ background: 'rgba(16, 185, 129, 0.14)', color: 'var(--wb-success)' }}
+                        >
+                          <CheckCircle2 size={11} />
+                          <span>{t('updater.readyToInstall')}</span>
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[11.5px]" style={{ color: 'var(--wb-text-muted)' }}>
+                      {updateState.status === 'checking'
+                        ? t('updater.checking')
+                        : updateState.status === 'available' && updateState.latestRelease
+                          ? t('updater.availableDesc', { version: updateState.latestRelease.version })
+                          : updateState.status === 'downloading' && updateState.downloadProgress
+                            ? t('updater.downloadingDesc', {
+                                percent: updateState.downloadProgress.percent,
+                                transferred: formatBytes(updateState.downloadProgress.transferred),
+                                total: formatBytes(updateState.downloadProgress.total)
+                              })
+                            : updateState.status === 'downloaded'
+                              ? t('updater.downloadedDesc')
+                              : updateState.status === 'error'
+                                ? updateState.error || t('updater.checkFailed')
+                                : t('updater.sectionDesc')}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {updateState.status === 'downloading' ? (
+                      <button
+                        type="button"
+                        onClick={() => void cancelDownload()}
+                        className="wb-secondary-btn h-8 px-3 rounded-ctl text-[12px] font-medium flex items-center gap-1.5"
+                      >
+                        <X size={13} />
+                        <span>{t('common.cancel')}</span>
+                      </button>
+                    ) : updateState.status === 'downloaded' ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => void revealDownloaded()}
+                          className="wb-secondary-btn h-8 px-2.5 rounded-ctl text-[12px] font-medium flex items-center gap-1"
+                          title={t('updater.revealFile')}
+                        >
+                          <FolderOpen size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const res = await installUpdate();
+                            if (res.ok) {
+                              showToast(t('updater.installerLaunched'));
+                            } else if (res.error) {
+                              showToast(res.error);
+                            }
+                          }}
+                          className="wb-primary-btn h-8 px-3 rounded-ctl text-[12px] font-medium flex items-center gap-1.5"
+                        >
+                          <Download size={13} />
+                          <span>{t('updater.installNow')}</span>
+                        </button>
+                      </>
+                    ) : updateState.status === 'available' && updateState.latestRelease ? (
+                      <>
+                        {updateState.canSelfDownload && updateState.latestRelease.asset ? (
+                          <button
+                            type="button"
+                            onClick={() => void downloadUpdate()}
+                            className="wb-primary-btn h-8 px-3 rounded-ctl text-[12px] font-medium flex items-center gap-1.5"
+                          >
+                            <Download size={13} />
+                            <span>
+                              {t('updater.downloadBtn')}
+                              {updateState.latestRelease.asset.size > 0
+                                ? ` (${formatBytes(updateState.latestRelease.asset.size)})`
+                                : ''}
+                            </span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => void openReleasePage()}
+                            className="wb-primary-btn h-8 px-3 rounded-ctl text-[12px] font-medium flex items-center gap-1.5"
+                          >
+                            <ExternalLink size={13} />
+                            <span>{t('updater.openGitHub')}</span>
+                          </button>
+                        )}
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={updateState.status === 'checking'}
+                        onClick={() => void checkForUpdates()}
+                        className="wb-secondary-btn h-8 px-3 rounded-ctl text-[12px] font-medium flex items-center gap-1.5 disabled:opacity-50"
+                      >
+                        {updateState.status === 'checking' ? (
+                          <Loader2 size={13} className="animate-spin" />
+                        ) : (
+                          <RefreshCw size={13} />
+                        )}
+                        <span>{t('updater.checkNow')}</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {updateState.status === 'downloading' && updateState.downloadProgress && (
+                  <div className="space-y-1">
+                    <div
+                      className="h-1.5 w-full rounded-full overflow-hidden"
+                      style={{ background: 'var(--wb-surface-muted)' }}
+                    >
+                      <div
+                        className="h-full rounded-full transition-all duration-150"
+                        style={{
+                          width: `${Math.max(4, updateState.downloadProgress.percent)}%`,
+                          background: 'var(--wb-accent)'
+                        }}
+                      />
+                    </div>
+                    {updateState.downloadProgress.bytesPerSecond > 0 && (
+                      <div
+                        className="text-[11px] font-mono text-right"
+                        style={{ color: 'var(--wb-text-muted)' }}
+                      >
+                        {formatBytes(updateState.downloadProgress.bytesPerSecond)}/s
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {updateState.latestRelease?.hasUpdate && updateState.latestRelease.notes && (
+                  <div
+                    className="p-2.5 rounded-ctl border space-y-1.5"
+                    style={{ background: 'var(--wb-well)', borderColor: 'var(--wb-border)' }}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11.5px] font-semibold" style={{ color: 'var(--wb-text-secondary)' }}>
+                        {t('updater.releaseNotes', { version: updateState.latestRelease.version })}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void openReleasePage()}
+                        className="text-[11px] font-medium hover:underline flex items-center gap-1"
+                        style={{ color: 'var(--wb-accent)' }}
+                      >
+                        <span>{t('updater.viewOnGitHub')}</span>
+                        <ExternalLink size={11} />
+                      </button>
+                    </div>
+                    <pre
+                      className="text-[11.5px] whitespace-pre-wrap font-sans max-h-32 overflow-y-auto leading-relaxed"
+                      style={{ color: 'var(--wb-text-secondary)' }}
+                    >
+                      {updateState.latestRelease.notes}
+                    </pre>
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between gap-4 pt-1">
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[12.5px] font-medium">{t('updater.autoCheckLabel')}</div>
+                    <div className="text-[11px]" style={{ color: 'var(--wb-text-muted)' }}>
+                      {t('updater.autoCheckDesc')}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => void openReleasePage()}
+                      className="text-[11.5px] hover:underline flex items-center gap-1 mr-1"
+                      style={{ color: 'var(--wb-text-muted)' }}
+                    >
+                      <span>GitHub Releases</span>
+                      <ExternalLink size={11} />
+                    </button>
+                    <SwitchControl
+                      checked={autoCheckUpdates}
+                      onChange={setAutoCheckUpdates}
+                      ariaLabel={t('updater.autoCheckLabel')}
+                    />
+                  </div>
+                </div>
               </div>
             </div>
           )}

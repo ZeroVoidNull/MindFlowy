@@ -107,9 +107,19 @@ export type NodeShape =
 export type LineStyle =
   | 'bezier'
   | 'curve-tapered'
-  | 'polyline'
+  | 'arc'
   | 'rounded-elbow'
-  | 'straight';
+  | 'polyline'
+  | 'chamfer'
+  | 'straight'
+  | 'dashed'
+  | 'dotted';
+
+export type RelationshipLineType =
+  | 'bezier'
+  | 'straight'
+  | 'polyline'
+  | 'rounded-elbow';
 
 export interface TopicStyle {
   shape?: NodeShape;
@@ -161,6 +171,7 @@ export interface Relationship {
   end1Id: string;
   end2Id: string;
   title?: string;
+  lineType?: RelationshipLineType;
   controlPoint1?: { x: number; y: number };
   controlPoint2?: { x: number; y: number };
   stroke?: string;
@@ -284,6 +295,7 @@ export interface Sheet {
   relationships: Relationship[];
   themeId: string;
   themeOverrides?: Partial<ThemeConfig>;
+  lineStyle?: LineStyle;
   rainbowBranches?: boolean;
   taperedLines?: boolean;
   sketchMode?: boolean;
@@ -371,6 +383,7 @@ export interface LayoutEdge {
   isFilledTapered: boolean;
   color: string;
   width: number;
+  strokeDasharray?: string;
   markerDot?: { x: number; y: number; r: number; color: string };
   markerEndArrow?: boolean;
 }

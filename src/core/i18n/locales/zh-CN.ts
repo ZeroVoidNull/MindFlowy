@@ -1672,7 +1672,69 @@ export const zhCN = {
   'titlebar.filterActiveBadge': '已启用',
   'home.clearRecents': '清空记录',
   'home.removeRecentTooltip': '从最近记录中移除',
-  'toasts.recentsCleared': '已清空最近文件记录'
+  'toasts.recentsCleared': '已清空最近文件记录',
+
+  // Close Current Document & Empty Document State
+  'titlebar.menuCloseDoc': '关闭当前文档',
+  'titlebar.closeDocTooltip': '关闭当前文档 ({shortcut})',
+  'unsaved.actionCloseDoc': '关闭当前文档',
+  'toasts.docClosed': '已关闭当前文档',
+  'emptyDoc.noOpenDoc': '未打开文档',
+  'emptyDoc.title': '当前未打开文档',
+  'emptyDoc.subtitle': '新建一张空白导图、从模板开始，或打开本地与工作区中的已有文件',
+  'shortcuts.closeDoc': '关闭当前文档',
+  'palette.cmdCloseDocDesc': '关闭当前编辑中的导图文档并返回空工作台',
+
+  // Extended Connection Line Types
+  'mapTab.defaultLineStyle': '默认分支连线',
+  'mapTab.lineStyleFollowTheme': '跟随主题默认',
+  'styleTab.lineTapered': '渐细曲线',
+  'styleTab.lineArc': '柔和圆弧',
+  'styleTab.lineChamfer': '斜角折线',
+  'styleTab.lineDashed': '虚线曲线',
+  'styleTab.lineDotted': '点线曲线',
+  'styleTab.relShape': '连线形态',
+  'styleTab.relDotted': '点线',
+  'styleTab.relStartArrow': '起点样式',
+  'styleTab.relEndArrow': '终点样式',
+  'styleTab.arrowNone': '无',
+  'styleTab.arrowTriangle': '箭头',
+  'styleTab.arrowDot': '圆点',
+  'styleTab.arrowDiamond': '菱形',
+
+  // Consolidated Context Menu Submenus
+  'contextMenu.groupInsert': '插入与附件',
+  'contextMenu.groupBranch': '分支与排列',
+  'contextMenu.groupStyle': '样式与外观',
+  'contextMenu.groupPlugins': '扩展插件',
+  'contextMenu.groupView': '视图与显示',
+  'contextMenu.groupExport': '导出与生成',
+  'contextMenu.shortCopy': '复制',
+  'contextMenu.shortPaste': '粘贴',
+
+  // GitHub Self-Updater
+  'updater.menuCheckUpdates': '检查更新',
+  'updater.sectionTitle': '从 GitHub 检查更新',
+  'updater.sectionDesc': '自动检测 GitHub Releases 新版本并支持一键下载安装包',
+  'updater.checkNow': '检查更新',
+  'updater.checking': '正在连接 GitHub 检查最新版本...',
+  'updater.upToDate': '已是最新版本',
+  'updater.availableDesc': '发现新版本 v{version}，可直接下载并安装更新',
+  'updater.downloadingDesc': '正在下载更新：{percent}%（{transferred} / {total}）',
+  'updater.downloadedDesc': '安装包已下载完成，点击“立即安装”启动安装程序',
+  'updater.readyToInstall': '下载完成',
+  'updater.readyShort': '可安装',
+  'updater.downloadBtn': '下载更新',
+  'updater.installNow': '立即安装',
+  'updater.installerLaunched': '已启动更新安装程序',
+  'updater.revealFile': '在文件夹中显示安装包',
+  'updater.openGitHub': '前往 GitHub 下载',
+  'updater.viewOnGitHub': '在 GitHub 查看',
+  'updater.releaseNotes': 'v{version} 更新日志',
+  'updater.checkFailed': '检查更新失败，请检查网络连接后重试',
+  'updater.autoCheckLabel': '启动时自动检查更新',
+  'updater.autoCheckDesc': '应用启动后静默检测 GitHub Releases 是否有新版本',
+  'updater.toastAvailable': '发现 MindFlowy 新版本 v{version}，可在设置中下载更新'
 } as const;
 
 export type TranslationKey = keyof typeof zhCN;

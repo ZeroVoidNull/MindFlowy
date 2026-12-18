@@ -1212,6 +1212,28 @@ export const MindMapCanvas: React.FC = () => {
             <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill={theme.relationshipStroke} />
           </marker>
           <marker
+            id="mf-rel-dot"
+            viewBox="0 0 10 10"
+            refX="5"
+            refY="5"
+            markerWidth="5"
+            markerHeight="5"
+            orient="auto"
+          >
+            <circle cx="5" cy="5" r="3.6" fill={theme.relationshipStroke} />
+          </marker>
+          <marker
+            id="mf-rel-diamond"
+            viewBox="0 0 10 10"
+            refX="5"
+            refY="5"
+            markerWidth="6"
+            markerHeight="6"
+            orient="auto"
+          >
+            <polygon points="5,1 9,5 5,9 1,5" fill={theme.relationshipStroke} />
+          </marker>
+          <marker
             id="mf-spine-arrow"
             viewBox="0 0 10 10"
             refX="8"

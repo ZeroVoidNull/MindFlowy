@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useI18n } from '../../core/i18n';
 import {
+  APP_LICENSE_INFO,
   FORMAT_SPEC_REFERENCES,
   LICENSE_TEXTS,
   OPEN_SOURCE_PACKAGES,
@@ -163,14 +164,17 @@ export const LicensesModal: React.FC = () => {
         {/* Summary Notice Card */}
         <div className="wb-card rounded-card p-4 flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1.5 max-w-xl">
-            <div className="flex items-center gap-2 text-[13px] font-semibold">
+            <div className="flex flex-wrap items-center gap-2 text-[13px] font-semibold">
               <Scale size={15} style={{ color: 'var(--wb-accent)' }} />
               <span>{t('licenses.noticeTitle')}</span>
               <span
                 className="text-[10.5px] font-mono px-1.5 py-[1px] rounded-chip"
                 style={{ background: 'var(--wb-accent-soft)', color: 'var(--wb-accent)' }}
               >
-                MindFlowy · MIT License
+                {APP_LICENSE_INFO.name} · {APP_LICENSE_INFO.licenseTitle} ({APP_LICENSE_INFO.spdx})
+              </span>
+              <span className="text-[11px] font-mono font-normal" style={{ color: 'var(--wb-text-muted)' }}>
+                {APP_LICENSE_INFO.copyright}
               </span>
             </div>
             <p className="text-[12.5px] leading-relaxed" style={{ color: 'var(--wb-text-secondary)' }}>

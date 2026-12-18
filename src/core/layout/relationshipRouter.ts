@@ -264,10 +264,74 @@ export function buildRelationshipLayout(
     cp2 = bestCand.cp2;
   }
 
-  const path = `M ${chosenP1.x.toFixed(1)} ${chosenP1.y.toFixed(1)} C ${cp1.x.toFixed(1)} ${cp1.y.toFixed(1)}, ${cp2.x.toFixed(1)} ${cp2.y.toFixed(1)}, ${chosenP2.x.toFixed(1)} ${chosenP2.y.toFixed(1)}`;
+  const lineType = rel.lineType || 'bezier';
+  let path: string;
+  let labelPos: Pt;
 
-  // Midpoint t=0.5 of cubic bezier
-  const labelPos = cubicPoint(chosenP1, cp1, cp2, chosenP2, 0.5);
+  if (lineType === 'straight') {
+    const p1 = anchorOnRectEdge(n1, n2);
+    const p2 = anchorOnRectEdge(n2, n1);
+    chosenP1 = p1;
+    chosenP2 = p2;
+    cp1 = { x: p1.x + (p2.x - p1.x) * 0.33, y: p1.y + (p2.y - p1.y) * 0.33 };
+    cp2 = { x: p1.x + (p2.x - p1.x) * 0.67, y: p1.y + (p2.y - p1.y) * 0.67 };
+    path = `M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} L ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+    labelPos = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
+  } else if (lineType === 'polyline' || lineType === 'rounded-elbow') {
+    const p1 = anchorOnRectEdge(n1, n2);
+    const p2 = anchorOnRectEdge(n2, n1);
+    chosenP1 = p1;
+    chosenP2 = p2;
+    const dx = p2.x - p1.x;
+    const dy = p2.y - p1.y;
+    const horizFirst = Math.abs(dx) >= Math.abs(dy);
+
+    if (horizFirst) {
+      const midX = (p1.x + p2.x) / 2;
+      cp1 = { x: midX, y: p1.y };
+      cp2 = { x: midX, y: p2.y };
+      if (lineType === 'polyline' || Math.abs(dy) < 4 || Math.abs(dx) < 4) {
+        path = `M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} L ${midX.toFixed(1)} ${p1.y.toFixed(1)} L ${midX.toFixed(1)} ${p2.y.toFixed(1)} L ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+      } else {
+        const dirX = dx >= 0 ? 1 : -1;
+        const dirY = dy >= 0 ? 1 : -1;
+        const r = Math.min(10, Math.abs(dx) * 0.25, Math.abs(dy) * 0.45);
+        path = [
+          `M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`,
+          `L ${(midX - dirX * r).toFixed(1)} ${p1.y.toFixed(1)}`,
+          `Q ${midX.toFixed(1)} ${p1.y.toFixed(1)} ${midX.toFixed(1)} ${(p1.y + dirY * r).toFixed(1)}`,
+          `L ${midX.toFixed(1)} ${(p2.y - dirY * r).toFixed(1)}`,
+          `Q ${midX.toFixed(1)} ${p2.y.toFixed(1)} ${(midX + dirX * r).toFixed(1)} ${p2.y.toFixed(1)}`,
+          `L ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`
+        ].join(' ');
+      }
+      labelPos = { x: midX, y: (p1.y + p2.y) / 2 };
+    } else {
+      const midY = (p1.y + p2.y) / 2;
+      cp1 = { x: p1.x, y: midY };
+      cp2 = { x: p2.x, y: midY };
+      if (lineType === 'polyline' || Math.abs(dx) < 4 || Math.abs(dy) < 4) {
+        path = `M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} L ${p1.x.toFixed(1)} ${midY.toFixed(1)} L ${p2.x.toFixed(1)} ${midY.toFixed(1)} L ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+      } else {
+        const dirX = dx >= 0 ? 1 : -1;
+        const dirY = dy >= 0 ? 1 : -1;
+        const r = Math.min(10, Math.abs(dy) * 0.25, Math.abs(dx) * 0.45);
+        path = [
+          `M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`,
+          `L ${p1.x.toFixed(1)} ${(midY - dirY * r).toFixed(1)}`,
+          `Q ${p1.x.toFixed(1)} ${midY.toFixed(1)} ${(p1.x + dirX * r).toFixed(1)} ${midY.toFixed(1)}`,
+          `L ${(p2.x - dirX * r).toFixed(1)} ${midY.toFixed(1)}`,
+          `Q ${p2.x.toFixed(1)} ${midY.toFixed(1)} ${p2.x.toFixed(1)} ${(midY + dirY * r).toFixed(1)}`,
+          `L ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`
+        ].join(' ');
+      }
+      labelPos = { x: (p1.x + p2.x) / 2, y: midY };
+    }
+  } else {
+    path = `M ${chosenP1.x.toFixed(1)} ${chosenP1.y.toFixed(1)} C ${cp1.x.toFixed(1)} ${cp1.y.toFixed(1)}, ${cp2.x.toFixed(1)} ${cp2.y.toFixed(1)}, ${chosenP2.x.toFixed(1)} ${chosenP2.y.toFixed(1)}`;
+    // Midpoint t=0.5 of cubic bezier
+    labelPos = cubicPoint(chosenP1, cp1, cp2, chosenP2, 0.5);
+  }
 
   return {
     id: rel.id,

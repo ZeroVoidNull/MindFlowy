@@ -42,6 +42,7 @@ const SHORTCUT_DEFS: Array<[TranslationKey, TranslationKey | null, string | null
   ['shortcuts.zoom', 'shortcuts.zoomKeys', null],
   ['shortcuts.horizScroll', 'shortcuts.horizScrollKeys', null],
   ['shortcuts.saveOpen', null, 'Mod+S / Mod+O'],
+  ['shortcuts.closeDoc', null, 'Mod+W'],
   ['shortcuts.settings', null, 'Mod+,']
 ];
 

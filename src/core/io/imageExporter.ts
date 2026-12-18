@@ -51,6 +51,12 @@ export function exportLayoutToSVG(
     `    <marker id="mf-rel-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">`,
     `      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="${escapeXml(theme.relationshipStroke)}" />`,
     `    </marker>`,
+    `    <marker id="mf-rel-dot" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto">`,
+    `      <circle cx="5" cy="5" r="3.6" fill="${escapeXml(theme.relationshipStroke)}" />`,
+    `    </marker>`,
+    `    <marker id="mf-rel-diamond" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto">`,
+    `      <polygon points="5,1 9,5 5,9 1,5" fill="${escapeXml(theme.relationshipStroke)}" />`,
+    `    </marker>`,
     `    <marker id="mf-spine-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">`,
     `      <path d="M 0 1 L 10 5 L 0 9 z" fill="${escapeXml(theme.root.fill)}" />`,
     `    </marker>`,
@@ -86,8 +92,9 @@ export function exportLayoutToSVG(
       parts.push(`  <path d="${e.path}" fill="${escapeXml(e.color)}" fill-opacity="0.92" />`);
     } else {
       const markerAttr = e.markerEndArrow ? ' marker-end="url(#mf-spine-arrow)"' : '';
+      const dashAttr = e.strokeDasharray ? ` stroke-dasharray="${escapeXml(e.strokeDasharray)}"` : '';
       parts.push(
-        `  <path d="${e.path}" fill="none" stroke="${escapeXml(e.color)}" stroke-width="${e.width}" stroke-linecap="round"${markerAttr} />`
+        `  <path d="${e.path}" fill="none" stroke="${escapeXml(e.color)}" stroke-width="${e.width}" stroke-linecap="round"${dashAttr}${markerAttr} />`
       );
     }
     if (e.markerDot) {
@@ -105,9 +112,24 @@ export function exportLayoutToSVG(
   }
 
   // Relationships
+  const relMarkerRef = (kind: 'none' | 'arrow' | 'dot' | 'diamond' | undefined, fallback: 'none' | 'arrow') => {
+    const eff = kind ?? fallback;
+    if (eff === 'none') return '';
+    if (eff === 'dot') return 'url(#mf-rel-dot)';
+    if (eff === 'diamond') return 'url(#mf-rel-diamond)';
+    return 'url(#mf-rel-arrow)';
+  };
   for (const r of layout.relationships) {
+    const startRef = relMarkerRef(r.relationship.end1Arrow, 'none');
+    const endRef = relMarkerRef(r.relationship.end2Arrow, 'arrow');
+    const dashAttr =
+      r.strokeDasharray === 'none'
+        ? ''
+        : ` stroke-dasharray="${escapeXml(r.strokeDasharray || '6 4')}"`;
+    const startAttr = startRef ? ` marker-start="${startRef}"` : '';
+    const endAttr = endRef ? ` marker-end="${endRef}"` : '';
     parts.push(
-      `  <path d="${r.path}" fill="none" stroke="${escapeXml(r.stroke)}" stroke-width="${r.strokeWidth}" stroke-dasharray="${escapeXml(r.strokeDasharray || '6 4')}" marker-end="url(#mf-rel-arrow)" />`
+      `  <path d="${r.path}" fill="none" stroke="${escapeXml(r.stroke)}" stroke-width="${r.strokeWidth}" stroke-linecap="round"${dashAttr}${startAttr}${endAttr} />`
     );
     if (r.relationship.title) {
       const lw = Math.max(46, r.relationship.title.length * 10 + 16);

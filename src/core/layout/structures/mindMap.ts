@@ -181,7 +181,14 @@ export function layoutMindMapRoot(
           const x2 = to.x - p.dir * (to.width / 2);
           const y2 = to.y;
           const isTaperedRoot = Boolean(cctx.sheet.taperedLines && from.depth === 0);
-          const { path, isFilledTapered } = buildHorizEdgePath(x1, y1, x2, y2, to.style.lineStyle, isTaperedRoot);
+          const { path, isFilledTapered, strokeDasharray } = buildHorizEdgePath(
+            x1,
+            y1,
+            x2,
+            y2,
+            to.style.lineStyle,
+            isTaperedRoot
+          );
           cctx.edges.push({
             id: `edge-${from.id}-${to.id}`,
             fromId: from.id,
@@ -189,7 +196,8 @@ export function layoutMindMapRoot(
             path,
             isFilledTapered,
             color: to.style.lineColor,
-            width: to.style.lineWidth
+            width: to.style.lineWidth,
+            strokeDasharray
           });
         });
         boundsByOrigIdx.set(p.idx, cb);

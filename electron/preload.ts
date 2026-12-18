@@ -242,6 +242,20 @@ const electronAPI = {
     const listener = (_evt: Electron.IpcRendererEvent, url: string) => cb(url);
     ipcRenderer.on('app:open-deep-link', listener);
     return () => ipcRenderer.removeListener('app:open-deep-link', listener);
+  },
+
+  // GitHub Releases Self-Updater
+  updateGetState: () => ipcRenderer.invoke('update:get-state'),
+  updateCheck: () => ipcRenderer.invoke('update:check'),
+  updateDownload: () => ipcRenderer.invoke('update:download'),
+  updateCancelDownload: () => ipcRenderer.invoke('update:cancel-download'),
+  updateInstall: () => ipcRenderer.invoke('update:install'),
+  updateRevealDownloaded: () => ipcRenderer.invoke('update:reveal-downloaded'),
+  updateOpenReleasePage: () => ipcRenderer.invoke('update:open-release-page'),
+  onUpdateStateChanged: (cb: (state: unknown) => void): (() => void) => {
+    const listener = (_evt: Electron.IpcRendererEvent, state: unknown) => cb(state);
+    ipcRenderer.on('update:state-changed', listener);
+    return () => ipcRenderer.removeListener('update:state-changed', listener);
   }
 };
 

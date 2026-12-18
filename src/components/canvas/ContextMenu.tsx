@@ -16,8 +16,10 @@ import {
   Copy,
   CornerLeftUp,
   Download,
+  Eye,
   FileText,
   Focus,
+  GitBranch,
   GitBranchPlus,
   Grid3X3,
   Image as ImageIcon,
@@ -35,6 +37,7 @@ import {
   Paintbrush,
   Palette,
   PenLine,
+  PlusCircle,
   Puzzle,
   Redo2,
   RotateCcw,
@@ -54,7 +57,13 @@ import { computeSheetLayout } from '../../core/layout/engine';
 import { mergeMarkerGroups } from '../../core/markers/customMarkerStore';
 import { findTopicWithParent } from '../../core/model/treeUtils';
 import { formatShortcutLabel } from '../../hooks/useKeyboardShortcuts';
-import type { Boundary, LayoutResult, Summary } from '../../core/model/types';
+import type {
+  Boundary,
+  LayoutResult,
+  Relationship,
+  RelationshipLineType,
+  Summary
+} from '../../core/model/types';
 import {
   computeContextMenuPosition,
   computeSubmenuPosition,
@@ -70,6 +79,15 @@ interface Props {
   layout?: LayoutResult;
   onFitCanvas?: () => void;
 }
+
+type SubmenuId =
+  | 'insert'
+  | 'ai'
+  | 'branch'
+  | 'style'
+  | 'plugins'
+  | 'canvas-view'
+  | 'canvas-export';
 
 const MenuIcon: React.FC<{ children: React.ReactNode; danger?: boolean }> = ({
   children,
@@ -192,11 +210,11 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
 
   const boxRef = useRef<HTMLDivElement | null>(null);
   const submenuRef = useRef<HTMLDivElement | null>(null);
-  const aiTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const triggerRefs = useRef<Partial<Record<SubmenuId, HTMLButtonElement | null>>>({});
   const closeHoverTimerRef = useRef<number | null>(null);
 
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
-  const [aiSubmenuOpen, setAiSubmenuOpen] = useState(false);
+  const [activeSubmenu, setActiveSubmenu] = useState<SubmenuId | null>(null);
   const [submenuPos, setSubmenuPos] = useState<SubmenuPosition | null>(null);
   const [isCompactViewport, setIsCompactViewport] = useState(false);
 
@@ -208,7 +226,7 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
   };
 
   useEffect(() => {
-    setAiSubmenuOpen(false);
+    setActiveSubmenu(null);
     setSubmenuPos(null);
     clearHoverTimer();
     return () => clearHoverTimer();
@@ -261,12 +279,12 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
         window.innerHeight
       )
     );
-  }, [menu, aiSubmenuOpen, isCompactViewport]);
+  }, [menu, activeSubmenu, isCompactViewport]);
 
   const submenuMounted = Boolean(submenuPos);
 
   useLayoutEffect(() => {
-    if (!aiSubmenuOpen) {
+    if (!activeSubmenu) {
       setSubmenuPos(null);
       setIsCompactViewport(false);
       return;
@@ -277,13 +295,14 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
       return;
     }
     setIsCompactViewport(false);
-    if (!aiTriggerRef.current) return;
-    const trigRect = aiTriggerRef.current.getBoundingClientRect();
+    const triggerEl = triggerRefs.current[activeSubmenu];
+    if (!triggerEl) return;
+    const trigRect = triggerEl.getBoundingClientRect();
     const subRect = submenuRef.current?.getBoundingClientRect();
     const next = computeSubmenuPosition(
       trigRect,
       subRect?.width || 236,
-      subRect?.height || 292,
+      subRect?.height || 260,
       window.innerWidth,
       window.innerHeight
     );
@@ -292,7 +311,7 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
         ? prev
         : next
     );
-  }, [aiSubmenuOpen, pos, submenuMounted]);
+  }, [activeSubmenu, pos, submenuMounted]);
 
   if (!menu) return null;
 
@@ -306,13 +325,18 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
 
   const closeSubmenu = () => {
     clearHoverTimer();
-    if (aiSubmenuOpen) setAiSubmenuOpen(false);
+    if (activeSubmenu !== null) setActiveSubmenu(null);
+  };
+
+  const openSubmenu = (id: SubmenuId) => {
+    clearHoverTimer();
+    setActiveSubmenu(id);
   };
 
   const scheduleCloseSubmenu = () => {
     clearHoverTimer();
     closeHoverTimerRef.current = window.setTimeout(() => {
-      setAiSubmenuOpen(false);
+      setActiveSubmenu(null);
     }, 150);
   };
 
@@ -354,57 +378,65 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
   const ai = useAIStore.getState();
   const translateTarget = locale === 'en' ? 'zh-CN' : 'en';
 
-  const renderAiButtons = (targetId: string) => (
-    <>
-      <MenuRow
-        icon={<GitBranchPlus size={15} />}
-        label={t('contextMenu.aiExpand')}
-        onClick={() => run(() => void ai.runExpandTopic(targetId, { depth: 1 }))}
-      />
-      <MenuRow
-        icon={<Network size={15} />}
-        label={t('contextMenu.aiBreakdown')}
-        onClick={() => run(() => void ai.runExpandTopic(targetId, { depth: 2 }))}
-      />
-      <MenuRow
-        icon={<FileText size={15} />}
-        label={t('contextMenu.aiNote')}
-        onClick={() => run(() => void ai.runGenerateNote(targetId))}
-      />
-      <MenuRow
-        icon={<Braces size={15} />}
-        label={t('contextMenu.aiSummary')}
-        onClick={() => run(() => void ai.runSummarizeBranch(targetId))}
-      />
-      <MenuRow
-        icon={<PenLine size={15} />}
-        label={t('contextMenu.aiRewrite')}
-        onClick={() => run(() => void ai.runRewriteTopic(targetId))}
-      />
-      <MenuRow
-        icon={<Languages size={15} />}
-        label={locale === 'en' ? t('contextMenu.aiTranslateZh') : t('contextMenu.aiTranslateEn')}
-        onClick={() => run(() => void ai.runTranslate(targetId, 'branch', translateTarget))}
-      />
-      <MenuDivider />
-      <MenuRow
-        icon={<Sparkles size={15} />}
-        label={t('contextMenu.aiOpenCopilot')}
-        accent
-        onClick={() => run(() => setAiPanelOpen(true))}
-      />
-    </>
-  );
+  const submenuContents: Partial<Record<SubmenuId, React.ReactNode>> = {};
+
+  const renderSubmenuTrigger = (
+    id: SubmenuId,
+    icon: React.ReactNode,
+    label: string,
+    opts?: { accent?: boolean }
+  ) => {
+    const isOpen = activeSubmenu === id;
+    const isAccent = Boolean(opts?.accent);
+    return (
+      <React.Fragment key={`sub-trigger-${id}`}>
+        <button
+          ref={(el) => {
+            triggerRefs.current[id] = el;
+          }}
+          onMouseEnter={() => openSubmenu(id)}
+          onMouseLeave={scheduleCloseSubmenu}
+          onClick={() => {
+            clearHoverTimer();
+            setActiveSubmenu((cur) => (cur === id ? null : id));
+          }}
+          className={`wb-btn w-full px-2.5 py-1.5 rounded-ctl text-left flex items-center justify-between gap-2 ${
+            isAccent ? 'font-medium' : ''
+          }`}
+          style={{
+            color: isAccent ? 'var(--wb-accent)' : isOpen ? 'var(--wb-accent)' : undefined,
+            background: isOpen ? 'var(--wb-accent-soft)' : undefined
+          }}
+        >
+          <span className="flex items-center gap-2 min-w-0">
+            <MenuIcon>{icon}</MenuIcon>
+            <span className="truncate">{label}</span>
+          </span>
+          {isCompactViewport ? (
+            <ChevronDown size={14} className="shrink-0 opacity-75" />
+          ) : (
+            <ChevronRight size={14} className="shrink-0 opacity-75" />
+          )}
+        </button>
+        {isOpen && isCompactViewport && submenuContents[id] && (
+          <div
+            className="pl-3 my-1 border-l-2 space-y-0.5"
+            style={{ borderColor: 'var(--wb-accent-border)' }}
+          >
+            {submenuContents[id]}
+          </div>
+        )}
+      </React.Fragment>
+    );
+  };
 
   let menuBody: React.ReactNode = null;
-  let aiTargetIdForSubmenu: string | null = null;
 
   if (menu.kind === 'topic') {
     const found = findTopicWithParent(sheet.rootTopic, menu.topicId);
     if (!found) return null;
 
     const targetId = found.topic.id;
-    aiTargetIdForSubmenu = targetId;
     const isRoot = targetId === sheet.rootTopic.id;
     const isAttached = found.container === 'attached';
     const canMoveUp = !isRoot && isAttached && found.index > 0;
@@ -419,6 +451,280 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
     const detachPos = targetNodeLayout
       ? { x: Math.round(targetNodeLayout.x + 56), y: Math.round(targetNodeLayout.y + 44) }
       : { x: -240, y: 200 };
+    const matchedPlugins = pluginItems.filter((pi) => !pi.when || pi.when(found.topic));
+
+    submenuContents.insert = (
+      <>
+        {!isRoot && isAttached && (
+          <>
+            <MenuRow
+              icon={<CornerLeftUp size={15} />}
+              label={t('contextMenu.insertParent')}
+              shortcut={fmtKey('Mod+Enter')}
+              onClick={() => run(() => addParentTopic(targetId))}
+            />
+            <MenuDivider />
+          </>
+        )}
+        <MenuRow
+          icon={<BoxSelect size={15} />}
+          label={t('contextMenu.toggleBoundary')}
+          shortcut={fmtKey('Mod+B')}
+          onClick={() => run(toggleBoundaryOnSelected)}
+        />
+        <MenuRow
+          icon={<Braces size={15} />}
+          label={t('contextMenu.toggleSummary')}
+          shortcut={fmtKey('Mod+]')}
+          onClick={() => run(toggleSummaryOnSelected)}
+        />
+        <MenuRow
+          icon={<ArrowUpRight size={15} />}
+          label={t('contextMenu.addRelationship')}
+          shortcut={fmtKey('Mod+L')}
+          onClick={() => run(() => setRelationDraftFromId(targetId))}
+        />
+        <MenuDivider />
+        <MenuRow
+          icon={<FileText size={15} />}
+          label={t('contextMenu.editNote')}
+          onClick={() => run(() => setNotePopoverTopicId(targetId))}
+        />
+        <MenuRow
+          icon={<Link2 size={15} />}
+          label={t('contextMenu.editLink')}
+          onClick={() => run(() => setLinkPopoverTopicId(targetId))}
+        />
+        <MenuRow
+          icon={<ImageIcon size={15} />}
+          label={t('contextMenu.insertImage')}
+          onClick={() => run(() => openModal('imageModal'))}
+        />
+        <MenuRow
+          icon={<MessageSquareQuote size={15} />}
+          label={
+            found.topic.callout ? t('contextMenu.removeCallout') : t('contextMenu.addCallout')
+          }
+          onClick={() =>
+            run(() => {
+              if (found.topic.callout) {
+                setCallout(targetId, null);
+                showToast(t('toasts.calloutRemoved'));
+              } else {
+                setCallout(targetId, { title: t('defaults.callout') });
+                showToast(t('toasts.calloutAdded'));
+              }
+            })
+          }
+        />
+        <MenuRow
+          icon={<Sigma size={15} />}
+          label={t('contextMenu.editEquation')}
+          onClick={() => run(() => openModal('equationModal'))}
+        />
+        <MenuRow
+          icon={<MessageSquare size={15} />}
+          label={t('contextMenu.comments')}
+          onClick={() => run(() => setCommentPopoverTopicId(targetId))}
+        />
+      </>
+    );
+
+    submenuContents.ai = (
+      <>
+        <MenuRow
+          icon={<GitBranchPlus size={15} />}
+          label={t('contextMenu.aiExpand')}
+          onClick={() => run(() => void ai.runExpandTopic(targetId, { depth: 1 }))}
+        />
+        <MenuRow
+          icon={<Network size={15} />}
+          label={t('contextMenu.aiBreakdown')}
+          onClick={() => run(() => void ai.runExpandTopic(targetId, { depth: 2 }))}
+        />
+        <MenuRow
+          icon={<FileText size={15} />}
+          label={t('contextMenu.aiNote')}
+          onClick={() => run(() => void ai.runGenerateNote(targetId))}
+        />
+        <MenuRow
+          icon={<Braces size={15} />}
+          label={t('contextMenu.aiSummary')}
+          onClick={() => run(() => void ai.runSummarizeBranch(targetId))}
+        />
+        <MenuRow
+          icon={<PenLine size={15} />}
+          label={t('contextMenu.aiRewrite')}
+          onClick={() => run(() => void ai.runRewriteTopic(targetId))}
+        />
+        <MenuRow
+          icon={<Languages size={15} />}
+          label={locale === 'en' ? t('contextMenu.aiTranslateZh') : t('contextMenu.aiTranslateEn')}
+          onClick={() => run(() => void ai.runTranslate(targetId, 'branch', translateTarget))}
+        />
+        <MenuDivider />
+        <MenuRow
+          icon={<Sparkles size={15} />}
+          label={t('contextMenu.aiOpenCopilot')}
+          accent
+          onClick={() => run(() => setAiPanelOpen(true))}
+        />
+      </>
+    );
+
+    const hasBranchActions =
+      isRoot ||
+      canMoveUp ||
+      canMoveDown ||
+      found.topic.children.attached.length > 0 ||
+      (!isRoot && isAttached);
+
+    if (hasBranchActions) {
+      submenuContents.branch = (
+        <>
+          {canMoveUp && (
+            <MenuRow
+              icon={<ArrowUp size={15} />}
+              label={t('contextMenu.moveUp')}
+              shortcut={fmtKey('Alt+↑')}
+              onClick={() => run(() => reorderSibling(targetId, -1))}
+            />
+          )}
+          {canMoveDown && (
+            <MenuRow
+              icon={<ArrowDown size={15} />}
+              label={t('contextMenu.moveDown')}
+              shortcut={fmtKey('Alt+↓')}
+              onClick={() => run(() => reorderSibling(targetId, 1))}
+            />
+          )}
+          {(canMoveUp || canMoveDown) && <MenuDivider />}
+          {found.topic.children.attached.length > 0 && !isRoot && (
+            <MenuRow
+              icon={found.topic.folded ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
+              label={
+                found.topic.folded ? t('contextMenu.unfoldBranch') : t('contextMenu.foldBranch')
+              }
+              shortcut="/"
+              onClick={() => run(() => toggleFold(targetId))}
+            />
+          )}
+          {isRoot && (
+            <>
+              <MenuRow
+                icon={<ChevronsUpDown size={15} />}
+                label={t('contextMenu.unfoldAll')}
+                onClick={() => run(() => foldAll(false))}
+              />
+              <MenuRow
+                icon={<ChevronsDownUp size={15} />}
+                label={t('contextMenu.foldAll')}
+                onClick={() => run(() => foldAll(true))}
+              />
+            </>
+          )}
+          {!isRoot && isAttached && (
+            <>
+              <MenuRow
+                icon={<Focus size={15} />}
+                label={
+                  drillRootTopicId === targetId
+                    ? t('contextMenu.exitDrillDown')
+                    : t('contextMenu.drillDown')
+                }
+                shortcut={fmtKey('Mod+Shift+D')}
+                onClick={() =>
+                  run(() => {
+                    if (drillRootTopicId === targetId) {
+                      setDrillRootTopicId(null);
+                    } else {
+                      setDrillRootTopicId(targetId);
+                      showToast(t('toasts.drilledInto', { title: found.topic.title }));
+                    }
+                  })
+                }
+              />
+              <MenuRow
+                icon={<Unlink size={15} />}
+                label={t('contextMenu.detachFloating')}
+                onClick={() => run(() => detachToFloating(targetId, detachPos))}
+              />
+            </>
+          )}
+        </>
+      );
+    }
+
+    submenuContents.style = (
+      <>
+        <MenuRow
+          icon={<Paintbrush size={15} />}
+          label={t('contextMenu.copyStyle')}
+          shortcut={fmtKey('Mod+Alt+C')}
+          onClick={() =>
+            run(() => {
+              if (copyTopicStyle(targetId)) showToast(t('toasts.styleCopied'));
+            })
+          }
+        />
+        <MenuRow
+          icon={<ClipboardPaste size={15} />}
+          label={t('contextMenu.pasteStyle')}
+          shortcut={fmtKey('Mod+Alt+V')}
+          disabled={copiedTopicStyle === null}
+          onClick={() =>
+            run(() => {
+              if (pasteTopicStyle([targetId])) showToast(t('toasts.stylePasted'));
+            })
+          }
+        />
+        {!isRoot && isAttached && (
+          <MenuRow
+            icon={<Layers size={15} />}
+            label={t('contextMenu.syncSiblingStyle')}
+            onClick={() =>
+              run(() => {
+                const count = applyStyleToSiblings(targetId);
+                if (count > 0) showToast(t('toasts.styleSyncedSiblings', { count }));
+              })
+            }
+          />
+        )}
+        {hasCustomStyle && (
+          <MenuRow
+            icon={<RotateCcw size={15} />}
+            label={t('contextMenu.resetStyle')}
+            onClick={() => run(() => resetTopicStyle([targetId]))}
+          />
+        )}
+        <MenuDivider />
+        <MenuRow
+          icon={<Palette size={15} />}
+          label={t('contextMenu.openInspectorStyle')}
+          onClick={() => run(() => setInspectorTab('style'))}
+        />
+        <MenuRow
+          icon={<ImageDown size={15} />}
+          label={t('contextMenu.copyPng')}
+          onClick={() => run(() => void copyMapPng())}
+        />
+      </>
+    );
+
+    if (matchedPlugins.length > 1) {
+      submenuContents.plugins = (
+        <>
+          {matchedPlugins.map((pi) => (
+            <MenuRow
+              key={`${pi.pluginId}:${pi.id}`}
+              icon={<Puzzle size={15} />}
+              label={pi.label}
+              onClick={() => run(() => pi.onClick(found.topic))}
+            />
+          ))}
+        </>
+      );
+    }
 
     menuBody = (
       <>
@@ -437,310 +743,75 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
           onClick={() => run(() => addChildTopic(targetId, true))}
         />
         {!isRoot && isAttached && (
-          <>
-            <MenuRow
-              icon={<ListPlus size={15} />}
-              label={t('contextMenu.insertSibling')}
-              shortcut="Enter"
-              onMouseEnter={closeSubmenu}
-              onClick={() => run(() => addSiblingTopic(targetId, false, true))}
-            />
-            <MenuRow
-              icon={<CornerLeftUp size={15} />}
-              label={t('contextMenu.insertParent')}
-              shortcut={fmtKey('Mod+Enter')}
-              onMouseEnter={closeSubmenu}
-              onClick={() => run(() => addParentTopic(targetId))}
-            />
-          </>
-        )}
-
-        {(canMoveUp || canMoveDown) && (
-          <>
-            <MenuDivider />
-            {canMoveUp && (
-              <MenuRow
-                icon={<ArrowUp size={15} />}
-                label={t('contextMenu.moveUp')}
-                shortcut={fmtKey('Alt+↑')}
-                onMouseEnter={closeSubmenu}
-                onClick={() => run(() => reorderSibling(targetId, -1))}
-              />
-            )}
-            {canMoveDown && (
-              <MenuRow
-                icon={<ArrowDown size={15} />}
-                label={t('contextMenu.moveDown')}
-                shortcut={fmtKey('Alt+↓')}
-                onMouseEnter={closeSubmenu}
-                onClick={() => run(() => reorderSibling(targetId, 1))}
-              />
-            )}
-          </>
+          <MenuRow
+            icon={<ListPlus size={15} />}
+            label={t('contextMenu.insertSibling')}
+            shortcut="Enter"
+            onMouseEnter={closeSubmenu}
+            onClick={() => run(() => addSiblingTopic(targetId, false, true))}
+          />
         )}
 
         <MenuDivider />
 
-        {/* AI Submenu Trigger */}
-        <button
-          ref={aiTriggerRef}
-          onMouseEnter={() => {
-            clearHoverTimer();
-            setAiSubmenuOpen(true);
-          }}
-          onMouseLeave={scheduleCloseSubmenu}
-          onClick={() => {
-            clearHoverTimer();
-            setAiSubmenuOpen((v) => !v);
-          }}
-          className="wb-btn w-full px-2.5 py-1.5 rounded-ctl text-left flex items-center justify-between gap-2 font-medium"
-          style={{
-            color: 'var(--wb-accent)',
-            background: aiSubmenuOpen ? 'var(--wb-accent-soft)' : undefined
-          }}
+        {renderSubmenuTrigger('insert', <PlusCircle size={15} />, t('contextMenu.groupInsert'))}
+        {renderSubmenuTrigger('ai', <Sparkles size={15} />, t('contextMenu.aiSection'), {
+          accent: true
+        })}
+        {hasBranchActions &&
+          renderSubmenuTrigger('branch', <GitBranch size={15} />, t('contextMenu.groupBranch'))}
+        {renderSubmenuTrigger('style', <Palette size={15} />, t('contextMenu.groupStyle'))}
+
+        {matchedPlugins.length === 1 && (
+          <MenuRow
+            key={`${matchedPlugins[0].pluginId}:${matchedPlugins[0].id}`}
+            icon={<Puzzle size={15} />}
+            label={matchedPlugins[0].label}
+            onMouseEnter={closeSubmenu}
+            onClick={() => run(() => matchedPlugins[0].onClick(found.topic))}
+          />
+        )}
+        {matchedPlugins.length > 1 &&
+          renderSubmenuTrigger('plugins', <Puzzle size={15} />, t('contextMenu.groupPlugins'))}
+
+        <MenuDivider />
+
+        {/* Compact Clipboard Action Strip */}
+        <div
+          className="grid gap-1 px-1 py-0.5"
+          style={{ gridTemplateColumns: isRoot ? 'repeat(2, minmax(0, 1fr))' : 'repeat(3, minmax(0, 1fr))' }}
+          onMouseEnter={closeSubmenu}
         >
-          <span className="flex items-center gap-2 min-w-0">
-            <MenuIcon>
-              <Sparkles size={15} />
-            </MenuIcon>
-            <span className="truncate">{t('contextMenu.aiSection')}</span>
-          </span>
-          {isCompactViewport ? (
-            <ChevronDown size={14} className="shrink-0 opacity-75" />
-          ) : (
-            <ChevronRight size={14} className="shrink-0 opacity-75" />
-          )}
-        </button>
-
-        {aiSubmenuOpen && isCompactViewport && (
-          <div
-            className="pl-3 my-1 border-l-2 space-y-0.5"
-            style={{ borderColor: 'var(--wb-accent-border)' }}
+          <button
+            type="button"
+            onClick={() => run(copySelected)}
+            className="wb-btn px-1.5 py-1.5 rounded-ctl text-[12px] font-medium flex items-center justify-center gap-1"
+            title={`${t('contextMenu.copyTopic')} (${fmtKey('Mod+C')})`}
           >
-            {renderAiButtons(targetId)}
-          </div>
-        )}
-
-        <MenuDivider />
-
-        <MenuRow
-          icon={<BoxSelect size={15} />}
-          label={t('contextMenu.toggleBoundary')}
-          shortcut={fmtKey('Mod+B')}
-          onMouseEnter={closeSubmenu}
-          onClick={() => run(toggleBoundaryOnSelected)}
-        />
-        <MenuRow
-          icon={<Braces size={15} />}
-          label={t('contextMenu.toggleSummary')}
-          shortcut={fmtKey('Mod+]')}
-          onMouseEnter={closeSubmenu}
-          onClick={() => run(toggleSummaryOnSelected)}
-        />
-        <MenuRow
-          icon={<ArrowUpRight size={15} />}
-          label={t('contextMenu.addRelationship')}
-          shortcut={fmtKey('Mod+L')}
-          onMouseEnter={closeSubmenu}
-          onClick={() => run(() => setRelationDraftFromId(targetId))}
-        />
-        <MenuRow
-          icon={<FileText size={15} />}
-          label={t('contextMenu.editNote')}
-          onMouseEnter={closeSubmenu}
-          onClick={() => run(() => setNotePopoverTopicId(targetId))}
-        />
-        <MenuRow
-          icon={<Link2 size={15} />}
-          label={t('contextMenu.editLink')}
-          onMouseEnter={closeSubmenu}
-          onClick={() => run(() => setLinkPopoverTopicId(targetId))}
-        />
-        <MenuRow
-          icon={<ImageIcon size={15} />}
-          label={t('contextMenu.insertImage')}
-          onMouseEnter={closeSubmenu}
-          onClick={() => run(() => openModal('imageModal'))}
-        />
-        <MenuRow
-          icon={<MessageSquareQuote size={15} />}
-          label={
-            found.topic.callout ? t('contextMenu.removeCallout') : t('contextMenu.addCallout')
-          }
-          onMouseEnter={closeSubmenu}
-          onClick={() =>
-            run(() => {
-              if (found.topic.callout) {
-                setCallout(targetId, null);
-                showToast(t('toasts.calloutRemoved'));
-              } else {
-                setCallout(targetId, { title: t('defaults.callout') });
-                showToast(t('toasts.calloutAdded'));
-              }
-            })
-          }
-        />
-        <MenuRow
-          icon={<Sigma size={15} />}
-          label={t('contextMenu.editEquation')}
-          onMouseEnter={closeSubmenu}
-          onClick={() => run(() => openModal('equationModal'))}
-        />
-        <MenuRow
-          icon={<MessageSquare size={15} />}
-          label={t('contextMenu.comments')}
-          onMouseEnter={closeSubmenu}
-          onClick={() => run(() => setCommentPopoverTopicId(targetId))}
-        />
-
-        <MenuDivider />
-
-        {found.topic.children.attached.length > 0 && !isRoot && (
-          <MenuRow
-            icon={found.topic.folded ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
-            label={
-              found.topic.folded ? t('contextMenu.unfoldBranch') : t('contextMenu.foldBranch')
-            }
-            shortcut="/"
-            onMouseEnter={closeSubmenu}
-            onClick={() => run(() => toggleFold(targetId))}
-          />
-        )}
-        {isRoot && (
-          <>
-            <MenuRow
-              icon={<ChevronsUpDown size={15} />}
-              label={t('contextMenu.unfoldAll')}
-              onMouseEnter={closeSubmenu}
-              onClick={() => run(() => foldAll(false))}
-            />
-            <MenuRow
-              icon={<ChevronsDownUp size={15} />}
-              label={t('contextMenu.foldAll')}
-              onMouseEnter={closeSubmenu}
-              onClick={() => run(() => foldAll(true))}
-            />
-          </>
-        )}
-        {!isRoot && isAttached && (
-          <MenuRow
-            icon={<Focus size={15} />}
-            label={
-              drillRootTopicId === targetId
-                ? t('contextMenu.exitDrillDown')
-                : t('contextMenu.drillDown')
-            }
-            shortcut={fmtKey('Mod+Shift+D')}
-            onMouseEnter={closeSubmenu}
-            onClick={() =>
-              run(() => {
-                if (drillRootTopicId === targetId) {
-                  setDrillRootTopicId(null);
-                } else {
-                  setDrillRootTopicId(targetId);
-                  showToast(t('toasts.drilledInto', { title: found.topic.title }));
-                }
-              })
-            }
-          />
-        )}
-        {!isRoot && isAttached && (
-          <MenuRow
-            icon={<Unlink size={15} />}
-            label={t('contextMenu.detachFloating')}
-            onMouseEnter={closeSubmenu}
-            onClick={() => run(() => detachToFloating(targetId, detachPos))}
-          />
-        )}
-        <MenuRow
-          icon={<Paintbrush size={15} />}
-          label={t('contextMenu.copyStyle')}
-          shortcut={fmtKey('Mod+Alt+C')}
-          onMouseEnter={closeSubmenu}
-          onClick={() =>
-            run(() => {
-              if (copyTopicStyle(targetId)) showToast(t('toasts.styleCopied'));
-            })
-          }
-        />
-        {copiedTopicStyle !== null && (
-          <MenuRow
-            icon={<ClipboardPaste size={15} />}
-            label={t('contextMenu.pasteStyle')}
-            shortcut={fmtKey('Mod+Alt+V')}
-            onMouseEnter={closeSubmenu}
-            onClick={() =>
-              run(() => {
-                if (pasteTopicStyle([targetId])) showToast(t('toasts.stylePasted'));
-              })
-            }
-          />
-        )}
-        {!isRoot && isAttached && (
-          <MenuRow
-            icon={<Layers size={15} />}
-            label={t('contextMenu.syncSiblingStyle')}
-            onMouseEnter={closeSubmenu}
-            onClick={() =>
-              run(() => {
-                const count = applyStyleToSiblings(targetId);
-                if (count > 0) showToast(t('toasts.styleSyncedSiblings', { count }));
-              })
-            }
-          />
-        )}
-        {hasCustomStyle && (
-          <MenuRow
-            icon={<RotateCcw size={15} />}
-            label={t('contextMenu.resetStyle')}
-            onMouseEnter={closeSubmenu}
-            onClick={() => run(() => resetTopicStyle([targetId]))}
-          />
-        )}
-
-        <MenuDivider />
-
-        <MenuRow
-          icon={<Copy size={15} />}
-          label={t('contextMenu.copyTopic')}
-          shortcut={fmtKey('Mod+C')}
-          onMouseEnter={closeSubmenu}
-          onClick={() => run(copySelected)}
-        />
-        {!isRoot && (
-          <MenuRow
-            icon={<Scissors size={15} />}
-            label={t('contextMenu.cut')}
-            shortcut={fmtKey('Mod+X')}
-            onMouseEnter={closeSubmenu}
-            onClick={() => run(cutSelected)}
-          />
-        )}
-        <MenuRow
-          icon={<ClipboardPaste size={15} />}
-          label={t('contextMenu.pasteChild')}
-          shortcut={fmtKey('Mod+V')}
-          onMouseEnter={closeSubmenu}
-          onClick={() => run(pasteWithClipboard)}
-        />
-        <MenuRow
-          icon={<ImageDown size={15} />}
-          label={t('contextMenu.copyPng')}
-          onMouseEnter={closeSubmenu}
-          onClick={() => run(() => void copyMapPng())}
-        />
-
-        {pluginItems
-          .filter((pi) => !pi.when || pi.when(found.topic))
-          .map((pi) => (
-            <MenuRow
-              key={`${pi.pluginId}:${pi.id}`}
-              icon={<Puzzle size={15} />}
-              label={pi.label}
-              onMouseEnter={closeSubmenu}
-              onClick={() => run(() => pi.onClick(found.topic))}
-            />
-          ))}
+            <Copy size={13.5} className="opacity-75 shrink-0" />
+            <span className="truncate">{t('contextMenu.shortCopy')}</span>
+          </button>
+          {!isRoot && (
+            <button
+              type="button"
+              onClick={() => run(cutSelected)}
+              className="wb-btn px-1.5 py-1.5 rounded-ctl text-[12px] font-medium flex items-center justify-center gap-1"
+              title={`${t('contextMenu.cut')} (${fmtKey('Mod+X')})`}
+            >
+              <Scissors size={13.5} className="opacity-75 shrink-0" />
+              <span className="truncate">{t('contextMenu.cut')}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => run(pasteWithClipboard)}
+            className="wb-btn px-1.5 py-1.5 rounded-ctl text-[12px] font-medium flex items-center justify-center gap-1"
+            title={`${t('contextMenu.pasteChild')} (${fmtKey('Mod+V')})`}
+          >
+            <ClipboardPaste size={13.5} className="opacity-75 shrink-0" />
+            <span className="truncate">{t('contextMenu.shortPaste')}</span>
+          </button>
+        </div>
 
         {!isRoot && (
           <>
@@ -865,37 +936,8 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
       </>
     );
   } else if (menu.kind === 'canvas') {
-    menuBody = (
+    submenuContents['canvas-view'] = (
       <>
-        <MenuRow
-          icon={<MessageSquarePlus size={15} />}
-          label={t('contextMenu.insertFloatingHere')}
-          onClick={() =>
-            run(() =>
-              addFloatingTopic({ x: Math.round(menu.worldX), y: Math.round(menu.worldY) }, true)
-            )
-          }
-        />
-        <MenuRow
-          icon={<ClipboardPaste size={15} />}
-          label={t('contextMenu.pasteHere')}
-          shortcut={fmtKey('Mod+V')}
-          onClick={() => run(pasteWithClipboard)}
-        />
-        <MenuDivider />
-        <MenuRow
-          icon={<CheckSquare size={15} />}
-          label={t('contextMenu.selectAllTopics')}
-          shortcut={fmtKey('Mod+A')}
-          onClick={() =>
-            run(() => {
-              const ids = selectAllTopics();
-              if (ids.length > 1) {
-                showToast(t('toasts.allSelected', { count: ids.length }));
-              }
-            })
-          }
-        />
         <MenuRow
           icon={<Maximize2 size={15} />}
           label={t('contextMenu.fitCanvas')}
@@ -921,27 +963,6 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
         />
         <MenuDivider />
         <MenuRow
-          icon={<Undo2 size={15} />}
-          label={t('contextMenu.undo')}
-          shortcut={fmtKey('Mod+Z')}
-          disabled={!canUndo}
-          onClick={() => run(undo)}
-        />
-        <MenuRow
-          icon={<Redo2 size={15} />}
-          label={t('contextMenu.redo')}
-          shortcut={fmtKey('Mod+Redo')}
-          disabled={!canRedo}
-          onClick={() => run(redo)}
-        />
-        <MenuDivider />
-        <MenuRow
-          icon={<Search size={15} />}
-          label={t('contextMenu.findReplace')}
-          shortcut={fmtKey('Mod+F')}
-          onClick={() => run(() => setSearchOpen(true))}
-        />
-        <MenuRow
           icon={<Grid3X3 size={15} />}
           label={t('contextMenu.toggleDotGrid')}
           trailing={showDotGrid ? <Check size={14} style={{ color: 'var(--wb-accent)' }} /> : null}
@@ -953,7 +974,11 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
           trailing={showMiniMap ? <Check size={14} style={{ color: 'var(--wb-accent)' }} /> : null}
           onClick={() => run(() => setShowMiniMap(!showMiniMap))}
         />
-        <MenuDivider />
+      </>
+    );
+
+    submenuContents['canvas-export'] = (
+      <>
         <MenuRow
           icon={<ImageDown size={15} />}
           label={t('contextMenu.copyPng')}
@@ -965,6 +990,7 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
           shortcut={fmtKey('Mod+E')}
           onClick={() => run(() => openModal('exportCenter'))}
         />
+        <MenuDivider />
         <MenuRow
           icon={<Wand2 size={15} />}
           label={t('contextMenu.aiGenerateMap')}
@@ -972,6 +998,78 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
           accent
           onClick={() => run(() => openModal('aiGenerate'))}
         />
+      </>
+    );
+
+    menuBody = (
+      <>
+        <MenuRow
+          icon={<MessageSquarePlus size={15} />}
+          label={t('contextMenu.insertFloatingHere')}
+          onMouseEnter={closeSubmenu}
+          onClick={() =>
+            run(() =>
+              addFloatingTopic({ x: Math.round(menu.worldX), y: Math.round(menu.worldY) }, true)
+            )
+          }
+        />
+        <MenuRow
+          icon={<ClipboardPaste size={15} />}
+          label={t('contextMenu.pasteHere')}
+          shortcut={fmtKey('Mod+V')}
+          onMouseEnter={closeSubmenu}
+          onClick={() => run(pasteWithClipboard)}
+        />
+        <MenuRow
+          icon={<CheckSquare size={15} />}
+          label={t('contextMenu.selectAllTopics')}
+          shortcut={fmtKey('Mod+A')}
+          onMouseEnter={closeSubmenu}
+          onClick={() =>
+            run(() => {
+              const ids = selectAllTopics();
+              if (ids.length > 1) {
+                showToast(t('toasts.allSelected', { count: ids.length }));
+              }
+            })
+          }
+        />
+        <MenuDivider />
+
+        {/* Compact Undo / Redo Bar */}
+        <div className="grid grid-cols-2 gap-1 px-1 py-0.5" onMouseEnter={closeSubmenu}>
+          <button
+            type="button"
+            disabled={!canUndo}
+            onClick={() => run(undo)}
+            className="wb-btn px-2 py-1.5 rounded-ctl text-[12px] font-medium flex items-center justify-center gap-1.5 disabled:opacity-40 disabled:pointer-events-none"
+            title={`${t('contextMenu.undo')} (${fmtKey('Mod+Z')})`}
+          >
+            <Undo2 size={13.5} className="opacity-75 shrink-0" />
+            <span className="truncate">{t('contextMenu.undo')}</span>
+          </button>
+          <button
+            type="button"
+            disabled={!canRedo}
+            onClick={() => run(redo)}
+            className="wb-btn px-2 py-1.5 rounded-ctl text-[12px] font-medium flex items-center justify-center gap-1.5 disabled:opacity-40 disabled:pointer-events-none"
+            title={`${t('contextMenu.redo')} (${fmtKey('Mod+Redo')})`}
+          >
+            <Redo2 size={13.5} className="opacity-75 shrink-0" />
+            <span className="truncate">{t('contextMenu.redo')}</span>
+          </button>
+        </div>
+
+        <MenuDivider />
+        {renderSubmenuTrigger('canvas-view', <Eye size={15} />, t('contextMenu.groupView'))}
+        <MenuRow
+          icon={<Search size={15} />}
+          label={t('contextMenu.findReplace')}
+          shortcut={fmtKey('Mod+F')}
+          onMouseEnter={closeSubmenu}
+          onClick={() => run(() => setSearchOpen(true))}
+        />
+        {renderSubmenuTrigger('canvas-export', <Download size={15} />, t('contextMenu.groupExport'))}
       </>
     );
   } else if (menu.kind === 'boundary') {
@@ -1115,7 +1213,18 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
   } else if (menu.kind === 'relationship') {
     const rel = sheet.relationships.find((r) => r.id === menu.id);
     if (!rel) return null;
-    const isSolid = (rel.strokeDasharray ?? '6 4') === 'none';
+
+    const relLineTypes: Array<{ id: RelationshipLineType; label: string }> = [
+      { id: 'bezier', label: t('styleTab.lineBezier') },
+      { id: 'straight', label: t('styleTab.lineStraight') },
+      { id: 'rounded-elbow', label: t('styleTab.lineRoundedElbow') },
+      { id: 'polyline', label: t('styleTab.linePolyline') }
+    ];
+    const relDashOpts: Array<{ val: Relationship['strokeDasharray']; label: string }> = [
+      { val: '6 4', label: t('styleTab.relDashed') },
+      { val: '2 4', label: t('styleTab.relDotted') },
+      { val: 'none', label: t('styleTab.relSolid') }
+    ];
 
     menuBody = (
       <>
@@ -1130,34 +1239,65 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
           label={t('contextMenu.editRelLabel')}
           onClick={() => run(() => setEditingRelationshipId(menu.id))}
         />
-        <MenuRow
-          icon={<ArrowUpRight size={15} />}
-          label={t('contextMenu.toggleRelDashed')}
-          trailing={
-            <span className="text-xs opacity-65 shrink-0">
-              {isSolid ? t('styleTab.relSolid') : t('styleTab.relDashed')}
-            </span>
-          }
-          onClick={() =>
-            run(() =>
-              updateRelationship(menu.id, {
-                strokeDasharray: isSolid ? '6 4' : 'none'
-              })
-            )
-          }
-        />
-        <MenuRow
-          icon={<RotateCcw size={15} />}
-          label={t('contextMenu.resetRelCurve')}
-          onClick={() =>
-            run(() =>
-              updateRelationship(menu.id, {
-                controlPoint1: undefined,
-                controlPoint2: undefined
-              })
-            )
-          }
-        />
+        <div className="px-2.5 py-1.5 space-y-1.5">
+          <div className="text-[11px] font-medium" style={{ color: 'var(--wb-text-muted)' }}>
+            {t('styleTab.relShape')}
+          </div>
+          <div className="grid grid-cols-2 gap-1">
+            {relLineTypes.map((lt) => {
+              const active = (rel.lineType || 'bezier') === lt.id;
+              return (
+                <button
+                  key={lt.id}
+                  onClick={() => run(() => updateRelationship(menu.id, { lineType: lt.id }))}
+                  className="wb-btn px-2 py-1 rounded-chip border text-xs font-medium truncate"
+                  style={{
+                    borderColor: active ? 'var(--wb-accent)' : 'var(--wb-border)',
+                    background: active ? 'var(--wb-accent-soft)' : 'var(--wb-surface-muted)',
+                    color: active ? 'var(--wb-accent)' : 'var(--wb-text-secondary)'
+                  }}
+                >
+                  {lt.label}
+                </button>
+              );
+            })}
+          </div>
+          <div className="grid grid-cols-3 gap-1 pt-0.5">
+            {relDashOpts.map((opt) => {
+              const active = (rel.strokeDasharray ?? '6 4') === opt.val;
+              return (
+                <button
+                  key={opt.val || 'solid'}
+                  onClick={() =>
+                    run(() => updateRelationship(menu.id, { strokeDasharray: opt.val }))
+                  }
+                  className="wb-btn px-1.5 py-1 rounded-chip border text-xs font-medium truncate"
+                  style={{
+                    borderColor: active ? 'var(--wb-accent)' : 'var(--wb-border)',
+                    background: active ? 'var(--wb-accent-soft)' : 'var(--wb-surface-muted)',
+                    color: active ? 'var(--wb-accent)' : 'var(--wb-text-secondary)'
+                  }}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        {(rel.lineType || 'bezier') === 'bezier' && (
+          <MenuRow
+            icon={<RotateCcw size={15} />}
+            label={t('contextMenu.resetRelCurve')}
+            onClick={() =>
+              run(() =>
+                updateRelationship(menu.id, {
+                  controlPoint1: undefined,
+                  controlPoint2: undefined
+                })
+              )
+            }
+          />
+        )}
         <MenuRow
           icon={<ArrowLeftRight size={15} />}
           label={t('contextMenu.reverseRelDirection')}
@@ -1191,6 +1331,7 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
 
   if (!menuBody) return null;
 
+  const activeSubmenuContent = activeSubmenu ? submenuContents[activeSubmenu] : null;
   const fallbackLeft =
     typeof window !== 'undefined' ? Math.max(10, Math.min(menu.x, window.innerWidth - 280)) : menu.x;
   const fallbackTop =
@@ -1202,7 +1343,7 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
         ref={boxRef}
         data-context-menu=""
         onContextMenu={(e) => e.preventDefault()}
-        className="fixed z-50 w-[256px] overflow-hidden rounded-panel wb-acrylic-menu mf-animate-in text-[13px]"
+        className="fixed z-50 w-[248px] overflow-hidden rounded-panel wb-acrylic-menu mf-animate-in text-[13px]"
         style={{
           left: pos ? pos.left : fallbackLeft,
           top: pos ? pos.top : fallbackTop
@@ -1213,14 +1354,14 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
         </div>
       </div>
 
-      {aiSubmenuOpen && aiTargetIdForSubmenu && !isCompactViewport && (
+      {activeSubmenu && activeSubmenuContent && !isCompactViewport && (
         <div
           ref={submenuRef}
           data-context-menu=""
           onMouseEnter={clearHoverTimer}
           onMouseLeave={scheduleCloseSubmenu}
           onContextMenu={(e) => e.preventDefault()}
-          className="fixed z-50 w-[228px] overflow-hidden rounded-panel wb-acrylic-menu mf-animate-in text-[13px]"
+          className="fixed z-50 w-[232px] overflow-hidden rounded-panel wb-acrylic-menu mf-animate-in text-[13px]"
           style={{
             left: submenuPos ? submenuPos.left : -9999,
             top: submenuPos ? submenuPos.top : -9999,
@@ -1228,7 +1369,7 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
           }}
         >
           <div className="max-h-[80vh] overflow-y-auto p-1.5 space-y-0.5">
-            {renderAiButtons(aiTargetIdForSubmenu)}
+            {activeSubmenuContent}
           </div>
         </div>
       )}

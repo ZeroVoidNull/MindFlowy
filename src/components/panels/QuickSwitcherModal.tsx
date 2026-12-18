@@ -6,6 +6,7 @@ import {
   Columns2,
   Download,
   FileText,
+  FileX,
   Filter,
   Focus,
   History,
@@ -20,6 +21,7 @@ import {
   Palette,
   Presentation,
   Puzzle,
+  RefreshCw,
   Search,
   Settings,
   Share2,
@@ -41,6 +43,7 @@ import { getAllThemes } from '../../core/themes/presets';
 import { formatShortcutLabel } from '../../hooks/useKeyboardShortcuts';
 import { usePluginStore } from '../../store/usePluginStore';
 import { useUIStore } from '../../store/useUIStore';
+import { useUpdateStore } from '../../store/useUpdateStore';
 import { getActiveSheetFromWorkbook, useWorkbookStore } from '../../store/useWorkbookStore';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { ModalShell, useModalDragHandleProps } from '../common/ModalShell';
@@ -98,6 +101,7 @@ export const QuickSwitcherModal: React.FC = () => {
   const closeModal = useUIStore((s) => s.closeModal);
   const closeAllModals = useUIStore((s) => s.closeAllModals);
   const openModal = useUIStore((s) => s.openModal);
+  const openSettingsSection = useUIStore((s) => s.openSettingsSection);
   const setViewMode = useUIStore((s) => s.setViewMode);
   const toggleZenMode = useUIStore((s) => s.toggleZenMode);
   const setDrillRootTopicId = useUIStore((s) => s.setDrillRootTopicId);
@@ -110,10 +114,12 @@ export const QuickSwitcherModal: React.FC = () => {
   const showToast = useUIStore((s) => s.showToast);
 
   const workbook = useWorkbookStore((s) => s.workbook);
+  const hasOpenDocument = useWorkbookStore((s) => s.hasOpenDocument);
   const selectedTopicIds = useWorkbookStore((s) => s.selectedTopicIds);
   const dirty = useWorkbookStore((s) => s.dirty);
   const copiedTopicStyle = useWorkbookStore((s) => s.copiedTopicStyle);
   const loadWorkbook = useWorkbookStore((s) => s.loadWorkbook);
+  const closeCurrentDocument = useWorkbookStore((s) => s.closeCurrentDocument);
   const openWorkspaceFile = useWorkbookStore((s) => s.openWorkspaceFile);
   const foldAll = useWorkbookStore((s) => s.foldAll);
   const setSheetConfig = useWorkbookStore((s) => s.setSheetConfig);
@@ -171,6 +177,46 @@ export const QuickSwitcherModal: React.FC = () => {
       };
 
       const builtInCommands: SwitcherItem[] = [
+        ...(hasOpenDocument
+          ? [
+              {
+                id: 'cmd:close-doc',
+                title: t('titlebar.menuCloseDoc'),
+                subtitle: t('palette.cmdCloseDocDesc'),
+                badge: fmtKey('Mod+W'),
+                kind: 'command' as const,
+                icon: <FileX size={15} className="shrink-0 opacity-80" />,
+                keywords: 'close document file 关闭 当前 文档 文件',
+                onSelect: () =>
+                  runCmd(() => {
+                    requestWithDirtyGuard(
+                      dirty,
+                      t('unsaved.actionCloseDoc'),
+                      () => {
+                        closeCurrentDocument();
+                        closeAllModals();
+                        showToast(t('toasts.docClosed'));
+                      },
+                      { variant: 'close' }
+                    );
+                  })
+              }
+            ]
+          : []),
+        {
+          id: 'cmd:check-updates',
+          title: t('updater.menuCheckUpdates'),
+          subtitle: t('updater.sectionDesc'),
+          badge: 'GitHub',
+          kind: 'command',
+          icon: <RefreshCw size={15} className="shrink-0 opacity-80" />,
+          keywords: 'update upgrade github release version 更新 升级 版本',
+          onSelect: () =>
+            runCmd(() => {
+              openSettingsSection('about');
+              void useUpdateStore.getState().checkForUpdates();
+            })
+        },
         {
           id: 'cmd:pitch',
           title: t('palette.cmdPitch'),
@@ -575,6 +621,7 @@ export const QuickSwitcherModal: React.FC = () => {
     });
   }, [
     closeAllModals,
+    closeCurrentDocument,
     closeModal,
     copiedTopicStyle,
     copyTopicStyle,
@@ -583,11 +630,13 @@ export const QuickSwitcherModal: React.FC = () => {
     entries,
     favoritePaths,
     foldAll,
+    hasOpenDocument,
     loadWorkbook,
     locale,
     osPlatform,
     openModal,
     openPitchMode,
+    openSettingsSection,
     openWorkspaceFile,
     pasteTopicStyle,
     pluginCommands,

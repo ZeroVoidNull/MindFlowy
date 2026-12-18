@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { MindMapCanvas } from './components/canvas/MindMapCanvas';
+import { EmptyDocumentState } from './components/layout/EmptyDocumentState';
 import { ErrorBoundary } from './components/layout/ErrorBoundary';
 import { LiveSyncBanner } from './components/layout/LiveSyncBanner';
 import { SheetTabs } from './components/layout/SheetTabs';
@@ -57,6 +58,7 @@ import { useMarkerStore } from './store/useMarkerStore';
 import { usePluginStore } from './store/usePluginStore';
 import { useRemoteServerStore } from './store/useRemoteServerStore';
 import { useUIStore, type ActiveModalKind } from './store/useUIStore';
+import { useUpdateStore } from './store/useUpdateStore';
 import { getActiveSheetFromWorkbook, useWorkbookStore } from './store/useWorkbookStore';
 import { useWorkspaceStore } from './store/useWorkspaceStore';
 import {
@@ -79,6 +81,7 @@ export const App: React.FC = () => {
   const platformKind = useUIStore((s) => s.platformKind);
   const accountFeaturesEnabled = useUIStore((s) => s.accountFeaturesEnabled);
   const docTitle = useWorkbookStore((s) => s.docTitle);
+  const hasOpenDocument = useWorkbookStore((s) => s.hasOpenDocument);
   const dirty = useWorkbookStore((s) => s.dirty);
   const workbookFilePath = useWorkbookStore((s) => s.workbook.filePath);
   const docOrigin = useWorkbookStore((s) => s.docOrigin);
@@ -163,6 +166,7 @@ export const App: React.FC = () => {
   useEffect(() => {
     if (
       connectionStatus !== 'connected' ||
+      !hasOpenDocument ||
       docOrigin.scope !== 'remote' ||
       docOrigin.readOnly ||
       !workbookFilePath
@@ -179,7 +183,7 @@ export const App: React.FC = () => {
       clearInterval(timer);
       void useRemoteServerStore.getState().sendPresenceHeartbeat(targetPath, false, targetSpaceId);
     };
-  }, [connectionStatus, docOrigin.scope, docOrigin.spaceId, docOrigin.readOnly, workbookFilePath]);
+  }, [connectionStatus, hasOpenDocument, docOrigin.scope, docOrigin.spaceId, docOrigin.readOnly, workbookFilePath]);
 
   // Open Web handoff URL (?mf_open=<path>&mf_space=<spaceId>&mf_topic=<topicId>) once connected
   useEffect(() => {
@@ -249,6 +253,7 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     const cleanupFns: Array<() => void> = [];
+    cleanupFns.push(useUpdateStore.getState().initUpdateListener());
 
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       if (window.electronAPI) return; // Handled by Electron app:before-close + in-app UnsavedGuardModal
@@ -611,8 +616,22 @@ export const App: React.FC = () => {
                 void wb.saveWorkbook(true);
                 break;
               case 'file:export':
-                ui.openModal('exportCenter');
+                if (wb.hasOpenDocument) ui.openModal('exportCenter');
                 break;
+              case 'file:close': {
+                if (!wb.hasOpenDocument) break;
+                ui.requestWithDirtyGuard(
+                  wb.dirty,
+                  t('unsaved.actionCloseDoc'),
+                  () => {
+                    useWorkbookStore.getState().closeCurrentDocument();
+                    ui.closeAllModals();
+                    ui.showToast(t('toasts.docClosed'));
+                  },
+                  { variant: 'close' }
+                );
+                break;
+              }
               case 'edit:undo': {
                 const active = document.activeElement;
                 const isEditingText =
@@ -699,6 +718,10 @@ export const App: React.FC = () => {
               case 'view:licenses':
                 ui.openModal('licenses');
                 break;
+              case 'app:check-updates':
+                ui.openSettingsSection('about');
+                void useUpdateStore.getState().checkForUpdates();
+                break;
               default:
                 break;
             }
@@ -764,6 +787,28 @@ export const App: React.FC = () => {
           useUIStore.getState().openModal('home', { inline: true });
         }
       }
+
+      // Non-blocking background GitHub update check when enabled
+      if (useUpdateStore.getState().autoCheckUpdates) {
+        const autoTimer = window.setTimeout(() => {
+          void useUpdateStore
+            .getState()
+            .checkForUpdates()
+            .then((res) => {
+              const skipped = useUpdateStore.getState().skippedVersion;
+              if (
+                res.status === 'available' &&
+                res.latestRelease?.hasUpdate &&
+                res.latestRelease.version !== skipped
+              ) {
+                useUIStore
+                  .getState()
+                  .showToast(t('updater.toastAvailable', { version: res.latestRelease.version }));
+              }
+            });
+        }, 5000);
+        cleanupFns.push(() => window.clearTimeout(autoTimer));
+      }
     };
 
     void boot();
@@ -783,88 +828,94 @@ export const App: React.FC = () => {
         <main className="absolute inset-0 overflow-hidden">
           {!zenMode && <WorkspaceSidebar />}
 
-          {(viewMode === 'mindmap' || zenMode) && (
-            <div key="mindmap" className="absolute inset-0 mf-view-enter">
-              <MindMapCanvas />
-              {!zenMode && <Toolbar />}
-              <SearchReplaceBar />
-              <FilterBar />
-              <NotePopover />
-              <LinkPopover />
-              <CommentPopover />
-              {!zenMode && <SheetTabs />}
-              {!zenMode && <InspectorPanel />}
-            </div>
-          )}
-          {!zenMode && viewMode === 'split' && (
-            <div key="split" className="absolute inset-0 flex overflow-hidden mf-view-enter">
-              <div
-                className="relative h-full shrink-0 overflow-hidden"
-                style={{ width: `${splitOutlineWidth}px` }}
-              >
-                <OutlineView embedded />
-                <div
-                  role="separator"
-                  aria-orientation="vertical"
-                  onPointerDown={(e) => {
-                    if (e.button !== 0) return;
-                    e.preventDefault();
-                    e.currentTarget.setPointerCapture(e.pointerId);
-                    splitDragRef.current = { startX: e.clientX, startW: splitOutlineWidth };
-                  }}
-                  onPointerMove={(e) => {
-                    const st = splitDragRef.current;
-                    if (!st) return;
-                    setSplitOutlineWidth(st.startW + (e.clientX - st.startX));
-                  }}
-                  onPointerUp={(e) => {
-                    if (!splitDragRef.current) return;
-                    splitDragRef.current = null;
-                    try {
-                      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-                        e.currentTarget.releasePointerCapture(e.pointerId);
-                      }
-                    } catch {
-                      // ignore
-                    }
-                  }}
-                  onDoubleClick={() => setSplitOutlineWidth(340)}
-                  className="group/split absolute top-0 bottom-0 right-0 w-[7px] z-30 cursor-ew-resize flex items-center justify-center touch-none"
-                  title="拖动调整分栏宽度 · 双击恢复默认"
-                >
-                  <span
-                    className="w-[2.5px] h-12 rounded-full opacity-0 group-hover/split:opacity-85 transition-opacity"
-                    style={{ background: 'var(--wb-accent)' }}
-                  />
+          {!hasOpenDocument ? (
+            <EmptyDocumentState />
+          ) : (
+            <>
+              {(viewMode === 'mindmap' || zenMode) && (
+                <div key="mindmap" className="absolute inset-0 mf-view-enter">
+                  <MindMapCanvas />
+                  {!zenMode && <Toolbar />}
+                  <SearchReplaceBar />
+                  <FilterBar />
+                  <NotePopover />
+                  <LinkPopover />
+                  <CommentPopover />
+                  {!zenMode && <SheetTabs />}
+                  {!zenMode && <InspectorPanel />}
                 </div>
-              </div>
-              <div className="relative flex-1 min-w-0 h-full overflow-hidden">
-                <MindMapCanvas />
-                <Toolbar />
-                <SearchReplaceBar />
-                <FilterBar />
-                <NotePopover />
-                <LinkPopover />
-                <CommentPopover />
-                <SheetTabs />
-                <InspectorPanel />
-              </div>
-            </div>
-          )}
-          {!zenMode && viewMode === 'outline' && (
-            <div key="outline" className="absolute inset-0 mf-view-enter">
-              <OutlineView />
-            </div>
-          )}
-          {!zenMode && viewMode === 'gantt' && (
-            <div key="gantt" className="absolute inset-0 mf-view-enter">
-              <GanttView />
-            </div>
-          )}
-          {!zenMode && viewMode === 'kanban' && (
-            <div key="kanban" className="absolute inset-0 mf-view-enter">
-              <KanbanView />
-            </div>
+              )}
+              {!zenMode && viewMode === 'split' && (
+                <div key="split" className="absolute inset-0 flex overflow-hidden mf-view-enter">
+                  <div
+                    className="relative h-full shrink-0 overflow-hidden"
+                    style={{ width: `${splitOutlineWidth}px` }}
+                  >
+                    <OutlineView embedded />
+                    <div
+                      role="separator"
+                      aria-orientation="vertical"
+                      onPointerDown={(e) => {
+                        if (e.button !== 0) return;
+                        e.preventDefault();
+                        e.currentTarget.setPointerCapture(e.pointerId);
+                        splitDragRef.current = { startX: e.clientX, startW: splitOutlineWidth };
+                      }}
+                      onPointerMove={(e) => {
+                        const st = splitDragRef.current;
+                        if (!st) return;
+                        setSplitOutlineWidth(st.startW + (e.clientX - st.startX));
+                      }}
+                      onPointerUp={(e) => {
+                        if (!splitDragRef.current) return;
+                        splitDragRef.current = null;
+                        try {
+                          if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                            e.currentTarget.releasePointerCapture(e.pointerId);
+                          }
+                        } catch {
+                          // ignore
+                        }
+                      }}
+                      onDoubleClick={() => setSplitOutlineWidth(340)}
+                      className="group/split absolute top-0 bottom-0 right-0 w-[7px] z-30 cursor-ew-resize flex items-center justify-center touch-none"
+                      title="拖动调整分栏宽度 · 双击恢复默认"
+                    >
+                      <span
+                        className="w-[2.5px] h-12 rounded-full opacity-0 group-hover/split:opacity-85 transition-opacity"
+                        style={{ background: 'var(--wb-accent)' }}
+                      />
+                    </div>
+                  </div>
+                  <div className="relative flex-1 min-w-0 h-full overflow-hidden">
+                    <MindMapCanvas />
+                    <Toolbar />
+                    <SearchReplaceBar />
+                    <FilterBar />
+                    <NotePopover />
+                    <LinkPopover />
+                    <CommentPopover />
+                    <SheetTabs />
+                    <InspectorPanel />
+                  </div>
+                </div>
+              )}
+              {!zenMode && viewMode === 'outline' && (
+                <div key="outline" className="absolute inset-0 mf-view-enter">
+                  <OutlineView />
+                </div>
+              )}
+              {!zenMode && viewMode === 'gantt' && (
+                <div key="gantt" className="absolute inset-0 mf-view-enter">
+                  <GanttView />
+                </div>
+              )}
+              {!zenMode && viewMode === 'kanban' && (
+                <div key="kanban" className="absolute inset-0 mf-view-enter">
+                  <KanbanView />
+                </div>
+              )}
+            </>
           )}
           {!zenMode && <AIAssistantPanel />}
         </main>

@@ -210,6 +210,7 @@ export interface SyncConflictInfo {
 interface WorkbookState {
   workbook: Workbook;
   docTitle: string;
+  hasOpenDocument: boolean;
   dirty: boolean;
   lastSavedAt: string | null;
   docOrigin: DocOriginInfo;
@@ -317,6 +318,7 @@ interface WorkbookState {
       Pick<
         Sheet,
         | 'themeId'
+        | 'lineStyle'
         | 'rainbowBranches'
         | 'taperedLines'
         | 'sketchMode'
@@ -327,6 +329,7 @@ interface WorkbookState {
   ) => void;
 
   loadWorkbook: (wb: Workbook, docTitle?: string, origin?: DocOriginInfo) => void;
+  closeCurrentDocument: () => void;
   saveWorkbook: (
     saveAs?: boolean,
     opts?: {
@@ -395,6 +398,7 @@ function scheduleDraftAndAutoSave(get: () => WorkbookState): void {
     const fp = s.workbook.filePath;
     if (
       ui.autoSaveEnabled &&
+      s.hasOpenDocument &&
       s.dirty &&
       !s.docOrigin.readOnly &&
       fp &&
@@ -408,6 +412,7 @@ function scheduleDraftAndAutoSave(get: () => WorkbookState): void {
 export const useWorkbookStore = create<WorkbookState>((set, get) => ({
   workbook: initialWorkbook,
   docTitle: t('defaults.untitledMap'),
+  hasOpenDocument: true,
   dirty: false,
   lastSavedAt: null,
   docOrigin: { scope: 'local' },
@@ -1733,6 +1738,7 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
     set({
       workbook: wb,
       docTitle: derivedTitle,
+      hasOpenDocument: true,
       dirty: false,
       docOrigin: resolvedOrigin,
       pendingConflict: null,
@@ -1757,6 +1763,54 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
         updatedAt: new Date().toISOString()
       });
     }
+  },
+
+  closeCurrentDocument: () => {
+    commandManager.clear();
+    if (autoFileSaveTimer) {
+      clearTimeout(autoFileSaveTimer);
+      autoFileSaveTimer = null;
+    }
+    clearUnsavedDraft();
+    writeLastOpenedFile(null);
+
+    const blankWb = createEmptyWorkbook(t('defaults.centralTopic'));
+    set({
+      workbook: blankWb,
+      docTitle: t('defaults.untitledMap'),
+      hasOpenDocument: false,
+      dirty: false,
+      lastSavedAt: null,
+      docOrigin: { scope: 'local' },
+      pendingConflict: null,
+      canUndo: false,
+      canRedo: false,
+      selectedTopicIds: [],
+      selectedBoundary: null,
+      selectedSummary: null,
+      selectedRelationshipId: null,
+      editingTopicId: null
+    });
+
+    const ui = useUIStore.getState();
+    ui.setDrillRootTopicId(null);
+    ui.setNotePopoverTopicId(null);
+    ui.setLinkPopoverTopicId(null);
+    ui.setCommentPopoverTopicId(null);
+    ui.setSearchOpen(false);
+    ui.setFilterOpen(false);
+    ui.setContextMenu(null);
+    ui.setRelationDraftFromId(null);
+    ui.setEditingBoundary(null);
+    ui.setEditingRelationshipId(null);
+    ui.setZenMode(false);
+    if (ui.pitchModeOpen) {
+      ui.closePitchMode();
+    }
+
+    emitWorkbookEvent('change');
+    emitWorkbookEvent('sheetChange');
+    emitWorkbookEvent('selectionChange');
   },
 
   saveWorkbook: async (saveAs = false, opts) => {

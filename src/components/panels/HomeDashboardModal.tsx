@@ -65,6 +65,7 @@ export const HomeDashboardModal: React.FC = () => {
   const platformKind = useUIStore((s) => s.platformKind);
 
   const docTitle = useWorkbookStore((s) => s.docTitle);
+  const hasOpenDocument = useWorkbookStore((s) => s.hasOpenDocument);
   const dirty = useWorkbookStore((s) => s.dirty);
   const loadWorkbook = useWorkbookStore((s) => s.loadWorkbook);
   const openWorkbookFromPicker = useWorkbookStore((s) => s.openWorkbookFromPicker);
@@ -825,21 +826,29 @@ export const HomeDashboardModal: React.FC = () => {
 
       <ModalFooter>
         <div className="flex items-center gap-2 min-w-0 text-[12.5px]">
-          <span
-            className="w-1.5 h-1.5 rounded-full shrink-0"
-            style={{ background: dirty ? 'var(--wb-warning)' : 'var(--wb-success)' }}
-          />
-          <span className="truncate" style={{ color: 'var(--wb-text-secondary)' }}>
-            {t('home.currentEditing')}
-            <span className="font-semibold" style={{ color: 'var(--wb-text)' }}>{docTitle}</span>
-            {dirty ? t('home.unsavedSuffix') : ''}
-          </span>
+          {hasOpenDocument ? (
+            <>
+              <span
+                className="w-1.5 h-1.5 rounded-full shrink-0"
+                style={{ background: dirty ? 'var(--wb-warning)' : 'var(--wb-success)' }}
+              />
+              <span className="truncate" style={{ color: 'var(--wb-text-secondary)' }}>
+                {t('home.currentEditing')}
+                <span className="font-semibold" style={{ color: 'var(--wb-text)' }}>{docTitle}</span>
+                {dirty ? t('home.unsavedSuffix') : ''}
+              </span>
+            </>
+          ) : (
+            <span className="truncate" style={{ color: 'var(--wb-text-muted)' }}>
+              {t('emptyDoc.noOpenDoc')}
+            </span>
+          )}
         </div>
         <button
           onClick={closeModal}
           className="wb-secondary-btn h-8 px-3.5 rounded-ctl text-[12.5px] font-medium shrink-0"
         >
-          {t('home.backToMap')}
+          {hasOpenDocument ? t('home.backToMap') : t('common.close')}
         </button>
       </ModalFooter>
     </ModalShell>

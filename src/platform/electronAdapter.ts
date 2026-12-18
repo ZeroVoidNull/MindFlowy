@@ -14,6 +14,7 @@ import type {
   RemoteTransportResponse
 } from './remoteServerClient';
 import type { VersionSnapshot } from './adapter';
+import type { AppUpdateState } from '../core/meta/githubUpdater';
 import type { SyncRunSummary } from '../core/sync/syncPlanner';
 import type { RemoteSyncEvent } from './remoteServerClient';
 
@@ -206,6 +207,16 @@ export interface ElectronWindowAPI {
   syncGetLastSummary?(serverId: string): Promise<SyncRunSummary | null>;
   openExternalUrl?(url: string): Promise<boolean>;
   onDeepLink?(cb: (url: string) => void): () => void;
+
+  // GitHub Releases Self-Updater
+  updateGetState?(): Promise<AppUpdateState>;
+  updateCheck?(): Promise<AppUpdateState>;
+  updateDownload?(): Promise<AppUpdateState>;
+  updateCancelDownload?(): Promise<AppUpdateState>;
+  updateInstall?(): Promise<{ ok: boolean; error?: string; launchedPath?: string }>;
+  updateRevealDownloaded?(): Promise<boolean>;
+  updateOpenReleasePage?(): Promise<boolean>;
+  onUpdateStateChanged?(cb: (state: AppUpdateState) => void): () => void;
 }
 
 declare global {

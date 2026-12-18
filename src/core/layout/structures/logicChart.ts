@@ -179,7 +179,7 @@ export function layoutHorizontalSubtree(
           const x2 = node.x - direction * (node.width / 2);
           const y2 = node.y;
           const isTaperedRoot = Boolean(cctx.sheet.taperedLines && parentNode.depth === 0);
-          const { path, isFilledTapered } = buildHorizEdgePath(
+          const { path, isFilledTapered, strokeDasharray } = buildHorizEdgePath(
             x1,
             y1,
             x2,
@@ -194,7 +194,8 @@ export function layoutHorizontalSubtree(
             path,
             isFilledTapered,
             color: node.style.lineColor,
-            width: node.style.lineWidth
+            width: node.style.lineWidth,
+            strokeDasharray
           });
         }
       }

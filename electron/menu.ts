@@ -6,6 +6,7 @@ const MENU_LABELS: Record<
   ElectronLocaleId,
   {
     about: string;
+    checkUpdates: string;
     preferences: string;
     hide: string;
     hideOthers: string;
@@ -22,6 +23,7 @@ const MENU_LABELS: Record<
     saveAs: string;
     history: string;
     exportDoc: string;
+    closeDoc: string;
     edit: string;
     undo: string;
     redo: string;
@@ -55,6 +57,7 @@ const MENU_LABELS: Record<
 > = {
   'zh-CN': {
     about: '关于 MindFlowy',
+    checkUpdates: '检查更新...',
     preferences: '偏好设置...',
     hide: '隐藏 MindFlowy',
     hideOthers: '隐藏其他',
@@ -71,6 +74,7 @@ const MENU_LABELS: Record<
     saveAs: '另存为 (.mm)...',
     history: '历史版本快照...',
     exportDoc: '导出文档...',
+    closeDoc: '关闭当前文档',
     edit: '编辑',
     undo: '撤销',
     redo: '重做',
@@ -103,6 +107,7 @@ const MENU_LABELS: Record<
   },
   en: {
     about: 'About MindFlowy',
+    checkUpdates: 'Check for Updates...',
     preferences: 'Settings...',
     hide: 'Hide MindFlowy',
     hideOthers: 'Hide Others',
@@ -119,6 +124,7 @@ const MENU_LABELS: Record<
     saveAs: 'Save As (.mm)...',
     history: 'Version Snapshots...',
     exportDoc: 'Export Document...',
+    closeDoc: 'Close Current Document',
     edit: 'Edit',
     undo: 'Undo',
     redo: 'Redo',
@@ -151,6 +157,7 @@ const MENU_LABELS: Record<
   },
   'zh-TW': {
     about: '關於 MindFlowy',
+    checkUpdates: '檢查更新...',
     preferences: '偏好設定...',
     hide: '隱藏 MindFlowy',
     hideOthers: '隱藏其他',
@@ -167,6 +174,7 @@ const MENU_LABELS: Record<
     saveAs: '另存為 (.mm)...',
     history: '歷史版本快照...',
     exportDoc: '匯出文件...',
+    closeDoc: '關閉目前文件',
     edit: '編輯',
     undo: '復原',
     redo: '重做',
@@ -199,6 +207,7 @@ const MENU_LABELS: Record<
   },
   ja: {
     about: 'MindFlowy について',
+    checkUpdates: 'アップデートを確認...',
     preferences: '設定...',
     hide: 'MindFlowy を隠す',
     hideOthers: 'ほかを隠す',
@@ -215,6 +224,7 @@ const MENU_LABELS: Record<
     saveAs: '名前を付けて保存 (.mm)...',
     history: 'バージョン履歴...',
     exportDoc: 'エクスポート...',
+    closeDoc: '現在のドキュメントを閉じる',
     edit: '編集',
     undo: '元に戻す',
     redo: 'やり直し',
@@ -267,6 +277,7 @@ export function buildApplicationMenu(
             label: 'MindFlowy',
             submenu: [
               { role: 'about' as const, label: m.about },
+              { label: m.checkUpdates, click: () => send('app:check-updates') },
               { type: 'separator' as const },
               { label: m.preferences, accelerator: 'CmdOrCtrl+,', click: () => send('view:settings') },
               { type: 'separator' as const },
@@ -297,6 +308,18 @@ export function buildApplicationMenu(
         { label: m.history, click: () => send('file:history') },
         { type: 'separator' },
         { label: m.exportDoc, accelerator: 'CmdOrCtrl+E', click: () => send('file:export') },
+        { type: 'separator' },
+        {
+          label: m.closeDoc,
+          accelerator: 'CmdOrCtrl+W',
+          click: (_item, focusedWindow) => {
+            if (focusedWindow && focusedWindow !== win && !focusedWindow.isDestroyed()) {
+              focusedWindow.close();
+            } else {
+              send('file:close');
+            }
+          }
+        },
         ...(isMac ? [] : [{ type: 'separator' as const }, { role: 'quit' as const, label: m.quit }])
       ]
     },
@@ -352,6 +375,9 @@ export function buildApplicationMenu(
         { label: m.shortcuts, accelerator: 'CmdOrCtrl+/', click: () => send('view:shortcuts') },
         { type: 'separator' },
         { label: m.licenses, click: () => send('view:licenses') },
+        ...(!isMac
+          ? [{ label: m.checkUpdates, click: () => send('app:check-updates') }]
+          : []),
         { type: 'separator' },
         { role: 'toggleDevTools', label: m.devTools }
       ]

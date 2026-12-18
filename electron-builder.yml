@@ -1,7 +1,11 @@
 appId: com.mindflowy.app
 productName: MindFlowy
 copyright: Copyright © 2026 ZeroVoidNull
-publish: null
+publish:
+  provider: github
+  owner: ZeroVoidNull
+  repo: MindFlowy
+  releaseType: release
 
 directories:
   output: dist-electron

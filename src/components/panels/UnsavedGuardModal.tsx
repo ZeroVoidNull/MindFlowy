@@ -61,7 +61,7 @@ export const UnsavedGuardModal: React.FC = () => {
           {t('unsaved.heading', { title: docTitle })}
         </p>
         <p className="text-[13px] leading-relaxed" style={{ color: 'var(--wb-text-secondary)' }}>
-          {isCloseVariant
+          {isCloseVariant && pendingDirtyAction.title === t('unsaved.actionCloseApp')
             ? t('unsaved.closeBody')
             : t('unsaved.body', { action: pendingDirtyAction.title })}
         </p>

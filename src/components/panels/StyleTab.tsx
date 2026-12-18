@@ -18,7 +18,15 @@ import {
 } from 'lucide-react';
 import { useI18n } from '../../core/i18n';
 import { findTopicWithParent } from '../../core/model/treeUtils';
-import type { Boundary, LineStyle, NodeShape, Relationship, StructureType, Summary } from '../../core/model/types';
+import type {
+  Boundary,
+  LineStyle,
+  NodeShape,
+  Relationship,
+  RelationshipLineType,
+  StructureType,
+  Summary
+} from '../../core/model/types';
 import { useUIStore } from '../../store/useUIStore';
 import { getActiveSheetFromWorkbook, useWorkbookStore } from '../../store/useWorkbookStore';
 import { SelectControl } from '../common/SelectControl';
@@ -72,6 +80,70 @@ const ShapePreviewGlyph: React.FC<{ shape: NodeShape }> = ({ shape }) => {
   return (
     <svg width="22" height="14" viewBox="0 0 18 12" fill="none" className="shrink-0">
       <rect x="1.5" y="1.5" width="15" height="9" rx="2.5" stroke="currentColor" strokeWidth="1.45" />
+    </svg>
+  );
+};
+
+const LineStylePreviewGlyph: React.FC<{ styleId: LineStyle }> = ({ styleId }) => {
+  if (styleId === 'curve-tapered') {
+    return (
+      <svg width="26" height="14" viewBox="0 0 26 14" fill="none" className="shrink-0">
+        <path d="M 2 9.2 C 11 9.5, 15 3.6, 24 3.4 L 24 4.6 C 15 4.8, 11 11.8, 2 12.2 Z" fill="currentColor" />
+      </svg>
+    );
+  }
+  if (styleId === 'arc') {
+    return (
+      <svg width="26" height="14" viewBox="0 0 26 14" fill="none" className="shrink-0">
+        <path d="M 2 11 Q 8 3 24 3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (styleId === 'rounded-elbow') {
+    return (
+      <svg width="26" height="14" viewBox="0 0 26 14" fill="none" className="shrink-0">
+        <path d="M 2 11 L 10 11 Q 13 11 13 8 L 13 6 Q 13 3 16 3 L 24 3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (styleId === 'polyline') {
+    return (
+      <svg width="26" height="14" viewBox="0 0 26 14" fill="none" className="shrink-0">
+        <path d="M 2 11 L 13 11 L 13 3 L 24 3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="miter" />
+      </svg>
+    );
+  }
+  if (styleId === 'chamfer') {
+    return (
+      <svg width="26" height="14" viewBox="0 0 26 14" fill="none" className="shrink-0">
+        <path d="M 2 11 L 10 11 L 13 8 L 13 6 L 16 3 L 24 3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    );
+  }
+  if (styleId === 'straight') {
+    return (
+      <svg width="26" height="14" viewBox="0 0 26 14" fill="none" className="shrink-0">
+        <path d="M 2 11 L 24 3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (styleId === 'dashed') {
+    return (
+      <svg width="26" height="14" viewBox="0 0 26 14" fill="none" className="shrink-0">
+        <path d="M 2 11 C 11 11, 15 3, 24 3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeDasharray="4 3" />
+      </svg>
+    );
+  }
+  if (styleId === 'dotted') {
+    return (
+      <svg width="26" height="14" viewBox="0 0 26 14" fill="none" className="shrink-0">
+        <path d="M 2 11 C 11 11, 15 3, 24 3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeDasharray="1 3.6" />
+      </svg>
+    );
+  }
+  return (
+    <svg width="26" height="14" viewBox="0 0 26 14" fill="none" className="shrink-0">
+      <path d="M 2 11 C 11 11, 15 3, 24 3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
     </svg>
   );
 };
@@ -257,16 +329,47 @@ export const StyleTab: React.FC = () => {
             />
           </div>
           <div>
-            <div className="text-[13px] font-semibold mb-2" style={{ color: 'var(--wb-text-secondary)' }}>{t('styleTab.relLineStyle')}</div>
+            <div className="text-[13px] font-semibold mb-2" style={{ color: 'var(--wb-text-secondary)' }}>{t('styleTab.relShape')}</div>
             <div className="grid grid-cols-2 gap-2">
+              {(
+                [
+                  { id: 'bezier', label: t('styleTab.lineBezier') },
+                  { id: 'straight', label: t('styleTab.lineStraight') },
+                  { id: 'rounded-elbow', label: t('styleTab.lineRoundedElbow') },
+                  { id: 'polyline', label: t('styleTab.linePolyline') }
+                ] as Array<{ id: RelationshipLineType; label: string }>
+              ).map((opt) => {
+                const active = (rel.lineType || 'bezier') === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    onClick={() => updateRelationship(rel.id, { lineType: opt.id })}
+                    className="wb-btn h-9 px-2.5 rounded-ctl border text-[12.5px] font-medium flex items-center justify-center gap-1.5"
+                    style={{
+                      borderColor: active ? 'var(--wb-accent)' : 'var(--wb-border)',
+                      background: active ? 'var(--wb-accent-soft)' : 'transparent',
+                      color: active ? 'var(--wb-accent)' : 'var(--wb-text-secondary)'
+                    }}
+                  >
+                    <LineStylePreviewGlyph styleId={opt.id} />
+                    <span className="truncate">{opt.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <div>
+            <div className="text-[13px] font-semibold mb-2" style={{ color: 'var(--wb-text-secondary)' }}>{t('styleTab.relLineStyle')}</div>
+            <div className="grid grid-cols-3 gap-1.5">
               {([
                 { label: t('styleTab.relDashed'), val: '6 4' },
+                { label: t('styleTab.relDotted'), val: '2 4' },
                 { label: t('styleTab.relSolid'), val: 'none' }
               ] as Array<{ label: string; val: Relationship['strokeDasharray'] }>).map((opt) => (
                 <button
                   key={opt.val || 'solid'}
                   onClick={() => updateRelationship(rel.id, { strokeDasharray: opt.val })}
-                  className="wb-btn h-9 px-3 rounded-ctl border text-[13px] font-medium"
+                  className="wb-btn h-9 px-2 rounded-ctl border text-[12.5px] font-medium"
                   style={{
                     borderColor: (rel.strokeDasharray ?? '6 4') === opt.val ? 'var(--wb-accent)' : 'var(--wb-border)',
                     background: (rel.strokeDasharray ?? '6 4') === opt.val ? 'var(--wb-accent-soft)' : 'transparent',
@@ -276,6 +379,50 @@ export const StyleTab: React.FC = () => {
                   {opt.label}
                 </button>
               ))}
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <div className="text-[12px] font-semibold mb-1.5" style={{ color: 'var(--wb-text-secondary)' }}>
+                {t('styleTab.relStartArrow')}
+              </div>
+              <SelectControl
+                value={rel.end1Arrow || 'none'}
+                onChange={(val) =>
+                  updateRelationship(rel.id, {
+                    end1Arrow: val as NonNullable<Relationship['end1Arrow']>
+                  })
+                }
+                className="w-full h-8 text-[12.5px]"
+                ariaLabel={t('styleTab.relStartArrow')}
+                options={[
+                  { value: 'none', label: t('styleTab.arrowNone') },
+                  { value: 'arrow', label: t('styleTab.arrowTriangle') },
+                  { value: 'dot', label: t('styleTab.arrowDot') },
+                  { value: 'diamond', label: t('styleTab.arrowDiamond') }
+                ]}
+              />
+            </div>
+            <div>
+              <div className="text-[12px] font-semibold mb-1.5" style={{ color: 'var(--wb-text-secondary)' }}>
+                {t('styleTab.relEndArrow')}
+              </div>
+              <SelectControl
+                value={rel.end2Arrow || 'arrow'}
+                onChange={(val) =>
+                  updateRelationship(rel.id, {
+                    end2Arrow: val as NonNullable<Relationship['end2Arrow']>
+                  })
+                }
+                className="w-full h-8 text-[12.5px]"
+                ariaLabel={t('styleTab.relEndArrow')}
+                options={[
+                  { value: 'none', label: t('styleTab.arrowNone') },
+                  { value: 'arrow', label: t('styleTab.arrowTriangle') },
+                  { value: 'dot', label: t('styleTab.arrowDot') },
+                  { value: 'diamond', label: t('styleTab.arrowDiamond') }
+                ]}
+              />
             </div>
           </div>
           <div className="mt-auto pt-3 border-t" style={{ borderColor: 'var(--wb-border)' }}>
@@ -314,9 +461,14 @@ export const StyleTab: React.FC = () => {
 
   const lineStyles: Array<{ id: LineStyle; label: string }> = [
     { id: 'bezier', label: t('styleTab.lineBezier') },
+    { id: 'curve-tapered', label: t('styleTab.lineTapered') },
+    { id: 'arc', label: t('styleTab.lineArc') },
     { id: 'rounded-elbow', label: t('styleTab.lineRoundedElbow') },
     { id: 'polyline', label: t('styleTab.linePolyline') },
-    { id: 'straight', label: t('styleTab.lineStraight') }
+    { id: 'chamfer', label: t('styleTab.lineChamfer') },
+    { id: 'straight', label: t('styleTab.lineStraight') },
+    { id: 'dashed', label: t('styleTab.lineDashed') },
+    { id: 'dotted', label: t('styleTab.lineDotted') }
   ];
 
   return (
@@ -678,21 +830,22 @@ export const StyleTab: React.FC = () => {
         <div className="text-[13px] font-semibold" style={{ color: 'var(--wb-text-secondary)' }}>
           {t('styleTab.branchLine')}
         </div>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-3 gap-1.5">
           {lineStyles.map((ls) => {
             const active = curLineStyle === ls.id;
             return (
               <button
                 key={ls.id}
                 onClick={() => setTopicStyle(targetIds, { lineStyle: ls.id })}
-                className="wb-btn h-9 px-2.5 rounded-ctl border text-[12.5px] font-medium"
+                className="wb-btn py-2 px-1.5 rounded-ctl border text-[11.5px] font-medium flex flex-col items-center justify-center gap-1"
                 style={{
                   borderColor: active ? 'var(--wb-accent)' : 'var(--wb-border)',
                   background: active ? 'var(--wb-accent-soft)' : 'transparent',
                   color: active ? 'var(--wb-accent)' : 'var(--wb-text-secondary)'
                 }}
               >
-                {ls.label}
+                <LineStylePreviewGlyph styleId={ls.id} />
+                <span className="truncate max-w-full">{ls.label}</span>
               </button>
             );
           })}

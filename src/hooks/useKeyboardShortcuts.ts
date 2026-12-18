@@ -101,6 +101,7 @@ export function useGlobalKeyboardShortcuts(): void {
       if (ui.pitchModeOpen) return;
 
       if (e.key === 'F5') {
+        if (!useWorkbookStore.getState().hasOpenDocument) return;
         e.preventDefault();
         ui.openPitchMode(0);
         return;
@@ -149,8 +150,27 @@ export function useGlobalKeyboardShortcuts(): void {
       }
 
       if (matchesShortcutKey(e, 's', 'KeyS')) {
+        if (!wb.hasOpenDocument) return;
         e.preventDefault();
         void wb.saveWorkbook(e.shiftKey);
+        return;
+      }
+      if (
+        matchesShortcutKey(e, 'w', 'KeyW') &&
+        (e.shiftKey || ui.platformKind === 'electron')
+      ) {
+        if (!wb.hasOpenDocument) return;
+        e.preventDefault();
+        ui.requestWithDirtyGuard(
+          wb.dirty,
+          t('unsaved.actionCloseDoc'),
+          () => {
+            useWorkbookStore.getState().closeCurrentDocument();
+            ui.closeAllModals();
+            ui.showToast(t('toasts.docClosed'));
+          },
+          { variant: 'close' }
+        );
         return;
       }
       if (matchesShortcutKey(e, 'o', 'KeyO') && !e.shiftKey) {
@@ -198,6 +218,7 @@ export function useGlobalKeyboardShortcuts(): void {
         return;
       }
       if (matchesShortcutKey(e, 'e', 'KeyE') && !e.shiftKey) {
+        if (!wb.hasOpenDocument) return;
         e.preventDefault();
         ui.openModal('exportCenter');
         return;
@@ -229,6 +250,7 @@ export function useKeyboardShortcuts(
       const ui = useUIStore.getState();
       if (ui.activeModal !== 'none' || ui.pitchModeOpen) return;
       const wb = useWorkbookStore.getState();
+      if (!wb.hasOpenDocument) return;
 
       const active = document.activeElement;
       const isInputFocused =

@@ -255,7 +255,7 @@ export function resolveTopicStyle(
     fontStyle: custom.fontStyle ?? 'normal',
     textDecoration: custom.textDecoration ?? 'none',
     textAlign: custom.textAlign ?? 'left',
-    lineStyle: custom.lineStyle ?? levelTheme.lineStyle,
+    lineStyle: custom.lineStyle ?? sheet.lineStyle ?? levelTheme.lineStyle,
     lineColor: custom.lineColor ?? (depth === 0 ? theme.root.fill : branchColor),
     lineWidth: custom.lineWidth ?? levelTheme.lineWidth,
     paddingX: custom.paddingX ?? levelTheme.paddingX,

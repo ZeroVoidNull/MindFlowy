@@ -16,6 +16,7 @@ import { useMarkerStore } from '../store/useMarkerStore';
 import { usePluginStore } from '../store/usePluginStore';
 import { useRemoteServerStore } from '../store/useRemoteServerStore';
 import { useUIStore, type SettingsSectionId } from '../store/useUIStore';
+import { useUpdateStore } from '../store/useUpdateStore';
 import { useWorkbookStore } from '../store/useWorkbookStore';
 import { useWorkspaceStore } from '../store/useWorkspaceStore';
 import { broadcastWindowSync, type WindowSyncMessage } from './windowSync';
@@ -65,6 +66,7 @@ export const ModalWindowApp: React.FC<ModalWindowAppProps> = ({ modalKind, initi
   // Boot lightweight stores & cross-window IPC bindings
   useEffect(() => {
     const cleanups: Array<() => void> = [];
+    cleanups.push(useUpdateStore.getState().initUpdateListener());
 
     useUIStore.setState({
       activeModal: modalKind,

@@ -12,6 +12,7 @@ import {
   FileDown,
   FilePlus2,
   FileText,
+  FileX,
   Filter,
   FolderCog,
   FolderOpen,
@@ -32,6 +33,7 @@ import {
   PanelRight,
   Presentation,
   Puzzle,
+  RefreshCw,
   Save,
   Scale,
   Search,
@@ -49,6 +51,7 @@ import { buildMindFlowyDeepLink, buildSelfHostedWebUrl } from '../../core/sync/d
 import { formatShortcutLabel, getModPrefix } from '../../hooks/useKeyboardShortcuts';
 import { useRemoteServerStore } from '../../store/useRemoteServerStore';
 import { useUIStore, type AppearanceMode } from '../../store/useUIStore';
+import { useUpdateStore } from '../../store/useUpdateStore';
 import { useWorkbookStore } from '../../store/useWorkbookStore';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { BrandLogo } from '../common/BrandLogo';
@@ -58,6 +61,7 @@ export const TitleBar: React.FC = () => {
   const { locale, localePref, setLocalePreference, t } = useI18n();
   const workbook = useWorkbookStore((s) => s.workbook);
   const docTitle = useWorkbookStore((s) => s.docTitle);
+  const hasOpenDocument = useWorkbookStore((s) => s.hasOpenDocument);
   const dirty = useWorkbookStore((s) => s.dirty);
   const docOrigin = useWorkbookStore((s) => s.docOrigin);
   const selectedTopicIds = useWorkbookStore((s) => s.selectedTopicIds);
@@ -68,6 +72,7 @@ export const TitleBar: React.FC = () => {
   const openWorkbookFromPicker = useWorkbookStore((s) => s.openWorkbookFromPicker);
   const openWorkspaceFile = useWorkbookStore((s) => s.openWorkspaceFile);
   const loadWorkbook = useWorkbookStore((s) => s.loadWorkbook);
+  const closeCurrentDocument = useWorkbookStore((s) => s.closeCurrentDocument);
 
   const recentFiles = useWorkspaceStore((s) => s.recentFiles);
   const clearRecents = useWorkspaceStore((s) => s.clearRecents);
@@ -91,7 +96,10 @@ export const TitleBar: React.FC = () => {
   const aiPanelOpen = useUIStore((s) => s.aiPanelOpen);
   const toggleAiPanel = useUIStore((s) => s.toggleAiPanel);
   const openModal = useUIStore((s) => s.openModal);
+  const openSettingsSection = useUIStore((s) => s.openSettingsSection);
   const toggleModal = useUIStore((s) => s.toggleModal);
+  const updateState = useUpdateStore((s) => s.updateState);
+  const checkForUpdates = useUpdateStore((s) => s.checkForUpdates);
   const closeAllModals = useUIStore((s) => s.closeAllModals);
   const setSearchOpen = useUIStore((s) => s.setSearchOpen);
   const filterOpen = useUIStore((s) => s.filterOpen);
@@ -222,8 +230,25 @@ export const TitleBar: React.FC = () => {
       ? t('titlebar.languageSystem')
       : LOCALE_OPTIONS.find((l) => l.id === locale)?.nativeName || locale;
 
+  const handleCloseCurrentDocument = () => {
+    if (!hasOpenDocument) return;
+    setFileMenuOpen(false);
+    requestWithDirtyGuard(
+      dirty,
+      t('unsaved.actionCloseDoc'),
+      () => {
+        closeCurrentDocument();
+        closeAllModals();
+        showToast(t('toasts.docClosed'));
+      },
+      { variant: 'close' }
+    );
+  };
+
+  const closeDocShortcut = platformKind === 'electron' ? fmtKey('Mod+W') : fmtKey('Mod+Shift+W');
+
   const menuItemClass =
-    'wb-btn w-full px-3 py-2 rounded-ctl text-[13.5px] flex items-center justify-between gap-2 text-left';
+    'wb-btn w-full px-3 py-2 rounded-ctl text-[13.5px] flex items-center justify-between gap-2 text-left disabled:opacity-40 disabled:pointer-events-none';
 
   return (
     <header
@@ -411,6 +436,7 @@ export const TitleBar: React.FC = () => {
                 <div className="h-px my-1" style={{ background: 'var(--wb-border)' }} />
 
                 <button
+                  disabled={!hasOpenDocument}
                   onClick={() => {
                     setFileMenuOpen(false);
                     void saveWorkbook(false);
@@ -425,6 +451,7 @@ export const TitleBar: React.FC = () => {
                   </span>
                 </button>
                 <button
+                  disabled={!hasOpenDocument}
                   onClick={() => {
                     setFileMenuOpen(false);
                     void saveWorkbook(true);
@@ -439,6 +466,7 @@ export const TitleBar: React.FC = () => {
                   </span>
                 </button>
                 <button
+                  disabled={!hasOpenDocument}
                   onClick={() => {
                     setFileMenuOpen(false);
                     openModal('versionHistory');
@@ -450,6 +478,7 @@ export const TitleBar: React.FC = () => {
                   </span>
                 </button>
                 <button
+                  disabled={!hasOpenDocument}
                   onClick={() => {
                     setFileMenuOpen(false);
                     openModal('exportCenter');
@@ -464,7 +493,7 @@ export const TitleBar: React.FC = () => {
                   </span>
                 </button>
 
-                {platformKind === 'electron' && workbook.filePath && (
+                {platformKind === 'electron' && hasOpenDocument && workbook.filePath && (
                   <button
                     onClick={() => {
                       setFileMenuOpen(false);
@@ -477,6 +506,19 @@ export const TitleBar: React.FC = () => {
                     </span>
                   </button>
                 )}
+
+                <button
+                  disabled={!hasOpenDocument}
+                  onClick={handleCloseCurrentDocument}
+                  className={menuItemClass}
+                >
+                  <span className="flex items-center gap-2">
+                    <FileX size={15} className="opacity-70" /> {t('titlebar.menuCloseDoc')}
+                  </span>
+                  <span className="text-[11px] font-mono" style={{ color: 'var(--wb-text-muted)' }}>
+                    {closeDocShortcut}
+                  </span>
+                </button>
 
                 {recentFiles.length > 0 && (
                   <>
@@ -555,145 +597,168 @@ export const TitleBar: React.FC = () => {
         </div>
 
         {/* Editable Title + .mm Chip + Clean Save State Indicator */}
-        <div className="no-drag flex items-center gap-1 min-w-0">
-          {editingTitle ? (
-            <input
-              autoFocus
-              value={draftTitle}
-              onChange={(e) => setDraftTitle(e.target.value)}
-              onBlur={commitTitle}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') commitTitle();
-                if (e.key === 'Escape') {
-                  e.stopPropagation();
-                  setDraftTitle(docTitle);
-                  setEditingTitle(false);
-                }
-              }}
-              className="wb-input h-8 px-2.5 text-[13.5px] font-semibold w-[160px]"
-            />
-          ) : (
-            <button
-              onClick={() => setEditingTitle(true)}
-              className="wb-btn h-8 px-2 rounded-ctl text-[13.5px] font-semibold truncate max-w-[140px] xl:max-w-[180px] 2xl:max-w-[220px] flex items-center gap-1.5 min-w-0"
-              title={
-                workbook.filePath
-                  ? t('titlebar.renameDocWithPath', { path: workbook.filePath })
-                  : t('titlebar.renameDoc')
-              }
-            >
-              <span className="truncate">{docTitle}</span>
-              {docOrigin.scope === 'remote' && (
-                <span
-                  className="px-1.5 py-0.5 rounded-chip text-[10.5px] font-medium flex items-center gap-1 shrink-0"
-                  style={{ background: 'var(--wb-accent-soft)', color: 'var(--wb-accent)' }}
-                  title={docOrigin.spaceName || docOrigin.serverName || t('remote.cloudBadge')}
+        {hasOpenDocument ? (
+          <>
+            <div className="no-drag flex items-center gap-1 min-w-0">
+              {editingTitle ? (
+                <input
+                  autoFocus
+                  value={draftTitle}
+                  onChange={(e) => setDraftTitle(e.target.value)}
+                  onBlur={commitTitle}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') commitTitle();
+                    if (e.key === 'Escape') {
+                      e.stopPropagation();
+                      setDraftTitle(docTitle);
+                      setEditingTitle(false);
+                    }
+                  }}
+                  className="wb-input h-8 px-2.5 text-[13.5px] font-semibold w-[160px]"
+                />
+              ) : (
+                <button
+                  onClick={() => setEditingTitle(true)}
+                  className="wb-btn h-8 px-2 rounded-ctl text-[13.5px] font-semibold truncate max-w-[140px] xl:max-w-[180px] 2xl:max-w-[220px] flex items-center gap-1.5 min-w-0"
+                  title={
+                    workbook.filePath
+                      ? t('titlebar.renameDocWithPath', { path: workbook.filePath })
+                      : t('titlebar.renameDoc')
+                  }
                 >
-                  <Cloud size={11} />
-                  <span className="hidden xl:inline max-w-[96px] truncate">
-                    {docOrigin.spaceName || t('remote.cloudBadge')}
+                  <span className="truncate">{docTitle}</span>
+                  {docOrigin.scope === 'remote' && (
+                    <span
+                      className="px-1.5 py-0.5 rounded-chip text-[10.5px] font-medium flex items-center gap-1 shrink-0"
+                      style={{ background: 'var(--wb-accent-soft)', color: 'var(--wb-accent)' }}
+                      title={docOrigin.spaceName || docOrigin.serverName || t('remote.cloudBadge')}
+                    >
+                      <Cloud size={11} />
+                      <span className="hidden xl:inline max-w-[96px] truncate">
+                        {docOrigin.spaceName || t('remote.cloudBadge')}
+                      </span>
+                    </span>
+                  )}
+                  {docOrigin.scope === 'remote' && docOrigin.readOnly && (
+                    <span
+                      className="px-1.5 py-0.5 rounded-chip text-[10.5px] font-medium shrink-0"
+                      style={{ background: 'rgba(245, 158, 11, 0.14)', color: '#d97706' }}
+                      title={t('teamSpaces.readOnlySaveHint')}
+                    >
+                      {t('teamSpaces.readOnlyBadge')}
+                    </span>
+                  )}
+                  <span
+                    className="hidden 2xl:inline px-1.5 py-0.5 rounded-chip text-[11px] font-mono font-medium shrink-0"
+                    style={{ background: 'var(--wb-surface-muted)', color: 'var(--wb-text-muted)' }}
+                  >
+                    .mm
                   </span>
-                </span>
-              )}
-              {docOrigin.scope === 'remote' && docOrigin.readOnly && (
-                <span
-                  className="px-1.5 py-0.5 rounded-chip text-[10.5px] font-medium shrink-0"
-                  style={{ background: 'rgba(245, 158, 11, 0.14)', color: '#d97706' }}
-                  title={t('teamSpaces.readOnlySaveHint')}
-                >
-                  {t('teamSpaces.readOnlyBadge')}
-                </span>
+                </button>
               )}
               <span
-                className="hidden 2xl:inline px-1.5 py-0.5 rounded-chip text-[11px] font-mono font-medium shrink-0"
-                style={{ background: 'var(--wb-surface-muted)', color: 'var(--wb-text-muted)' }}
+                className="w-2 h-2 rounded-full shrink-0 transition-colors"
+                style={{
+                  background: dirty ? 'var(--wb-warning)' : 'var(--wb-success)',
+                  opacity: dirty ? 1 : 0.65
+                }}
+                title={dirty ? t('titlebar.dirtyTooltip') : t('titlebar.cleanTooltip')}
+              />
+              <button
+                type="button"
+                onClick={handleCloseCurrentDocument}
+                className="wb-btn w-6 h-6 rounded-ctl flex items-center justify-center shrink-0 opacity-65 hover:opacity-100"
+                style={{ color: 'var(--wb-text-secondary)' }}
+                title={t('titlebar.closeDocTooltip', { shortcut: closeDocShortcut })}
+                aria-label={t('titlebar.menuCloseDoc')}
               >
-                .mm
-              </span>
-            </button>
-          )}
-          <span
-            className="w-2 h-2 rounded-full shrink-0 transition-colors"
-            style={{
-              background: dirty ? 'var(--wb-warning)' : 'var(--wb-success)',
-              opacity: dirty ? 1 : 0.65
-            }}
-            title={dirty ? t('titlebar.dirtyTooltip') : t('titlebar.cleanTooltip')}
-          />
+                <X size={13.5} />
+              </button>
 
-          {/* Cross-Client Handoff: Desktop <-> Self-Hosted Web */}
-          {docOrigin.scope === 'remote' && workbook.filePath && platformKind === 'electron' && (
+              {/* Cross-Client Handoff: Desktop <-> Self-Hosted Web */}
+              {docOrigin.scope === 'remote' && workbook.filePath && platformKind === 'electron' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const srv = profiles.find((p) => p.id === (docOrigin.serverId || activeServerId));
+                    if (!srv) return;
+                    const webUrl = buildSelfHostedWebUrl(srv.url, {
+                      spaceId: docOrigin.spaceId || undefined,
+                      filePath: workbook.filePath,
+                      topicId: selectedTopicIds[0]
+                    });
+                    if (webUrl) void window.electronAPI?.openExternalUrl?.(webUrl);
+                  }}
+                  className="wb-btn w-7 h-7 rounded-ctl hidden xl:flex items-center justify-center shrink-0"
+                  style={{ color: 'var(--wb-text-secondary)' }}
+                  title={t('liveSync.openInWebTooltip')}
+                >
+                  <ExternalLink size={14} />
+                </button>
+              )}
+              {platformKind === 'server' && workbook.filePath && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const deepLink = buildMindFlowyDeepLink({
+                      serverUrl: typeof window !== 'undefined' ? window.location.origin : '',
+                      spaceId: docOrigin.spaceId || undefined,
+                      filePath: workbook.filePath,
+                      topicId: selectedTopicIds[0]
+                    });
+                    if (typeof window !== 'undefined') {
+                      window.location.href = deepLink;
+                    }
+                  }}
+                  className="wb-btn h-7 px-2 rounded-ctl hidden xl:flex items-center gap-1 text-[11.5px] font-medium shrink-0"
+                  style={{ color: 'var(--wb-accent)' }}
+                  title={t('liveSync.openInDesktopTooltip')}
+                >
+                  <Monitor size={13} />
+                  <span>{t('liveSync.openInDesktopBtn')}</span>
+                </button>
+              )}
+            </div>
+
             <button
-              type="button"
-              onClick={() => {
-                const srv = profiles.find((p) => p.id === (docOrigin.serverId || activeServerId));
-                if (!srv) return;
-                const webUrl = buildSelfHostedWebUrl(srv.url, {
-                  spaceId: docOrigin.spaceId || undefined,
-                  filePath: workbook.filePath,
-                  topicId: selectedTopicIds[0]
-                });
-                if (webUrl) void window.electronAPI?.openExternalUrl?.(webUrl);
-              }}
-              className="wb-btn w-7 h-7 rounded-ctl hidden xl:flex items-center justify-center shrink-0"
+              onClick={() => void saveWorkbook(false)}
+              className="no-drag wb-btn h-8 px-2 rounded-ctl text-[13px] font-medium hidden 2xl:flex items-center gap-1.5 shrink-0"
               style={{ color: 'var(--wb-text-secondary)' }}
-              title={t('liveSync.openInWebTooltip')}
+              title={t('titlebar.saveTooltip', { mod: modSymbol })}
             >
-              <ExternalLink size={14} />
+              <Save size={15} />
+              <span>{t('common.save')}</span>
             </button>
-          )}
-          {platformKind === 'server' && workbook.filePath && (
-            <button
-              type="button"
-              onClick={() => {
-                const deepLink = buildMindFlowyDeepLink({
-                  serverUrl: typeof window !== 'undefined' ? window.location.origin : '',
-                  spaceId: docOrigin.spaceId || undefined,
-                  filePath: workbook.filePath,
-                  topicId: selectedTopicIds[0]
-                });
-                if (typeof window !== 'undefined') {
-                  window.location.href = deepLink;
-                }
-              }}
-              className="wb-btn h-7 px-2 rounded-ctl hidden xl:flex items-center gap-1 text-[11.5px] font-medium shrink-0"
-              style={{ color: 'var(--wb-accent)' }}
-              title={t('liveSync.openInDesktopTooltip')}
-            >
-              <Monitor size={13} />
-              <span>{t('liveSync.openInDesktopBtn')}</span>
-            </button>
-          )}
-        </div>
-
-        <button
-          onClick={() => void saveWorkbook(false)}
-          className="no-drag wb-btn h-8 px-2 rounded-ctl text-[13px] font-medium hidden 2xl:flex items-center gap-1.5 shrink-0"
-          style={{ color: 'var(--wb-text-secondary)' }}
-          title={t('titlebar.saveTooltip', { mod: modSymbol })}
-        >
-          <Save size={15} />
-          <span>{t('common.save')}</span>
-        </button>
+          </>
+        ) : (
+          <span
+            className="no-drag px-2 text-[13px] font-medium truncate"
+            style={{ color: 'var(--wb-text-muted)' }}
+          >
+            {t('emptyDoc.noOpenDoc')}
+          </span>
+        )}
       </div>
 
       {/* Center: MindMap / Split / Outline / Gantt / Kanban Switch */}
-      <FluidSegmentedControl
-        className="no-drag shrink-0"
-        variant="rounded"
-        size="sm"
-        buttonClassName="px-2 xl:px-2.5"
-        labelClassName="hidden xl:inline"
-        value={viewMode}
-        onChange={setViewMode}
-        options={[
-          { id: 'mindmap', label: t('titlebar.viewMindMap'), title: t('titlebar.viewMindMap'), icon: <Network size={14} /> },
-          { id: 'split', label: t('titlebar.viewSplit'), title: t('titlebar.viewSplit'), icon: <Columns2 size={14} /> },
-          { id: 'outline', label: t('titlebar.viewOutline'), title: t('titlebar.viewOutline'), icon: <ListTree size={14} /> },
-          { id: 'gantt', label: t('titlebar.viewGantt'), title: t('titlebar.viewGantt'), icon: <Calendar size={14} /> },
-          { id: 'kanban', label: t('titlebar.viewKanban'), title: t('titlebar.viewKanban'), icon: <Kanban size={14} /> }
-        ]}
-      />
+      {hasOpenDocument && (
+        <FluidSegmentedControl
+          className="no-drag shrink-0"
+          variant="rounded"
+          size="sm"
+          buttonClassName="px-2 xl:px-2.5"
+          labelClassName="hidden xl:inline"
+          value={viewMode}
+          onChange={setViewMode}
+          options={[
+            { id: 'mindmap', label: t('titlebar.viewMindMap'), title: t('titlebar.viewMindMap'), icon: <Network size={14} /> },
+            { id: 'split', label: t('titlebar.viewSplit'), title: t('titlebar.viewSplit'), icon: <Columns2 size={14} /> },
+            { id: 'outline', label: t('titlebar.viewOutline'), title: t('titlebar.viewOutline'), icon: <ListTree size={14} /> },
+            { id: 'gantt', label: t('titlebar.viewGantt'), title: t('titlebar.viewGantt'), icon: <Calendar size={14} /> },
+            { id: 'kanban', label: t('titlebar.viewKanban'), title: t('titlebar.viewKanban'), icon: <Kanban size={14} /> }
+          ]}
+        />
+      )}
 
       {/* Right: Streamlined Primary Actions + More Menu + Inspector & Window Controls */}
       <div className="flex flex-1 items-center justify-end min-w-max">
@@ -743,16 +808,18 @@ export const TitleBar: React.FC = () => {
             <span className="hidden 2xl:inline">{t('titlebar.aiAssistant')}</span>
           </button>
 
-          <button
-            onClick={() => toggleModal('exportCenter')}
-            className={`h-8 px-2.5 rounded-ctl text-[13px] font-medium whitespace-nowrap flex items-center gap-1.5 shrink-0 ${
-              activeModal === 'exportCenter' ? 'wb-btn wb-btn-active border' : 'wb-secondary-btn'
-            }`}
-            title={`${t('titlebar.export')} (${fmtKey('Mod+E')})`}
-          >
-            <Download size={15} />
-            <span className="hidden lg:inline">{t('titlebar.export')}</span>
-          </button>
+          {hasOpenDocument && (
+            <button
+              onClick={() => toggleModal('exportCenter')}
+              className={`h-8 px-2.5 rounded-ctl text-[13px] font-medium whitespace-nowrap flex items-center gap-1.5 shrink-0 ${
+                activeModal === 'exportCenter' ? 'wb-btn wb-btn-active border' : 'wb-secondary-btn'
+              }`}
+              title={`${t('titlebar.export')} (${fmtKey('Mod+E')})`}
+            >
+              <Download size={15} />
+              <span className="hidden lg:inline">{t('titlebar.export')}</span>
+            </button>
+          )}
 
           {/* Consolidated More Menu (Pitch, Zen, Filter, Share, Appearance, Language, Plugins, Shortcuts, Settings) */}
           <div className="relative" ref={moreMenuRef}>
@@ -772,6 +839,12 @@ export const TitleBar: React.FC = () => {
               aria-expanded={moreMenuOpen}
             >
               <MoreHorizontal size={17} />
+              {(updateState.status === 'available' || updateState.status === 'downloaded') && (
+                <span
+                  className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full"
+                  style={{ background: 'var(--wb-accent)' }}
+                />
+              )}
             </button>
 
             {moreMenuOpen &&
@@ -991,6 +1064,42 @@ export const TitleBar: React.FC = () => {
                     <span className="text-[11px] font-mono" style={{ color: 'var(--wb-text-muted)' }}>
                       {fmtKey('Mod+/')}
                     </span>
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      openSettingsSection('about');
+                      if (
+                        updateState.status === 'idle' ||
+                        updateState.status === 'error' ||
+                        updateState.status === 'up-to-date'
+                      ) {
+                        void checkForUpdates();
+                      }
+                    }}
+                    className={menuItemClass}
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <RefreshCw size={15} className="opacity-70 shrink-0" />
+                      <span className="truncate">{t('updater.menuCheckUpdates')}</span>
+                    </span>
+                    {updateState.status === 'available' && updateState.latestRelease && (
+                      <span
+                        className="px-1.5 py-0.5 rounded-chip text-[10px] font-mono font-semibold shrink-0"
+                        style={{ background: 'var(--wb-accent-soft)', color: 'var(--wb-accent)' }}
+                      >
+                        v{updateState.latestRelease.version}
+                      </span>
+                    )}
+                    {updateState.status === 'downloaded' && (
+                      <span
+                        className="px-1.5 py-0.5 rounded-chip text-[10px] font-semibold shrink-0"
+                        style={{ background: 'rgba(16, 185, 129, 0.14)', color: 'var(--wb-success)' }}
+                      >
+                        {t('updater.readyShort')}
+                      </span>
+                    )}
                   </button>
 
                   <button
