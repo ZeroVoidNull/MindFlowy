@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Global-default branch connection line style switching in `StyleTab`, with an explicit `This Node` override scope, per-node `Follow Global` / `Follow Theme` reset actions, and one-click `Unify All` override clearing (`clearAllNodeLineStyles`).
 - Reusable `CollapsibleSection` component with `localStorage`-persisted fold states (`mf_inspector_collapsed_v1`) and collapsed value summaries across all four right-sidebar inspector tabs (`StyleTab`, `MapTab`, `TaskTab`, and `MarkerPanel`).
 - Structured cross-OS `<ShortcutKeys />` keycap renderer and `parseShortcutTokens` helper for `ShortcutsModal`.
-- Cross-OS GitHub Actions CI matrix (`ubuntu-latest`, `macos-latest`, `windows-latest`), full Electron + Web + Server build checks, unified `CI Gate` required status check, and repository workflow rules in `AGENTS.md`.
+- Cross-OS GitHub Actions CI matrix (`ubuntu-latest`, `macos-latest`, `windows-latest`), full Electron + Web + Server build checks, unified `check` required status gate, and repository workflow rules in `AGENTS.md`.
 - Regression test suite (`tests/inspectorAndShortcuts.test.ts`) covering global/node line styles, `.mm`/`.xmind` round-trip persistence, collapsible inspector state, and cross-OS/4-locale shortcut symbol rendering.
 
 ### Changed

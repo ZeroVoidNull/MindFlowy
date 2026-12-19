@@ -52,8 +52,8 @@ jobs:
       - run: pnpm build:web
       - run: pnpm build:server
 
-  ci-gate:
-    name: CI Gate
+  check:
+    name: check
     runs-on: ubuntu-latest
     if: always()
     needs: [test, build]
@@ -62,7 +62,7 @@ jobs:
         shell: bash
         run: |
           if [ "${{ needs.test.result }}" != "success" ] || [ "${{ needs.build.result }}" != "success" ]; then
-            echo "CI Gate failed: test=${{ needs.test.result }}, build=${{ needs.build.result }}"
+            echo "CI check gate failed: test=${{ needs.test.result }}, build=${{ needs.build.result }}"
             exit 1
           fi
-          echo "CI Gate passed: all cross-OS tests and builds succeeded."
+          echo "CI check gate passed: all cross-OS tests and builds succeeded."

@@ -19,7 +19,7 @@ All contributors and AI coding agents working in this repository MUST follow the
   pnpm build
   pnpm build:web && pnpm build:server
   ```
-- GitHub Actions (`.github/workflows/ci.yml`) runs cross-OS typecheck & Vitest tests (`ubuntu-latest`, `macos-latest`, `windows-latest`) plus Electron/Web/Server builds, aggregated under the **`CI Gate`** required status check. Do not merge into `main` unless `CI Gate` is green.
+- GitHub Actions (`.github/workflows/ci.yml`) runs cross-OS typecheck & Vitest tests (`ubuntu-latest`, `macos-latest`, `windows-latest`) plus Electron/Web/Server builds, aggregated under the **`check`** required status check. Do not merge into `main` unless `check` is green.
 
 ## 3. Testing & Quality Expectations
 - Add or update focused Vitest regression tests under `tests/` whenever introducing new behavior, fixing bugs, or changing shortcuts, layout, IO codecs, or inspector panels.
