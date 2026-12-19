@@ -17,6 +17,11 @@ import {
   X
 } from 'lucide-react';
 import { useI18n } from '../../core/i18n';
+import {
+  clampNodeMaxWidth,
+  MAX_NODE_MAX_WIDTH,
+  MIN_NODE_MAX_WIDTH
+} from '../../core/layout/measure';
 import { findTopicWithParent } from '../../core/model/treeUtils';
 import type {
   Boundary,
@@ -892,6 +897,44 @@ export const StyleTab: React.FC = () => {
               />
             </label>
           </div>
+        </div>
+
+        {/* Max Wrap Width */}
+        <div className="pt-2.5 border-t space-y-2" style={{ borderColor: 'var(--wb-border)' }}>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[12.5px] font-medium" style={{ color: 'var(--wb-text-muted)' }}>
+              {t('styleTab.maxWidth')}
+            </span>
+            <div className="flex items-center gap-1.5">
+              <span className="wb-num text-[12px] font-mono font-medium" style={{ color: 'var(--wb-text-secondary)' }}>
+                {topic.style?.maxWidth !== undefined
+                  ? `${clampNodeMaxWidth(topic.style.maxWidth)}px`
+                  : t('styleTab.maxWidthAuto')}
+              </span>
+              {topic.style?.maxWidth !== undefined && (
+                <button
+                  type="button"
+                  onClick={() => setTopicStyle(targetIds, { maxWidth: undefined })}
+                  className="wb-btn h-6 px-1.5 rounded-chip text-[11px] font-medium flex items-center gap-0.5"
+                  style={{ color: 'var(--wb-accent)' }}
+                  title={t('styleTab.maxWidthReset')}
+                >
+                  <RotateCcw size={11} />
+                  <span>{t('styleTab.maxWidthReset')}</span>
+                </button>
+              )}
+            </div>
+          </div>
+          <input
+            type="range"
+            min={MIN_NODE_MAX_WIDTH}
+            max={MAX_NODE_MAX_WIDTH}
+            step={10}
+            value={clampNodeMaxWidth(topic.style?.maxWidth)}
+            onChange={(e) => setTopicStyle(targetIds, { maxWidth: Number(e.target.value) })}
+            aria-label={t('styleTab.maxWidth')}
+            className="wb-range w-full"
+          />
         </div>
       </CollapsibleSection>
 

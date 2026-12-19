@@ -336,6 +336,9 @@ export const zhCN = {
   'styleTab.customColor': '自定义颜色',
   'styleTab.typography': '文字样式',
   'styleTab.textColor': '文字颜色',
+  'styleTab.maxWidth': '最大换行宽度',
+  'styleTab.maxWidthAuto': '自动 (220px)',
+  'styleTab.maxWidthReset': '恢复自动',
   'styleTab.borderStyle': '边框样式',
   'styleTab.borderNone': '无',
   'styleTab.borderThin': '细',
@@ -1177,6 +1180,10 @@ export const zhCN = {
   'mapTab.numberingDecimal': '1.1.1 数字',
   'mapTab.numberingRoman': 'I.A.1 罗马',
   'mapTab.numberingAlpha': 'A.a.1 字母',
+  'mapTab.layoutDensity': '布局密度',
+  'mapTab.densityCompact': '紧凑',
+  'mapTab.densityNormal': '标准',
+  'mapTab.densityRelaxed': '宽松',
   'mapTab.customTheme': '自定义主题',
 
   'themeEditor.title': '自定义主题编辑器',
@@ -1222,6 +1229,7 @@ export const zhCN = {
   'titlebar.filterTooltip': '多维筛选与聚光灯高亮 ({shortcut})',
   'inspector.task': '任务',
   'canvas.taskHint': '任务进度 {progress}%（点击打开任务属性）',
+  'canvas.resizeWidthHint': '拖动调整节点换行宽度 · 双击恢复自动宽度',
 
   'task.statusTodo': '待办',
   'task.statusInProgress': '进行中',

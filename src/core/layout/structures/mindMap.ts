@@ -4,7 +4,15 @@ import { buildBoundaryPath } from '../boundaryLayout';
 import { buildHorizEdgePath } from '../edgeRouter';
 import type { MeasuredTopicBox } from '../measure';
 import { buildSummaryBracePath } from '../summaryLayout';
-import { createLayoutNode, type AbsBounds, type LayoutBuildContext, type LayoutCommitContext, type SubtreeLayout } from './types';
+import {
+  createLayoutNode,
+  resolveDensityFactors,
+  scaleGap,
+  type AbsBounds,
+  type LayoutBuildContext,
+  type LayoutCommitContext,
+  type SubtreeLayout
+} from './types';
 
 export function layoutMindMapRoot(
   topic: Topic,
@@ -14,6 +22,9 @@ export function layoutMindMapRoot(
   ctx: LayoutBuildContext
 ): SubtreeLayout {
   const children = topic.folded ? [] : topic.children?.attached || [];
+  const { hScale, vScale } = resolveDensityFactors(ctx.sheet.layoutDensity);
+  const hGap = scaleGap(62, hScale);
+  const vGap = scaleGap(24, vScale);
   const rightItems: Array<{ idx: number; tree: SubtreeLayout }> = [];
   const leftItems: Array<{ idx: number; tree: SubtreeLayout }> = [];
 
@@ -36,7 +47,7 @@ export function layoutMindMapRoot(
 
     const dir: -1 | 1 = chooseRight ? 1 : -1;
     const st = ctx.measureSubtree(child, depth + 1, bIdx, 'mind-map', dir);
-    const spanH = st.maxRelY - st.minRelY + 24;
+    const spanH = st.maxRelY - st.minRelY + vGap;
     if (chooseRight) {
       rightItems.push({ idx, tree: st });
       rightH += spanH;
@@ -46,8 +57,6 @@ export function layoutMindMapRoot(
     }
   });
 
-  const hGap = 62;
-  const vGap = 24;
   const bnds = topic.boundaries || [];
   const sums = topic.summaries || [];
 

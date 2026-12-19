@@ -14,6 +14,8 @@ export type StructureType =
 
 export type NumberingFormat = 'none' | 'decimal' | 'roman' | 'alpha';
 
+export type LayoutDensity = 'compact' | 'normal' | 'relaxed';
+
 export interface TopicCallout {
   id: string;
   title: string;
@@ -139,6 +141,7 @@ export interface TopicStyle {
   lineWidth?: number;
   paddingX?: number;
   paddingY?: number;
+  maxWidth?: number;
 }
 
 export interface TopicImage {
@@ -300,6 +303,7 @@ export interface Sheet {
   taperedLines?: boolean;
   sketchMode?: boolean;
   autoNumbering?: NumberingFormat;
+  layoutDensity?: LayoutDensity;
   backgroundColor?: string;
 }
 
@@ -336,6 +340,7 @@ export interface ResolvedNodeStyle {
   lineWidth: number;
   paddingX: number;
   paddingY: number;
+  maxWidth?: number;
   branchColor: string;
 }
 

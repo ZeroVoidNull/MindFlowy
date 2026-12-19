@@ -338,6 +338,9 @@ export const zhTW: Record<TranslationKey, string> = {
   'styleTab.customColor': '自訂顏色',
   'styleTab.typography': '文字樣式',
   'styleTab.textColor': '文字顏色',
+  'styleTab.maxWidth': '最大換行寬度',
+  'styleTab.maxWidthAuto': '自動 (220px)',
+  'styleTab.maxWidthReset': '恢復自動',
   'styleTab.borderStyle': '邊框樣式',
   'styleTab.borderNone': '無',
   'styleTab.borderThin': '細',
@@ -1177,6 +1180,10 @@ export const zhTW: Record<TranslationKey, string> = {
   'mapTab.numberingDecimal': '1.1.1 數字',
   'mapTab.numberingRoman': 'I.A.1 羅馬',
   'mapTab.numberingAlpha': 'A.a.1 字母',
+  'mapTab.layoutDensity': '佈局密度',
+  'mapTab.densityCompact': '緊湊',
+  'mapTab.densityNormal': '標準',
+  'mapTab.densityRelaxed': '寬鬆',
   'mapTab.customTheme': '自訂主題',
 
   'themeEditor.title': '自訂主題編輯器',
@@ -1221,6 +1228,7 @@ export const zhTW: Record<TranslationKey, string> = {
   'titlebar.filterTooltip': '多維篩選與聚光燈高亮 ({shortcut})',
   'inspector.task': '任務',
   'canvas.taskHint': '任務進度 {progress}%（點擊開啟任務屬性）',
+  'canvas.resizeWidthHint': '拖曳調整節點換行寬度 · 雙擊恢復自動寬度',
 
   'task.statusTodo': '待辦',
   'task.statusInProgress': '進行中',

@@ -4,7 +4,15 @@ import { buildBoundaryPath } from '../boundaryLayout';
 import { buildHorizEdgePath } from '../edgeRouter';
 import type { MeasuredTopicBox } from '../measure';
 import { buildSummaryBracePath } from '../summaryLayout';
-import { createLayoutNode, type AbsBounds, type LayoutBuildContext, type LayoutCommitContext, type SubtreeLayout } from './types';
+import {
+  createLayoutNode,
+  resolveDensityFactors,
+  scaleGap,
+  type AbsBounds,
+  type LayoutBuildContext,
+  type LayoutCommitContext,
+  type SubtreeLayout
+} from './types';
 
 export function layoutHorizontalSubtree(
   topic: Topic,
@@ -28,8 +36,9 @@ export function layoutHorizontalSubtree(
 
   const bnds = topic.boundaries || [];
   const sums = topic.summaries || [];
-  const hGap = depth === 0 ? 58 : 42;
-  const vGap = depth === 0 ? 20 : 14;
+  const { hScale, vScale } = resolveDensityFactors(ctx.sheet.layoutDensity);
+  const hGap = scaleGap(depth === 0 ? 58 : 42, hScale);
+  const vGap = scaleGap(depth === 0 ? 20 : 14, vScale);
 
   // Calculate vertical stack offsets including boundary padding
   let totalChildrenH = 0;

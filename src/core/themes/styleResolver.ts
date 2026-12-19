@@ -260,6 +260,7 @@ export function resolveTopicStyle(
     lineWidth: custom.lineWidth ?? levelTheme.lineWidth,
     paddingX: custom.paddingX ?? levelTheme.paddingX,
     paddingY: custom.paddingY ?? levelTheme.paddingY,
+    maxWidth: custom.maxWidth,
     branchColor
   };
 }
