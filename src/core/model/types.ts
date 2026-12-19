@@ -317,7 +317,7 @@ export interface ResourceEntry {
 export interface Workbook {
   id: string;
   filePath?: string;
-  sourceFormat?: 'mm' | 'xmind' | 'opml' | 'md';
+  sourceFormat?: 'mm' | 'xmind' | 'opml' | 'md' | 'canvas';
   activeSheetId: string;
   sheets: Sheet[];
   resources: Record<string, ResourceEntry>;

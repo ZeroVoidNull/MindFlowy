@@ -46,7 +46,7 @@ export interface StoredServerSnapshotMeta {
   size: number;
 }
 
-const ALLOWED_EXTS = ['.mm', '.xmind', '.opml', '.md', '.mmap', '.mmd', '.mfenc'];
+const ALLOWED_EXTS = ['.mm', '.xmind', '.opml', '.canvas', '.md', '.mmap', '.mmd', '.mfenc'];
 const SAFE_SPACE_ID_RE = /^[a-zA-Z0-9_-]{4,64}$/;
 const SAFE_SNAPSHOT_ID_RE = /^[a-zA-Z0-9_-]{4,64}$/;
 const MAX_SNAPSHOTS_PER_SPACE = 100;

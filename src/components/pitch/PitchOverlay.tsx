@@ -2,11 +2,17 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ChevronLeft,
   ChevronRight,
+  CircleDot,
   FileText,
   Layers,
+  ListOrdered,
   Maximize2,
   Minimize2,
   Network,
+  Pause,
+  Play,
+  RotateCcw,
+  Timer,
   X
 } from 'lucide-react';
 import { useI18n } from '../../core/i18n';
@@ -14,7 +20,11 @@ import { computeSheetLayout } from '../../core/layout/engine';
 import { mergeMarkerGroups } from '../../core/markers/customMarkerStore';
 import { getMarkerRenderInfo } from '../../core/markers/markerSvg';
 import type { CustomMarkerDef } from '../../core/model/types';
-import { buildPitchSlides } from '../../core/pitch/slideBuilder';
+import {
+  buildPitchSlides,
+  formatPitchTimer,
+  stepPitchPresentation
+} from '../../core/pitch/slideBuilder';
 import { isColorDark, resolveSheetTheme } from '../../core/themes/styleResolver';
 import { useMarkerStore } from '../../store/useMarkerStore';
 import { usePluginStore } from '../../store/usePluginStore';
@@ -46,6 +56,12 @@ export const PitchOverlay: React.FC = () => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [stageSize, setStageSize] = useState({ width: 1280, height: 760 });
   const [isNativeFullscreen, setIsNativeFullscreen] = useState(false);
+  const [progressiveReveal, setProgressiveReveal] = useState(false);
+  const [revealedItemCount, setRevealedItemCount] = useState(0);
+  const [timerRunning, setTimerRunning] = useState(false);
+  const [timerElapsedSec, setTimerElapsedSec] = useState(0);
+  const [laserEnabled, setLaserEnabled] = useState(false);
+  const [laserPos, setLaserPos] = useState<{ x: number; y: number } | null>(null);
 
   const sheet = getActiveSheetFromWorkbook(workbook);
   const adaptDarkCanvas = workbench === 'dark' && canvasDarkSync && !sheet.backgroundColor;
@@ -84,14 +100,83 @@ export const PitchOverlay: React.FC = () => {
 
   const safeIndex = slides.length > 0 ? Math.min(pitchSlideIndex, slides.length - 1) : 0;
   const currentSlide = slides[safeIndex];
+  const currentItemCount = currentSlide?.items.length ?? 0;
+  const effectiveRevealedCount = progressiveReveal
+    ? Math.max(0, Math.min(currentItemCount, revealedItemCount))
+    : currentItemCount;
 
   const goPrev = useCallback(() => {
-    setPitchSlideIndex(Math.max(0, safeIndex - 1));
-  }, [safeIndex, setPitchSlideIndex]);
+    const nextState = stepPitchPresentation(
+      {
+        slideIndex: safeIndex,
+        progressiveReveal,
+        revealedItemCount
+      },
+      slides,
+      'prev'
+    );
+    if (nextState.slideIndex !== safeIndex) {
+      setPitchSlideIndex(nextState.slideIndex);
+    }
+    setRevealedItemCount(nextState.revealedItemCount);
+  }, [safeIndex, progressiveReveal, revealedItemCount, slides, setPitchSlideIndex]);
 
   const goNext = useCallback(() => {
-    setPitchSlideIndex(Math.min(Math.max(0, slides.length - 1), safeIndex + 1));
-  }, [safeIndex, slides.length, setPitchSlideIndex]);
+    const nextState = stepPitchPresentation(
+      {
+        slideIndex: safeIndex,
+        progressiveReveal,
+        revealedItemCount
+      },
+      slides,
+      'next'
+    );
+    if (nextState.slideIndex !== safeIndex) {
+      setPitchSlideIndex(nextState.slideIndex);
+    }
+    setRevealedItemCount(nextState.revealedItemCount);
+  }, [safeIndex, progressiveReveal, revealedItemCount, slides, setPitchSlideIndex]);
+
+  const toggleProgressiveReveal = useCallback(() => {
+    const next = !progressiveReveal;
+    setProgressiveReveal(next);
+    setRevealedItemCount(next ? 0 : currentItemCount);
+  }, [progressiveReveal, currentItemCount]);
+
+  const toggleTimer = useCallback(() => {
+    setTimerRunning((running) => !running);
+  }, []);
+
+  const resetTimer = useCallback(() => {
+    setTimerRunning(false);
+    setTimerElapsedSec(0);
+  }, []);
+
+  const toggleLaser = useCallback(() => {
+    const next = !laserEnabled;
+    setLaserEnabled(next);
+    if (!next) setLaserPos(null);
+  }, [laserEnabled]);
+
+  useEffect(() => {
+    if (!pitchModeOpen) {
+      setTimerRunning(false);
+      setLaserEnabled(false);
+      setLaserPos(null);
+      return;
+    }
+    setTimerElapsedSec(0);
+    setTimerRunning(false);
+    setRevealedItemCount(0);
+  }, [pitchModeOpen]);
+
+  useEffect(() => {
+    if (!pitchModeOpen || !timerRunning) return;
+    const id = window.setInterval(() => {
+      setTimerElapsedSec((sec) => sec + 1);
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [pitchModeOpen, timerRunning]);
 
   const toggleFullscreen = useCallback(() => {
     if (typeof document === 'undefined') return;
@@ -132,12 +217,24 @@ export const PitchOverlay: React.FC = () => {
   useEffect(() => {
     if (!pitchModeOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.isComposing) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
         closePitchMode();
         return;
       }
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (
         e.key === 'ArrowRight' ||
         e.key === 'ArrowDown' ||
@@ -156,24 +253,43 @@ export const PitchOverlay: React.FC = () => {
       if (e.key === 'Home') {
         e.preventDefault();
         setPitchSlideIndex(0);
+        setRevealedItemCount(progressiveReveal ? 0 : (slides[0]?.items.length ?? 0));
         return;
       }
       if (e.key === 'End') {
         e.preventDefault();
-        setPitchSlideIndex(Math.max(0, slides.length - 1));
+        const lastIndex = Math.max(0, slides.length - 1);
+        setPitchSlideIndex(lastIndex);
+        setRevealedItemCount(slides[lastIndex]?.items.length ?? 0);
         return;
       }
-      if (e.key.toLowerCase() === 's') {
+      const lowerKey = e.key.toLowerCase();
+      if (lowerKey === 's') {
         e.preventDefault();
         setPitchDisplayMode(pitchDisplayMode === 'slide' ? 'canvas' : 'slide');
         return;
       }
-      if (e.key.toLowerCase() === 'n') {
+      if (lowerKey === 'n') {
         e.preventDefault();
         setPitchShowNotes(!pitchShowNotes);
         return;
       }
-      if (e.key.toLowerCase() === 'f') {
+      if (lowerKey === 'p') {
+        e.preventDefault();
+        toggleProgressiveReveal();
+        return;
+      }
+      if (lowerKey === 't') {
+        e.preventDefault();
+        toggleTimer();
+        return;
+      }
+      if (lowerKey === 'l') {
+        e.preventDefault();
+        toggleLaser();
+        return;
+      }
+      if (lowerKey === 'f') {
         e.preventDefault();
         toggleFullscreen();
       }
@@ -186,11 +302,15 @@ export const PitchOverlay: React.FC = () => {
     goNext,
     goPrev,
     setPitchSlideIndex,
-    slides.length,
+    slides,
+    progressiveReveal,
     pitchDisplayMode,
     setPitchDisplayMode,
     pitchShowNotes,
     setPitchShowNotes,
+    toggleProgressiveReveal,
+    toggleTimer,
+    toggleLaser,
     toggleFullscreen
   ]);
 
@@ -237,6 +357,27 @@ export const PitchOverlay: React.FC = () => {
   const cardBg = darkSurface ? 'rgba(255,255,255,0.06)' : 'rgba(255,255,255,0.82)';
   const cardBorder = darkSurface ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.10)';
   const focusSet = new Set(currentSlide.focusTopicIds);
+  const unrevealedNodeIds = (() => {
+    if (!progressiveReveal || currentSlide.items.length === 0) return null;
+    const hiddenRoots = new Set(currentSlide.items.slice(effectiveRevealedCount).map((it) => it.id));
+    if (hiddenRoots.size === 0 || !canvasLayout) return hiddenRoots;
+    const expanded = new Set<string>(hiddenRoots);
+    for (const n of canvasLayout.nodes) {
+      let cur = n.parentId;
+      while (cur) {
+        if (hiddenRoots.has(cur)) {
+          expanded.add(n.id);
+          break;
+        }
+        cur = canvasLayout.nodeMap[cur]?.parentId ?? null;
+      }
+    }
+    return expanded;
+  })();
+  const canGoPrev = safeIndex > 0 || (progressiveReveal && effectiveRevealedCount > 0);
+  const canGoNext =
+    safeIndex < slides.length - 1 ||
+    (progressiveReveal && effectiveRevealedCount < currentSlide.items.length);
   const progressPct = slides.length > 1 ? ((safeIndex + 1) / slides.length) * 100 : 100;
   const coverImg = currentSlide.imageResourceId
     ? workbook.resources[currentSlide.imageResourceId]
@@ -249,7 +390,16 @@ export const PitchOverlay: React.FC = () => {
       className="fixed inset-0 z-[70] flex flex-col overflow-hidden select-none"
       style={{
         background: theme.backgroundColor,
-        color: fgPrimary
+        color: fgPrimary,
+        cursor: laserEnabled ? 'none' : undefined
+      }}
+      onPointerMove={(e) => {
+        if (laserEnabled) {
+          setLaserPos({ x: e.clientX, y: e.clientY });
+        }
+      }}
+      onPointerLeave={() => {
+        if (laserEnabled) setLaserPos(null);
       }}
     >
       {/* Top Progress Hairline */}
@@ -261,6 +411,61 @@ export const PitchOverlay: React.FC = () => {
           className="h-full transition-[width] duration-300 ease-out"
           style={{ width: `${progressPct}%`, background: currentSlide.accentColor }}
         />
+      </div>
+
+      {/* Top-left Compact Speaker Timer HUD */}
+      <div className="absolute top-4 left-5 z-30 flex items-center gap-2">
+        <div
+          className="wb-glass-strong h-9 pl-3 pr-1.5 rounded-full flex items-center gap-2 text-[12px]"
+          style={{ color: 'var(--wb-text)' }}
+        >
+          <span className="flex items-center gap-1.5">
+            {timerRunning ? (
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            ) : (
+              <Timer size={13.5} className="opacity-70" />
+            )}
+            <span className="wb-num font-mono font-semibold tracking-tight min-w-[42px]">
+              {formatPitchTimer(timerElapsedSec)}
+            </span>
+          </span>
+          <button
+            type="button"
+            onClick={toggleTimer}
+            className="wb-btn w-6 h-6 rounded-full flex items-center justify-center"
+            style={{
+              color: timerRunning ? 'var(--wb-accent)' : 'var(--wb-text-secondary)',
+              background: timerRunning ? 'var(--wb-accent-soft)' : undefined
+            }}
+            title={`${timerRunning ? t('pitch.timerPause') : t('pitch.timerStart')} (T)`}
+          >
+            {timerRunning ? <Pause size={12} /> : <Play size={12} />}
+          </button>
+          <button
+            type="button"
+            onClick={resetTimer}
+            className="wb-btn w-6 h-6 rounded-full flex items-center justify-center"
+            style={{ color: 'var(--wb-text-secondary)' }}
+            title={t('pitch.timerReset')}
+          >
+            <RotateCcw size={12} />
+          </button>
+        </div>
+
+        {progressiveReveal && currentSlide.items.length > 0 && (
+          <div
+            className="wb-glass-strong h-9 px-3 rounded-full flex items-center gap-1.5 text-[12px] font-medium"
+            style={{ color: 'var(--wb-accent)' }}
+          >
+            <ListOrdered size={13.5} />
+            <span className="wb-num">
+              {t('pitch.progressiveRevealHint', {
+                shown: effectiveRevealedCount,
+                total: currentSlide.items.length
+              })}
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Top-right subtle exit button */}
@@ -373,13 +578,20 @@ export const PitchOverlay: React.FC = () => {
                           : 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3'
                     }`}
                   >
-                    {currentSlide.items.map((item, idx) => (
+                    {currentSlide.items.map((item, idx) => {
+                      const isRevealed = !progressiveReveal || idx < effectiveRevealedCount;
+                      return (
                       <div
                         key={item.id}
-                        className="rounded-2xl p-5 border backdrop-blur-md space-y-2.5 transition-transform duration-200"
+                        className="rounded-2xl p-5 border backdrop-blur-md space-y-2.5"
                         style={{
                           background: cardBg,
-                          borderColor: cardBorder
+                          borderColor: cardBorder,
+                          opacity: isRevealed ? 1 : 0,
+                          transform: isRevealed ? 'translateY(0px) scale(1)' : 'translateY(14px) scale(0.98)',
+                          pointerEvents: isRevealed ? 'auto' : 'none',
+                          transition:
+                            'opacity 300ms ease-out, transform 320ms cubic-bezier(0.22, 1, 0.36, 1)'
                         }}
                       >
                         <div className="flex items-start gap-2.5">
@@ -450,7 +662,8 @@ export const PitchOverlay: React.FC = () => {
                           </p>
                         )}
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 ) : (
                   <div
@@ -519,7 +732,8 @@ export const PitchOverlay: React.FC = () => {
                   />
                 </g>
                 {canvasLayout.nodes.map((node) => {
-                  const isFocused = focusSet.has(node.id);
+                  const isFocused =
+                    focusSet.has(node.id) && !(unrevealedNodeIds && unrevealedNodeIds.has(node.id));
                   const left = node.x - node.width / 2;
                   const top = node.y - node.height / 2;
                   const st = node.style;
@@ -591,7 +805,7 @@ export const PitchOverlay: React.FC = () => {
         <button
           type="button"
           onClick={goPrev}
-          disabled={safeIndex <= 0}
+          disabled={!canGoPrev}
           className="wb-btn w-8 h-8 rounded-full flex items-center justify-center disabled:opacity-30"
           title={`${t('pitch.prev')} (←)`}
         >
@@ -608,7 +822,7 @@ export const PitchOverlay: React.FC = () => {
         <button
           type="button"
           onClick={goNext}
-          disabled={safeIndex >= slides.length - 1}
+          disabled={!canGoNext}
           className="wb-btn w-8 h-8 rounded-full flex items-center justify-center disabled:opacity-30"
           title={`${t('pitch.next')} (→ / Space)`}
         >
@@ -637,6 +851,32 @@ export const PitchOverlay: React.FC = () => {
 
         <button
           type="button"
+          onClick={toggleProgressiveReveal}
+          className="wb-btn w-8 h-8 rounded-full flex items-center justify-center"
+          style={{
+            color: progressiveReveal ? 'var(--wb-accent)' : 'var(--wb-text-secondary)',
+            background: progressiveReveal ? 'var(--wb-accent-soft)' : undefined
+          }}
+          title={`${progressiveReveal ? t('pitch.progressiveRevealOn') : t('pitch.progressiveReveal')} (P)`}
+        >
+          <ListOrdered size={14} />
+        </button>
+
+        <button
+          type="button"
+          onClick={toggleLaser}
+          className="wb-btn w-8 h-8 rounded-full flex items-center justify-center"
+          style={{
+            color: laserEnabled ? '#ef4444' : 'var(--wb-text-secondary)',
+            background: laserEnabled ? 'rgba(239, 68, 68, 0.14)' : undefined
+          }}
+          title={`${t('pitch.laserPointer')} (L)`}
+        >
+          <CircleDot size={14} />
+        </button>
+
+        <button
+          type="button"
           onClick={() => setPitchShowNotes(!pitchShowNotes)}
           className="wb-btn w-8 h-8 rounded-full flex items-center justify-center"
           style={{
@@ -658,6 +898,23 @@ export const PitchOverlay: React.FC = () => {
           {isNativeFullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
         </button>
       </div>
+
+      {/* Optional Non-blocking Laser Pointer Dot */}
+      {laserEnabled && laserPos && (
+        <div
+          aria-hidden="true"
+          className="fixed top-0 left-0 z-[80] pointer-events-none"
+          style={{
+            width: 14,
+            height: 14,
+            borderRadius: '9999px',
+            background: 'radial-gradient(circle, #ffffff 0%, #ff3b30 42%, rgba(239, 68, 68, 0.85) 70%, rgba(239, 68, 68, 0) 100%)',
+            boxShadow: '0 0 12px 4px rgba(239, 68, 68, 0.65), 0 0 24px 8px rgba(239, 68, 68, 0.28)',
+            transform: `translate3d(${laserPos.x - 7}px, ${laserPos.y - 7}px, 0)`,
+            willChange: 'transform'
+          }}
+        />
+      )}
     </div>
   );
 };

@@ -25,6 +25,7 @@ import {
   CornerLeftUp,
   Download,
   Eye,
+  EyeOff,
   FileText,
   Focus,
   GitBranch,
@@ -202,6 +203,7 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
   const addRelationship = useWorkbookStore((s) => s.addRelationship);
   const updateRelationship = useWorkbookStore((s) => s.updateRelationship);
   const toggleFold = useWorkbookStore((s) => s.toggleFold);
+  const toggleTopicPitchHidden = useWorkbookStore((s) => s.toggleTopicPitchHidden);
   const setFoldOnTopics = useWorkbookStore((s) => s.setFoldOnTopics);
   const foldAll = useWorkbookStore((s) => s.foldAll);
   const foldToLevel = useWorkbookStore((s) => s.foldToLevel);
@@ -584,12 +586,14 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
       </>
     );
 
-    const hasBranchActions =
+    const isPitchHidden = found.topic.extensions?.pitchHidden === true;
+    const hasOtherBranchActions =
       isRoot ||
       canMoveUp ||
       canMoveDown ||
       found.topic.children.attached.length > 0 ||
       (!isRoot && isAttached);
+    const hasBranchActions = hasOtherBranchActions || !isRoot;
 
     if (hasBranchActions) {
       submenuContents.branch = (
@@ -660,6 +664,27 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
                 icon={<Unlink size={15} />}
                 label={t('contextMenu.detachFloating')}
                 onClick={() => run(() => detachToFloating(targetId, detachPos))}
+              />
+            </>
+          )}
+          {!isRoot && (
+            <>
+              {hasOtherBranchActions && <MenuDivider />}
+              <MenuRow
+                icon={isPitchHidden ? <Eye size={15} /> : <EyeOff size={15} />}
+                label={
+                  isPitchHidden
+                    ? t('contextMenu.showInPitch')
+                    : t('contextMenu.hideInPitch')
+                }
+                onClick={() =>
+                  run(() => {
+                    const hidden = toggleTopicPitchHidden(targetId);
+                    showToast(
+                      hidden ? t('toasts.pitchBranchHidden') : t('toasts.pitchBranchShown')
+                    );
+                  })
+                }
               />
             </>
           )}
