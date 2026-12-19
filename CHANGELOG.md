@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.4] - 2026-12-19
+
+### Added
+- Global-default branch connection line style switching in `StyleTab`, with an explicit `This Node` override scope, per-node `Follow Global` / `Follow Theme` reset actions, and one-click `Unify All` override clearing (`clearAllNodeLineStyles`).
+- Reusable `CollapsibleSection` component with `localStorage`-persisted fold states (`mf_inspector_collapsed_v1`) and collapsed value summaries across all four right-sidebar inspector tabs (`StyleTab`, `MapTab`, `TaskTab`, and `MarkerPanel`).
+- Structured cross-OS `<ShortcutKeys />` keycap renderer and `parseShortcutTokens` helper for `ShortcutsModal`.
+- Cross-OS GitHub Actions CI matrix (`ubuntu-latest`, `macos-latest`, `windows-latest`), full Electron + Web + Server build checks, unified `CI Gate` required status check, and repository workflow rules in `AGENTS.md`.
+- Regression test suite (`tests/inspectorAndShortcuts.test.ts`) covering global/node line styles, `.mm`/`.xmind` round-trip persistence, collapsible inspector state, and cross-OS/4-locale shortcut symbol rendering.
+
+### Changed
+- Persisted sheet-level `lineStyle` through XMind (`.xmind`) export and import metadata (`xmindExporter.ts`, `xmindZenParser.ts`).
+- Coordinated explicit `lineStyle` choices (`bezier`, `curve-tapered`, etc.) with `taperedLines` in `mindMap` and `logicChart` layouts so switching global styles updates depth-1 branches immediately.
+
+### Fixed
+- Fixed macOS and cross-platform keyboard shortcut symbol rendering by replacing `font-mono` with native system UI typography (`.wb-shortcut` and `.wb-kbd-cap`), normalizing macOS special keys (`⌘↩`, `⇧↩`, `⌫`, `⇥`, `⎋`) and modifier+gesture spacing (`⌘ + 滚轮`, `⇧ + 左键拖拽`), and eliminating hardcoded `Del`/`Enter`/`Tab`/`Esc` strings in `ContextMenu`.
+
 ## [1.0.3] - 2026-12-18
 
 ### Added
