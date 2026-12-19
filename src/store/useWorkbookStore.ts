@@ -279,6 +279,7 @@ interface WorkbookState {
 
   setTopicStyle: (ids: string[], patch: Partial<TopicStyle>) => void;
   resetTopicStyle: (ids: string[]) => void;
+  clearAllNodeLineStyles: () => number;
   copyTopicStyle: (topicId?: string) => boolean;
   pasteTopicStyle: (ids?: string[]) => boolean;
   applyStyleToSiblings: (topicId: string) => number;
@@ -1149,7 +1150,19 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
       for (const id of ids) {
         const found = findTopicWithParent(ds.rootTopic, id);
         if (found) {
-          found.topic.style = { ...(found.topic.style || {}), ...patch };
+          const nextStyle: Record<string, unknown> = { ...(found.topic.style || {}) };
+          for (const [key, val] of Object.entries(patch)) {
+            if (val === undefined) {
+              delete nextStyle[key];
+            } else {
+              nextStyle[key] = val;
+            }
+          }
+          if (Object.keys(nextStyle).length > 0) {
+            found.topic.style = nextStyle as TopicStyle;
+          } else {
+            delete found.topic.style;
+          }
         }
       }
     });
@@ -1163,6 +1176,27 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
         if (found) delete found.topic.style;
       }
     });
+  },
+
+  clearAllNodeLineStyles: () => {
+    let cleared = 0;
+    get().mutate(t('mutations.setStyle'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      const visit = (node: Topic) => {
+        if (node.style && node.style.lineStyle !== undefined) {
+          delete node.style.lineStyle;
+          if (Object.keys(node.style).length === 0) {
+            delete node.style;
+          }
+          cleared += 1;
+        }
+        for (const c of node.children.attached) visit(c);
+        for (const d of node.children.detached || []) visit(d);
+        for (const s of node.children.summary || []) visit(s);
+      };
+      visit(ds.rootTopic);
+    });
+    return cleared;
   },
 
   copyTopicStyle: (topicId) => {

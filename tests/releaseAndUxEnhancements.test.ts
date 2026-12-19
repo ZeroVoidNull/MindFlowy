@@ -20,7 +20,7 @@ import {
 } from '../src/core/meta/openSourceLicenses';
 import { createEmptyWorkbook } from '../src/core/model/factory';
 import type { LineStyle, RelationshipLineType } from '../src/core/model/types';
-import { useWorkbookStore } from '../src/store/useWorkbookStore';
+import { getActiveSheetFromWorkbook, useWorkbookStore } from '../src/store/useWorkbookStore';
 
 const ROOT_DIR = path.resolve(__dirname, '..');
 
@@ -140,6 +140,41 @@ describe('3. Extended branch and relationship connection line types', () => {
 
     const svg = exportLayoutToSVG(sheet, layout);
     expect(svg).toContain('stroke-dasharray="1.5 4.5"');
+  });
+
+  it('supports global-default branch line style, per-node override/reset, and explicit bezier over taperedLines', () => {
+    const wb = createEmptyWorkbook('Root');
+    useWorkbookStore.getState().loadWorkbook(wb, 'Line Scope Test');
+    const sheet0 = getActiveSheetFromWorkbook(useWorkbookStore.getState().workbook);
+    const childA = sheet0.rootTopic.children.attached[0].id;
+    const childB = sheet0.rootTopic.children.attached[1].id;
+
+    // Setting explicit global 'bezier' overrides default taperedLines on root edges
+    useWorkbookStore.getState().setSheetConfig({ lineStyle: 'bezier' });
+    let sheet = getActiveSheetFromWorkbook(useWorkbookStore.getState().workbook);
+    let layout = computeSheetLayout(sheet);
+    expect(layout.edges.find((e) => e.toId === childA)?.isFilledTapered).toBe(false);
+
+    // Override a single node to 'dashed', leaving siblings on global 'bezier'
+    useWorkbookStore.getState().setTopicStyle([childA], { lineStyle: 'dashed' });
+    sheet = getActiveSheetFromWorkbook(useWorkbookStore.getState().workbook);
+    layout = computeSheetLayout(sheet);
+    expect(layout.edges.find((e) => e.toId === childA)?.strokeDasharray).toBe('6 4');
+    expect(layout.edges.find((e) => e.toId === childB)?.strokeDasharray).toBeUndefined();
+
+    // Clearing single-node override with undefined cleans up topic.style cleanly
+    useWorkbookStore.getState().setTopicStyle([childA], { lineStyle: undefined });
+    sheet = getActiveSheetFromWorkbook(useWorkbookStore.getState().workbook);
+    expect(sheet.rootTopic.children.attached[0].style).toBeUndefined();
+
+    // Re-override two nodes, then unify all via clearAllNodeLineStyles
+    useWorkbookStore.getState().setTopicStyle([childA], { lineStyle: 'dotted' });
+    useWorkbookStore.getState().setTopicStyle([childB], { lineStyle: 'polyline' });
+    const cleared = useWorkbookStore.getState().clearAllNodeLineStyles();
+    expect(cleared).toBe(2);
+    sheet = getActiveSheetFromWorkbook(useWorkbookStore.getState().workbook);
+    expect(sheet.rootTopic.children.attached[0].style?.lineStyle).toBeUndefined();
+    expect(sheet.rootTopic.children.attached[1].style?.lineStyle).toBeUndefined();
   });
 
   it('supports straight, polyline, rounded-elbow, and bezier relationship line types with markers', () => {

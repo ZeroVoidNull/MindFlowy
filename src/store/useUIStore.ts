@@ -190,6 +190,7 @@ interface UIState {
   inspectorOpen: boolean;
   inspectorWidth: number;
   inspectorTab: string;
+  collapsedInspectorSections: Record<string, boolean>;
   aiPanelOpen: boolean;
   aiPanelWidth: number;
   activeResizingPanel: ResizablePanelId | null;
@@ -263,6 +264,8 @@ interface UIState {
   applySyncedPreferences: (patch: UIPrefsSyncPatch) => void;
   setInspectorOpen: (open: boolean) => void;
   setInspectorTab: (tab: string) => void;
+  toggleInspectorSection: (sectionId: string, defaultCollapsed?: boolean) => void;
+  setInspectorSectionCollapsed: (sectionId: string, collapsed: boolean) => void;
   setAiPanelOpen: (open: boolean) => void;
   toggleAiPanel: () => void;
   setSettingsSection: (section: SettingsSectionId) => void;
@@ -377,6 +380,27 @@ const initialSplitOutlineWidth = (() => {
 const initialWorkspaceSidebarWidth = readStoredPanelWidth('workspaceSidebar');
 const initialInspectorWidth = readStoredPanelWidth('inspector');
 const initialAiPanelWidth = readStoredPanelWidth('aiPanel');
+const INSPECTOR_COLLAPSED_KEY = 'mf_inspector_collapsed_v1';
+
+function readCollapsedInspectorSections(): Record<string, boolean> {
+  try {
+    const raw = readStringPref(INSPECTOR_COLLAPSED_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const out: Record<string, boolean> = {};
+      for (const [k, v] of Object.entries(parsed)) {
+        if (typeof v === 'boolean') out[k] = v;
+      }
+      return out;
+    }
+  } catch {
+    // ignore malformed preference
+  }
+  return {};
+}
+
+const initialCollapsedInspectorSections = readCollapsedInspectorSections();
 
 function canDelegateToElectronModalWindow(
   platformKind: PlatformKind,
@@ -418,6 +442,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   inspectorOpen: true,
   inspectorWidth: initialInspectorWidth,
   inspectorTab: 'style',
+  collapsedInspectorSections: initialCollapsedInspectorSections,
   aiPanelOpen: false,
   aiPanelWidth: initialAiPanelWidth,
   activeResizingPanel: null,
@@ -700,6 +725,20 @@ export const useUIStore = create<UIState>((set, get) => ({
       inspectorOpen: true,
       aiPanelOpen: false
     }),
+  toggleInspectorSection: (sectionId, defaultCollapsed = false) =>
+    set((s) => {
+      const current = s.collapsedInspectorSections[sectionId] ?? defaultCollapsed;
+      const next = { ...s.collapsedInspectorSections, [sectionId]: !current };
+      writePref(INSPECTOR_COLLAPSED_KEY, JSON.stringify(next));
+      return { collapsedInspectorSections: next };
+    }),
+  setInspectorSectionCollapsed: (sectionId, collapsed) =>
+    set((s) => {
+      if (s.collapsedInspectorSections[sectionId] === collapsed) return s;
+      const next = { ...s.collapsedInspectorSections, [sectionId]: collapsed };
+      writePref(INSPECTOR_COLLAPSED_KEY, JSON.stringify(next));
+      return { collapsedInspectorSections: next };
+    }),
   setAiPanelOpen: (open) =>
     set((s) => ({
       aiPanelOpen: open,
@@ -818,6 +857,7 @@ export const useUIStore = create<UIState>((set, get) => ({
     writePref('mf_canvas_right_click', 'menu');
     writePref('mf_mm_include_hook', 'true');
     writePref('mf_auto_save', 'true');
+    writePref(INSPECTOR_COLLAPSED_KEY, '{}');
     clearStoredFloatingGeometry();
     setActiveLocale(nextLocale, 'system');
     set({
@@ -838,7 +878,8 @@ export const useUIStore = create<UIState>((set, get) => ({
       autoSaveEnabled: true,
       workspaceSidebarWidth: PANEL_WIDTH_SPECS.workspaceSidebar.defaultWidth,
       inspectorWidth: PANEL_WIDTH_SPECS.inspector.defaultWidth,
-      aiPanelWidth: PANEL_WIDTH_SPECS.aiPanel.defaultWidth
+      aiPanelWidth: PANEL_WIDTH_SPECS.aiPanel.defaultWidth,
+      collapsedInspectorSections: {}
     });
     broadcastWindowSync({ domain: 'ui-prefs', patch: { resetAll: true } });
   },

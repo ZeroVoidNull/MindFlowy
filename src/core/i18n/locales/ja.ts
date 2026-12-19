@@ -1733,5 +1733,21 @@ export const ja: Record<TranslationKey, string> = {
   'updater.checkFailed': 'アップデートの確認に失敗しました。ネットワーク接続を確認してください。',
   'updater.autoCheckLabel': '起動時に自動でアップデートを確認',
   'updater.autoCheckDesc': 'アプリ起動後に GitHub Releases の新バージョンをバックグラウンドで確認します',
-  'updater.toastAvailable': 'MindFlowy v{version} が公開されました。設定画面から更新できます'
+  'updater.toastAvailable': 'MindFlowy v{version} が公開されました。設定画面から更新できます',
+
+  // Inspector collapsible sections & global-default branch line scope
+  'styleTab.quickActions': 'クイック操作',
+  'styleTab.lineScopeGlobal': '全体',
+  'styleTab.lineScopeNode': '選択ノード',
+  'styleTab.lineFollowTheme': 'テーマに従う',
+  'styleTab.lineFollowGlobal': '全体に従う',
+  'styleTab.lineFollowingGlobal': '全体の線スタイルを継承中',
+  'styleTab.lineFollowingTheme': 'テーマの既定スタイルを使用中',
+  'styleTab.lineRootNoIncoming': '中心トピックには親からの接続線がありません。子トピックを選択するか「全体」に切り替えてください',
+  'styleTab.lineNodeOverrideCount': '{count} 個のノードに個別スタイルあり',
+  'styleTab.lineClearOverrides': 'すべて統一',
+  'mapTab.displayOptions': 'キャンバスと表示',
+  'task.scheduleSection': 'スケジュール',
+  'task.assignmentSection': '担当者と優先度',
+  'toasts.lineOverridesCleared': '{count} 個のノードの接続線を全体スタイルに統一しました'
 };

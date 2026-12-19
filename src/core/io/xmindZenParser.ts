@@ -3,6 +3,7 @@ import { makeId } from '../model/factory';
 import type {
   Boundary,
   CustomMarkerGroup,
+  LineStyle,
   NodeShape,
   Relationship,
   ResourceEntry,
@@ -125,14 +126,20 @@ export async function parseXMindZenZip(zip: JSZip, filePath?: string): Promise<W
   }
 
   let embeddedCustomMarkers: CustomMarkerGroup[] = [];
-  let sheetExtras: Record<string, { themeId?: string; rainbowBranches?: boolean; taperedLines?: boolean }> = {};
+  let sheetExtras: Record<
+    string,
+    { themeId?: string; lineStyle?: LineStyle; rainbowBranches?: boolean; taperedLines?: boolean }
+  > = {};
   const metadataFile = zip.file('metadata.json');
   if (metadataFile) {
     try {
       const meta = JSON.parse(await metadataFile.async('string')) as {
         mindflowy?: {
           customMarkers?: CustomMarkerGroup[];
-          sheetOptions?: Record<string, { themeId?: string; rainbowBranches?: boolean; taperedLines?: boolean }>;
+          sheetOptions?: Record<
+            string,
+            { themeId?: string; lineStyle?: LineStyle; rainbowBranches?: boolean; taperedLines?: boolean }
+          >;
         };
       };
       if (meta.mindflowy?.customMarkers) {
@@ -322,6 +329,7 @@ export async function parseXMindZenZip(zip: JSZip, filePath?: string): Promise<W
       rootTopic: parseTopic(rootRaw, true),
       relationships,
       themeId: extra.themeId || 'sky-minimal',
+      ...(extra.lineStyle ? { lineStyle: extra.lineStyle } : {}),
       rainbowBranches: extra.rainbowBranches ?? true,
       taperedLines: extra.taperedLines ?? true
     };

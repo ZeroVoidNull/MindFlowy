@@ -140,7 +140,7 @@ const MenuRow: React.FC<MenuRowProps> = ({
     </span>
     {trailing}
     {!trailing && shortcut && (
-      <span className="text-[11px] font-mono shrink-0" style={{ color: 'var(--wb-text-muted)' }}>
+      <span className="wb-shortcut text-[11.5px] shrink-0" style={{ color: 'var(--wb-text-muted)' }}>
         {shortcut}
       </span>
     )}
@@ -738,7 +738,7 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
         <MenuRow
           icon={<GitBranchPlus size={15} />}
           label={t('contextMenu.insertChild')}
-          shortcut="Tab"
+          shortcut={fmtKey('Tab')}
           onMouseEnter={closeSubmenu}
           onClick={() => run(() => addChildTopic(targetId, true))}
         />
@@ -746,7 +746,7 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
           <MenuRow
             icon={<ListPlus size={15} />}
             label={t('contextMenu.insertSibling')}
-            shortcut="Enter"
+            shortcut={fmtKey('Enter')}
             onMouseEnter={closeSubmenu}
             onClick={() => run(() => addSiblingTopic(targetId, false, true))}
           />
@@ -819,7 +819,7 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
             <MenuRow
               icon={<Trash2 size={15} />}
               label={t('contextMenu.deleteTopic')}
-              shortcut="Del"
+              shortcut={fmtKey('Del')}
               danger
               onMouseEnter={closeSubmenu}
               onClick={() => run(deleteSelected)}
@@ -920,7 +920,7 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
             <MenuRow
               icon={<Trash2 size={15} />}
               label={t('contextMenu.deleteSelected')}
-              shortcut="Del"
+              shortcut={fmtKey('Del')}
               danger
               onClick={() => run(deleteSelected)}
             />
@@ -930,7 +930,7 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
         <MenuRow
           icon={<X size={15} />}
           label={t('contextMenu.clearSelection')}
-          shortcut="Esc"
+          shortcut={fmtKey('Esc')}
           onClick={() => run(clearSelection)}
         />
       </>
@@ -1134,7 +1134,7 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
         <MenuRow
           icon={<Trash2 size={15} />}
           label={t('contextMenu.deleteBoundary')}
-          shortcut="Del"
+          shortcut={fmtKey('Del')}
           danger
           onClick={() => run(deleteSelected)}
         />
@@ -1204,7 +1204,7 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
         <MenuRow
           icon={<Trash2 size={15} />}
           label={t('contextMenu.deleteSummary')}
-          shortcut="Del"
+          shortcut={fmtKey('Del')}
           danger
           onClick={() => run(deleteSelected)}
         />
@@ -1321,7 +1321,7 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
         <MenuRow
           icon={<Trash2 size={15} />}
           label={t('contextMenu.deleteRelationship')}
-          shortcut="Del"
+          shortcut={fmtKey('Del')}
           danger
           onClick={() => run(deleteSelected)}
         />

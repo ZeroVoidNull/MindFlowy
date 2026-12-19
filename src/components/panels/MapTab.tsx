@@ -5,6 +5,7 @@ import type { LineStyle, NumberingFormat, StructureType } from '../../core/model
 import { getAllThemes } from '../../core/themes/presets';
 import { useUIStore } from '../../store/useUIStore';
 import { getActiveSheetFromWorkbook, useWorkbookStore } from '../../store/useWorkbookStore';
+import { CollapsibleSection } from '../common/CollapsibleSection';
 import { SelectControl } from '../common/SelectControl';
 import { StructureMiniSvg } from '../common/StructureMiniSvg';
 import { SwitchControl } from '../common/SwitchControl';
@@ -34,14 +35,19 @@ export const MapTab: React.FC = () => {
   const sheet = getActiveSheetFromWorkbook(workbook);
   const currentStructure = sheet.rootTopic.structure || 'mind-map';
   const themes = getAllThemes();
+  const activeTheme = themes.find((th) => th.id === sheet.themeId);
+  const activeThemeName = activeTheme ? getLocalizedThemeMeta(activeTheme, locale).name : undefined;
 
   return (
-    <div className="min-h-full flex flex-col gap-4">
+    <div className="min-h-full flex flex-col gap-3">
       {/* Structure */}
-      <div>
-        <div className="text-[13px] font-semibold mb-2" style={{ color: 'var(--wb-text-secondary)' }}>
-          {t('mapTab.structure')}
-        </div>
+      <CollapsibleSection
+        sectionId="map.structure"
+        title={t('mapTab.structure')}
+        defaultCollapsed={false}
+        noDivider
+        summary={getLocalizedStructureName(currentStructure, locale)}
+      >
         <div className="grid grid-cols-2 gap-2">
           {GLOBAL_STRUCTURE_IDS.map((stId, idx) => {
             const active = currentStructure === stId;
@@ -72,84 +78,96 @@ export const MapTab: React.FC = () => {
             );
           })}
         </div>
-      </div>
+      </CollapsibleSection>
 
       {/* Document Toggles */}
-      <div className="wb-card rounded-card p-3.5 space-y-3 text-[13.5px]">
-        <div className="flex items-center justify-between gap-2">
-          <span className="font-medium">{t('mapTab.rainbowBranches')}</span>
-          <SwitchControl
-            checked={sheet.rainbowBranches !== false}
-            onChange={(next) => setSheetConfig({ rainbowBranches: next })}
-            ariaLabel={t('mapTab.rainbowBranches')}
-          />
+      <CollapsibleSection
+        sectionId="map.displayOptions"
+        title={t('mapTab.displayOptions')}
+        defaultCollapsed={false}
+      >
+        <div className="wb-card rounded-card p-3.5 space-y-3 text-[13.5px]">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-medium">{t('mapTab.rainbowBranches')}</span>
+            <SwitchControl
+              checked={sheet.rainbowBranches !== false}
+              onChange={(next) => setSheetConfig({ rainbowBranches: next })}
+              ariaLabel={t('mapTab.rainbowBranches')}
+            />
+          </div>
+          <div className="flex items-center justify-between gap-2 pt-2.5 border-t" style={{ borderColor: 'var(--wb-border)' }}>
+            <span className="font-medium">{t('mapTab.taperedLines')}</span>
+            <SwitchControl
+              checked={Boolean(sheet.taperedLines)}
+              onChange={(next) =>
+                setSheetConfig({
+                  taperedLines: next,
+                  ...(next && sheet.lineStyle === 'bezier' ? { lineStyle: undefined } : {})
+                })
+              }
+              ariaLabel={t('mapTab.taperedLines')}
+            />
+          </div>
+          <div className="flex items-center justify-between gap-2 pt-2.5 border-t" style={{ borderColor: 'var(--wb-border)' }}>
+            <span className="font-medium">{t('mapTab.sketchMode')}</span>
+            <SwitchControl
+              checked={Boolean(sheet.sketchMode)}
+              onChange={(next) => setSheetConfig({ sketchMode: next })}
+              ariaLabel={t('mapTab.sketchMode')}
+            />
+          </div>
+          <div className="flex items-center justify-between gap-2 pt-2.5 border-t" style={{ borderColor: 'var(--wb-border)' }}>
+            <span className="font-medium shrink-0">{t('mapTab.defaultLineStyle')}</span>
+            <SelectControl
+              value={sheet.lineStyle || 'inherit'}
+              onChange={(val) =>
+                setSheetConfig({ lineStyle: val === 'inherit' ? undefined : (val as LineStyle) })
+              }
+              className="h-7 px-2 text-[12px] max-w-[144px]"
+              ariaLabel={t('mapTab.defaultLineStyle')}
+              align="right"
+              menuMinWidth={148}
+              options={[
+                { value: 'inherit', label: t('mapTab.lineStyleFollowTheme') },
+                { value: 'bezier', label: t('styleTab.lineBezier') },
+                { value: 'curve-tapered', label: t('styleTab.lineTapered') },
+                { value: 'arc', label: t('styleTab.lineArc') },
+                { value: 'rounded-elbow', label: t('styleTab.lineRoundedElbow') },
+                { value: 'polyline', label: t('styleTab.linePolyline') },
+                { value: 'chamfer', label: t('styleTab.lineChamfer') },
+                { value: 'straight', label: t('styleTab.lineStraight') },
+                { value: 'dashed', label: t('styleTab.lineDashed') },
+                { value: 'dotted', label: t('styleTab.lineDotted') }
+              ]}
+            />
+          </div>
+          <div className="flex items-center justify-between gap-2 pt-2.5 border-t" style={{ borderColor: 'var(--wb-border)' }}>
+            <span className="font-medium shrink-0">{t('mapTab.autoNumbering')}</span>
+            <SelectControl
+              value={sheet.autoNumbering || 'none'}
+              onChange={(val) => setSheetConfig({ autoNumbering: val as NumberingFormat })}
+              className="h-7 px-2 text-[12px] max-w-[136px]"
+              ariaLabel={t('mapTab.autoNumbering')}
+              align="right"
+              menuMinWidth={136}
+              options={[
+                { value: 'none', label: t('mapTab.numberingNone') },
+                { value: 'decimal', label: t('mapTab.numberingDecimal') },
+                { value: 'roman', label: t('mapTab.numberingRoman') },
+                { value: 'alpha', label: t('mapTab.numberingAlpha') }
+              ]}
+            />
+          </div>
         </div>
-        <div className="flex items-center justify-between gap-2 pt-2.5 border-t" style={{ borderColor: 'var(--wb-border)' }}>
-          <span className="font-medium">{t('mapTab.taperedLines')}</span>
-          <SwitchControl
-            checked={Boolean(sheet.taperedLines)}
-            onChange={(next) => setSheetConfig({ taperedLines: next })}
-            ariaLabel={t('mapTab.taperedLines')}
-          />
-        </div>
-        <div className="flex items-center justify-between gap-2 pt-2.5 border-t" style={{ borderColor: 'var(--wb-border)' }}>
-          <span className="font-medium">{t('mapTab.sketchMode')}</span>
-          <SwitchControl
-            checked={Boolean(sheet.sketchMode)}
-            onChange={(next) => setSheetConfig({ sketchMode: next })}
-            ariaLabel={t('mapTab.sketchMode')}
-          />
-        </div>
-        <div className="flex items-center justify-between gap-2 pt-2.5 border-t" style={{ borderColor: 'var(--wb-border)' }}>
-          <span className="font-medium shrink-0">{t('mapTab.defaultLineStyle')}</span>
-          <SelectControl
-            value={sheet.lineStyle || 'inherit'}
-            onChange={(val) =>
-              setSheetConfig({ lineStyle: val === 'inherit' ? undefined : (val as LineStyle) })
-            }
-            className="h-7 px-2 text-[12px] max-w-[144px]"
-            ariaLabel={t('mapTab.defaultLineStyle')}
-            align="right"
-            menuMinWidth={148}
-            options={[
-              { value: 'inherit', label: t('mapTab.lineStyleFollowTheme') },
-              { value: 'bezier', label: t('styleTab.lineBezier') },
-              { value: 'curve-tapered', label: t('styleTab.lineTapered') },
-              { value: 'arc', label: t('styleTab.lineArc') },
-              { value: 'rounded-elbow', label: t('styleTab.lineRoundedElbow') },
-              { value: 'polyline', label: t('styleTab.linePolyline') },
-              { value: 'chamfer', label: t('styleTab.lineChamfer') },
-              { value: 'straight', label: t('styleTab.lineStraight') },
-              { value: 'dashed', label: t('styleTab.lineDashed') },
-              { value: 'dotted', label: t('styleTab.lineDotted') }
-            ]}
-          />
-        </div>
-        <div className="flex items-center justify-between gap-2 pt-2.5 border-t" style={{ borderColor: 'var(--wb-border)' }}>
-          <span className="font-medium shrink-0">{t('mapTab.autoNumbering')}</span>
-          <SelectControl
-            value={sheet.autoNumbering || 'none'}
-            onChange={(val) => setSheetConfig({ autoNumbering: val as NumberingFormat })}
-            className="h-7 px-2 text-[12px] max-w-[136px]"
-            ariaLabel={t('mapTab.autoNumbering')}
-            align="right"
-            menuMinWidth={136}
-            options={[
-              { value: 'none', label: t('mapTab.numberingNone') },
-              { value: 'decimal', label: t('mapTab.numberingDecimal') },
-              { value: 'roman', label: t('mapTab.numberingRoman') },
-              { value: 'alpha', label: t('mapTab.numberingAlpha') }
-            ]}
-          />
-        </div>
-      </div>
+      </CollapsibleSection>
 
-      {/* Themes (full natural list without cramped nested scrollbox) */}
-      <div>
-        <div className="flex items-center justify-between gap-2 mb-2">
-          <span className="text-[13px] font-semibold" style={{ color: 'var(--wb-text-secondary)' }}>
-            {t('mapTab.themes', { count: themes.length })}
-          </span>
+      {/* Themes */}
+      <CollapsibleSection
+        sectionId="map.themes"
+        title={t('mapTab.themes', { count: themes.length })}
+        defaultCollapsed={true}
+        summary={activeThemeName}
+        headerExtra={
           <button
             type="button"
             onClick={() => openModal('themeEditor')}
@@ -160,7 +178,8 @@ export const MapTab: React.FC = () => {
             <Palette size={12.5} />
             <span>{t('mapTab.customTheme')}</span>
           </button>
-        </div>
+        }
+      >
         <div className="space-y-2">
           {themes.map((th) => {
             const active = sheet.themeId === th.id;
@@ -208,7 +227,7 @@ export const MapTab: React.FC = () => {
             );
           })}
         </div>
-      </div>
+      </CollapsibleSection>
 
       {/* General Settings Entry */}
       <div className="mt-auto pt-3 border-t" style={{ borderColor: 'var(--wb-border)' }}>

@@ -181,6 +181,7 @@ export async function exportToXMind(
   const contentJson = workbook.sheets.map((sheet) => {
     sheetOptions[sheet.id] = {
       themeId: sheet.themeId,
+      lineStyle: sheet.lineStyle,
       rainbowBranches: sheet.rainbowBranches,
       taperedLines: sheet.taperedLines,
       sketchMode: sheet.sketchMode,

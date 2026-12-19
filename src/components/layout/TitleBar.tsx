@@ -334,7 +334,7 @@ export const TitleBar: React.FC = () => {
                   <span className="flex items-center gap-2">
                     <LayoutGrid size={15} className="opacity-70" /> {t('titlebar.menuHome')}
                   </span>
-                  <span className="text-[11px] font-mono" style={{ color: 'var(--wb-text-muted)' }}>
+                  <span className="wb-shortcut text-[11.5px]" style={{ color: 'var(--wb-text-muted)' }}>
                     {fmtKey('Mod+Shift+H')}
                   </span>
                 </button>
@@ -348,8 +348,8 @@ export const TitleBar: React.FC = () => {
                   <span className="flex items-center gap-2">
                     <Search size={15} className="opacity-70" /> {t('titlebar.menuQuickSwitch')}
                   </span>
-                  <span className="text-[11px] font-mono" style={{ color: 'var(--wb-text-muted)' }}>
-                    {modSymbol}P
+                  <span className="wb-shortcut text-[11.5px]" style={{ color: 'var(--wb-text-muted)' }}>
+                    {fmtKey('Mod+P')}
                   </span>
                 </button>
 
@@ -371,8 +371,8 @@ export const TitleBar: React.FC = () => {
                   <span className="flex items-center gap-2">
                     <FilePlus2 size={15} className="opacity-70" /> {t('titlebar.menuNewBlank')}
                   </span>
-                  <span className="text-[11px] font-mono" style={{ color: 'var(--wb-text-muted)' }}>
-                    {modSymbol}N
+                  <span className="wb-shortcut text-[11.5px]" style={{ color: 'var(--wb-text-muted)' }}>
+                    {fmtKey('Mod+N')}
                   </span>
                 </button>
                 <button
@@ -385,7 +385,7 @@ export const TitleBar: React.FC = () => {
                   <span className="flex items-center gap-2">
                     <Sparkles size={15} className="opacity-70" /> {t('titlebar.menuAiGenerate')}
                   </span>
-                  <span className="text-[11px] font-mono" style={{ color: 'var(--wb-text-muted)' }}>
+                  <span className="wb-shortcut text-[11.5px]" style={{ color: 'var(--wb-text-muted)' }}>
                     {fmtKey('Mod+Shift+G')}
                   </span>
                 </button>
@@ -413,8 +413,8 @@ export const TitleBar: React.FC = () => {
                   <span className="flex items-center gap-2">
                     <FolderOpen size={15} className="opacity-70" /> {t('titlebar.menuOpenLocal')}
                   </span>
-                  <span className="text-[11px] font-mono" style={{ color: 'var(--wb-text-muted)' }}>
-                    {modSymbol}O
+                  <span className="wb-shortcut text-[11.5px]" style={{ color: 'var(--wb-text-muted)' }}>
+                    {fmtKey('Mod+O')}
                   </span>
                 </button>
 
@@ -446,8 +446,8 @@ export const TitleBar: React.FC = () => {
                   <span className="flex items-center gap-2">
                     <Save size={15} className="opacity-70" /> {t('titlebar.menuSave')}
                   </span>
-                  <span className="text-[11px] font-mono" style={{ color: 'var(--wb-text-muted)' }}>
-                    {modSymbol}S
+                  <span className="wb-shortcut text-[11.5px]" style={{ color: 'var(--wb-text-muted)' }}>
+                    {fmtKey('Mod+S')}
                   </span>
                 </button>
                 <button
@@ -461,7 +461,7 @@ export const TitleBar: React.FC = () => {
                   <span className="flex items-center gap-2">
                     <FileDown size={15} className="opacity-70" /> {t('titlebar.menuSaveAs')}
                   </span>
-                  <span className="text-[11px] font-mono" style={{ color: 'var(--wb-text-muted)' }}>
+                  <span className="wb-shortcut text-[11.5px]" style={{ color: 'var(--wb-text-muted)' }}>
                     {fmtKey('Mod+Shift+S')}
                   </span>
                 </button>
@@ -488,8 +488,8 @@ export const TitleBar: React.FC = () => {
                   <span className="flex items-center gap-2">
                     <Download size={15} className="opacity-70" /> {t('titlebar.menuExport')}
                   </span>
-                  <span className="text-[11px] font-mono" style={{ color: 'var(--wb-text-muted)' }}>
-                    {modSymbol}E
+                  <span className="wb-shortcut text-[11.5px]" style={{ color: 'var(--wb-text-muted)' }}>
+                    {fmtKey('Mod+E')}
                   </span>
                 </button>
 
@@ -515,7 +515,7 @@ export const TitleBar: React.FC = () => {
                   <span className="flex items-center gap-2">
                     <FileX size={15} className="opacity-70" /> {t('titlebar.menuCloseDoc')}
                   </span>
-                  <span className="text-[11px] font-mono" style={{ color: 'var(--wb-text-muted)' }}>
+                  <span className="wb-shortcut text-[11.5px]" style={{ color: 'var(--wb-text-muted)' }}>
                     {closeDocShortcut}
                   </span>
                 </button>
@@ -576,8 +576,8 @@ export const TitleBar: React.FC = () => {
                   <span className="flex items-center gap-2">
                     <Settings size={15} className="opacity-70" /> {t('titlebar.menuSettings')}
                   </span>
-                  <span className="text-[11px] font-mono" style={{ color: 'var(--wb-text-muted)' }}>
-                    {modSymbol},
+                  <span className="wb-shortcut text-[11.5px]" style={{ color: 'var(--wb-text-muted)' }}>
+                    {fmtKey('Mod+,')}
                   </span>
                 </button>
                 <button
@@ -906,7 +906,7 @@ export const TitleBar: React.FC = () => {
                       <Presentation size={15} className="opacity-70" />
                       <span>{t('titlebar.morePitch')}</span>
                     </span>
-                    <span className="text-[11px] font-mono" style={{ color: 'var(--wb-text-muted)' }}>
+                    <span className="wb-shortcut text-[11.5px]" style={{ color: 'var(--wb-text-muted)' }}>
                       F5
                     </span>
                   </button>
@@ -922,7 +922,7 @@ export const TitleBar: React.FC = () => {
                       <Maximize2 size={14.5} className="opacity-70" />
                       <span>{t('titlebar.moreZen')}</span>
                     </span>
-                    <span className="text-[11px] font-mono" style={{ color: 'var(--wb-text-muted)' }}>
+                    <span className="wb-shortcut text-[11.5px]" style={{ color: 'var(--wb-text-muted)' }}>
                       {fmtKey('Mod+Shift+F')}
                     </span>
                   </button>
@@ -947,7 +947,7 @@ export const TitleBar: React.FC = () => {
                         </span>
                       )}
                     </span>
-                    <span className="text-[11px] font-mono" style={{ color: 'var(--wb-text-muted)' }}>
+                    <span className="wb-shortcut text-[11.5px]" style={{ color: 'var(--wb-text-muted)' }}>
                       {fmtKey('Mod+Shift+L')}
                     </span>
                   </button>
@@ -1061,7 +1061,7 @@ export const TitleBar: React.FC = () => {
                       <Keyboard size={15} className="opacity-70" />
                       <span>{t('titlebar.moreShortcuts')}</span>
                     </span>
-                    <span className="text-[11px] font-mono" style={{ color: 'var(--wb-text-muted)' }}>
+                    <span className="wb-shortcut text-[11.5px]" style={{ color: 'var(--wb-text-muted)' }}>
                       {fmtKey('Mod+/')}
                     </span>
                   </button>
@@ -1113,7 +1113,7 @@ export const TitleBar: React.FC = () => {
                       <Settings size={15} className="opacity-70" />
                       <span>{t('titlebar.menuSettings')}</span>
                     </span>
-                    <span className="text-[11px] font-mono" style={{ color: 'var(--wb-text-muted)' }}>
+                    <span className="wb-shortcut text-[11.5px]" style={{ color: 'var(--wb-text-muted)' }}>
                       {fmtKey('Mod+,')}
                     </span>
                   </button>

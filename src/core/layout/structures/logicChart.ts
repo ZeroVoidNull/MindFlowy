@@ -178,7 +178,10 @@ export function layoutHorizontalSubtree(
           const y1 = parentNode.y;
           const x2 = node.x - direction * (node.width / 2);
           const y2 = node.y;
-          const isTaperedRoot = Boolean(cctx.sheet.taperedLines && parentNode.depth === 0);
+          const hasExplicitLineStyle = Boolean(node.topic.style?.lineStyle || cctx.sheet.lineStyle);
+          const isTaperedRoot = Boolean(
+            cctx.sheet.taperedLines && parentNode.depth === 0 && !hasExplicitLineStyle
+          );
           const { path, isFilledTapered, strokeDasharray } = buildHorizEdgePath(
             x1,
             y1,

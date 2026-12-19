@@ -1734,7 +1734,23 @@ export const zhCN = {
   'updater.checkFailed': '检查更新失败，请检查网络连接后重试',
   'updater.autoCheckLabel': '启动时自动检查更新',
   'updater.autoCheckDesc': '应用启动后静默检测 GitHub Releases 是否有新版本',
-  'updater.toastAvailable': '发现 MindFlowy 新版本 v{version}，可在设置中下载更新'
+  'updater.toastAvailable': '发现 MindFlowy 新版本 v{version}，可在设置中下载更新',
+
+  // Inspector collapsible sections & global-default branch line scope
+  'styleTab.quickActions': '快捷样式',
+  'styleTab.lineScopeGlobal': '全局',
+  'styleTab.lineScopeNode': '单节点',
+  'styleTab.lineFollowTheme': '跟随主题',
+  'styleTab.lineFollowGlobal': '跟随全局',
+  'styleTab.lineFollowingGlobal': '当前跟随全局连线样式',
+  'styleTab.lineFollowingTheme': '当前跟随主题默认样式',
+  'styleTab.lineRootNoIncoming': '中心主题无上级连线，请选择子节点单独设置，或切换至「全局」',
+  'styleTab.lineNodeOverrideCount': '另有 {count} 个节点单独设置了连线',
+  'styleTab.lineClearOverrides': '全部统一',
+  'mapTab.displayOptions': '画布与显示选项',
+  'task.scheduleSection': '时间排期',
+  'task.assignmentSection': '负责人与优先级',
+  'toasts.lineOverridesCleared': '已统一 {count} 个节点的连线样式为全局'
 } as const;
 
 export type TranslationKey = keyof typeof zhCN;
