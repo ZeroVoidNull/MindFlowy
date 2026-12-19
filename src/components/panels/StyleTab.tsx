@@ -222,6 +222,8 @@ export const StyleTab: React.FC = () => {
     { id: 'tree-right', label: t('structures.tree-right') },
     { id: 'brace-right', label: t('structures.brace-right') },
     { id: 'tree-table', label: t('structures.tree-table') },
+    { id: 'quadrant', label: t('structures.quadrant') },
+    { id: 'matrix', label: t('structures.matrix') },
     { id: 'fishbone-left', label: t('structures.fishbone-left') },
     { id: 'timeline-horizontal', label: t('structures.timeline-horizontal') },
     { id: 'timeline-vertical', label: t('structures.timeline-vertical') }

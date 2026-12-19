@@ -10,7 +10,9 @@ export type StructureType =
   | 'timeline-horizontal'
   | 'timeline-vertical'
   | 'brace-right'
-  | 'tree-table';
+  | 'tree-table'
+  | 'quadrant'
+  | 'matrix';
 
 export type NumberingFormat = 'none' | 'decimal' | 'roman' | 'alpha';
 
@@ -398,6 +400,7 @@ export interface LayoutBoundary {
   parentId: string;
   range: [number, number];
   title?: string;
+  decorative?: boolean;
   x: number;
   y: number;
   width: number;

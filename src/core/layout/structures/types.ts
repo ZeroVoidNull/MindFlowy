@@ -15,6 +15,13 @@ export interface LayoutBuildContext {
   sheet: Sheet;
   customMarkerMap: Map<string, CustomMarkerDef>;
   badgeProviders: PluginBadgeProvider[];
+  measureBox: (
+    topic: Topic,
+    depth: number,
+    branchIndex: number,
+    effectiveStructure: StructureType,
+    opts?: { isDetached?: boolean; isSummary?: boolean }
+  ) => MeasuredTopicBox;
   measureSubtree: (
     topic: Topic,
     depth: number,

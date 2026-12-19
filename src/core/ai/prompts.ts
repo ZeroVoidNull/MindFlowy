@@ -35,7 +35,7 @@ export function buildGenerateMapMessages(opts: {
   const structureHint =
     opts.structure && opts.structure !== 'auto'
       ? `Set "structure" to "${opts.structure}".`
-      : 'Choose the most fitting "structure" from: "mind-map", "logic-right", "org-down", "fishbone-left", "timeline-horizontal", "tree-right".';
+      : 'Choose the most fitting "structure" from: "mind-map", "logic-right", "org-down", "fishbone-left", "timeline-horizontal", "tree-right", "quadrant", "matrix".';
 
   const system = [
     'You are an expert information architect and commercial mind mapping assistant.',

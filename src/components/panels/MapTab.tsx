@@ -20,6 +20,8 @@ const GLOBAL_STRUCTURE_IDS: StructureType[] = [
   'tree-right',
   'brace-right',
   'tree-table',
+  'quadrant',
+  'matrix',
   'fishbone-left',
   'fishbone-right',
   'timeline-horizontal',

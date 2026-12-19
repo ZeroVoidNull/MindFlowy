@@ -33,7 +33,10 @@ export const XMIND_TO_STRUCTURE: Record<string, StructureType> = {
   'org.xmind.ui.timeline.vertical': 'timeline-vertical',
   'org.xmind.ui.brace.right': 'brace-right',
   'org.xmind.ui.treetable.toptitle': 'tree-table',
-  'org.xmind.ui.matrix.row': 'tree-table'
+  'org.xmind.ui.matrix.row': 'matrix',
+  'org.xmind.ui.matrix.column': 'matrix',
+  'org.xmind.ui.quadrant': 'quadrant',
+  'mindflowy.ui.quadrant': 'quadrant'
 };
 
 export const STRUCTURE_TO_XMIND: Record<StructureType, string> = {
@@ -48,7 +51,9 @@ export const STRUCTURE_TO_XMIND: Record<StructureType, string> = {
   'timeline-horizontal': 'org.xmind.ui.timeline.horizontal',
   'timeline-vertical': 'org.xmind.ui.timeline.vertical',
   'brace-right': 'org.xmind.ui.brace.right',
-  'tree-table': 'org.xmind.ui.treetable.toptitle'
+  'tree-table': 'org.xmind.ui.treetable.toptitle',
+  'quadrant': 'org.xmind.ui.quadrant',
+  'matrix': 'org.xmind.ui.matrix.row'
 };
 
 export function parseXMindRange(rangeStr: string | undefined): [number, number] | null {
