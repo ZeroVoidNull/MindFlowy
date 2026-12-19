@@ -1750,7 +1750,26 @@ export const zhCN = {
   'mapTab.displayOptions': '画布与显示选项',
   'task.scheduleSection': '时间排期',
   'task.assignmentSection': '负责人与优先级',
-  'toasts.lineOverridesCleared': '已统一 {count} 个节点的连线样式为全局'
+  'toasts.lineOverridesCleared': '已统一 {count} 个节点的连线样式为全局',
+
+  // Advanced Search & Replace 2.0 + Scoped & Batch Export
+  'mutations.replaceOne': '替换节点文本',
+  'search.matchCase': '区分大小写 (Aa)',
+  'search.useRegex': '使用正则表达式 (.*)',
+  'search.scopeSheet': '当前画布',
+  'search.scopeWorkbook': '全部画布',
+  'search.replaceInNotes': '同时替换备注',
+  'search.replaceOne': '替换',
+  'search.invalidRegex': '正则表达式无效：{err}',
+  'toasts.replacedNone': '当前匹配项没有可替换的文本',
+  'export.scopeLabel': '导出范围',
+  'export.scopeSheet': '当前画布',
+  'export.scopeBranch': '选中分支',
+  'export.scopeBranchDisabledHint': '请先选中非中心主题或钻取到某个分支',
+  'export.scopeBranchTarget': '分支根节点：「{title}」',
+  'export.scopeAllSheetsZip': '全部画布 (.zip · {count})',
+  'export.previewBatchZip': '[全部画布批量 ZIP 包预览]\n画布数量：{count} 个（格式：{ext}）\n- manifest.json\n{files}',
+  'export.zipFilterName': 'ZIP 压缩包 (.zip)'
 } as const;
 
 export type TranslationKey = keyof typeof zhCN;

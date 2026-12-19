@@ -1749,5 +1749,24 @@ export const en: Record<TranslationKey, string> = {
   'mapTab.displayOptions': 'Canvas & Display',
   'task.scheduleSection': 'Schedule',
   'task.assignmentSection': 'Assignee & Priority',
-  'toasts.lineOverridesCleared': 'Unified line style for {count} node(s) to global'
+  'toasts.lineOverridesCleared': 'Unified line style for {count} node(s) to global',
+
+  // Advanced Search & Replace 2.0 + Scoped & Batch Export
+  'mutations.replaceOne': 'Replace Topic Text',
+  'search.matchCase': 'Match Case (Aa)',
+  'search.useRegex': 'Use Regular Expression (.*)',
+  'search.scopeSheet': 'Current Sheet',
+  'search.scopeWorkbook': 'All Sheets',
+  'search.replaceInNotes': 'Replace in Notes',
+  'search.replaceOne': 'Replace',
+  'search.invalidRegex': 'Invalid regex: {err}',
+  'toasts.replacedNone': 'No replaceable text in current match',
+  'export.scopeLabel': 'Export Scope',
+  'export.scopeSheet': 'Current Sheet',
+  'export.scopeBranch': 'Selected Branch',
+  'export.scopeBranchDisabledHint': 'Select a non-root topic or drill into a branch first',
+  'export.scopeBranchTarget': 'Branch root: "{title}"',
+  'export.scopeAllSheetsZip': 'All Sheets (.zip · {count})',
+  'export.previewBatchZip': '[All Sheets Batch ZIP Preview]\nSheets: {count} (Format: {ext})\n- manifest.json\n{files}',
+  'export.zipFilterName': 'ZIP Archive (.zip)'
 };

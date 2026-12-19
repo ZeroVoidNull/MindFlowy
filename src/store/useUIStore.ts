@@ -7,6 +7,7 @@ import {
   type LocalePreference
 } from '../core/i18n';
 import type { LayoutResult, TopicFilterCriteria } from '../core/model/types';
+import type { TopicSearchMatch, TopicSearchScope } from '../core/model/topicSearch';
 import type {
   CanvasLeftDragMode,
   CanvasMiddleDragMode,
@@ -211,8 +212,12 @@ interface UIState {
   modalStack: ActiveModalKind[];
   searchOpen: boolean;
   searchQuery: string;
-  searchMatches: string[];
+  searchMatches: TopicSearchMatch[];
   searchIndex: number;
+  searchScope: TopicSearchScope;
+  searchCaseSensitive: boolean;
+  searchUseRegex: boolean;
+  searchReplaceInNotes: boolean;
   filterOpen: boolean;
   filterCriteria: TopicFilterCriteria;
   relationDraftFromId: string | null;
@@ -293,8 +298,17 @@ interface UIState {
   closeModal: () => void;
   closeAllModals: () => void;
   setSearchOpen: (open: boolean) => void;
-  setSearchQuery: (q: string, matches?: string[]) => void;
-  stepSearch: (delta: number) => string | null;
+  setSearchQuery: (q: string, matches?: TopicSearchMatch[], index?: number) => void;
+  setSearchIndex: (index: number) => void;
+  setSearchOptions: (
+    patch: Partial<{
+      searchScope: TopicSearchScope;
+      searchCaseSensitive: boolean;
+      searchUseRegex: boolean;
+      searchReplaceInNotes: boolean;
+    }>
+  ) => void;
+  stepSearch: (delta: number) => TopicSearchMatch | null;
   setFilterOpen: (open: boolean) => void;
   setFilterCriteria: (patch: Partial<TopicFilterCriteria>) => void;
   resetFilterCriteria: () => void;
@@ -465,6 +479,10 @@ export const useUIStore = create<UIState>((set, get) => ({
   searchQuery: '',
   searchMatches: [],
   searchIndex: 0,
+  searchScope: 'sheet',
+  searchCaseSensitive: false,
+  searchUseRegex: false,
+  searchReplaceInNotes: false,
   filterOpen: false,
   filterCriteria: { ...DEFAULT_FILTER_CRITERIA },
   relationDraftFromId: null,
@@ -1030,8 +1048,20 @@ export const useUIStore = create<UIState>((set, get) => ({
       searchOpen: open,
       ...(open ? {} : { searchQuery: '', searchMatches: [], searchIndex: 0 })
     })),
-  setSearchQuery: (q, matches = []) =>
-    set({ searchQuery: q, searchMatches: matches, searchIndex: 0 }),
+  setSearchQuery: (q, matches = [], index = 0) =>
+    set({
+      searchQuery: q,
+      searchMatches: matches,
+      searchIndex: matches.length > 0 ? Math.max(0, Math.min(index, matches.length - 1)) : 0
+    }),
+  setSearchIndex: (index) =>
+    set((s) => ({
+      searchIndex:
+        s.searchMatches.length > 0
+          ? Math.max(0, Math.min(index, s.searchMatches.length - 1))
+          : 0
+    })),
+  setSearchOptions: (patch) => set((s) => ({ ...s, ...patch })),
   stepSearch: (delta) => {
     const { searchMatches, searchIndex } = get();
     if (searchMatches.length === 0) return null;

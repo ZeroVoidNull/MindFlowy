@@ -1749,5 +1749,24 @@ export const zhTW: Record<TranslationKey, string> = {
   'mapTab.displayOptions': '畫布與顯示選項',
   'task.scheduleSection': '時間排程',
   'task.assignmentSection': '負責人與優先級',
-  'toasts.lineOverridesCleared': '已統一 {count} 個節點的連線樣式為全域'
+  'toasts.lineOverridesCleared': '已統一 {count} 個節點的連線樣式為全域',
+
+  // Advanced Search & Replace 2.0 + Scoped & Batch Export
+  'mutations.replaceOne': '取代節點文字',
+  'search.matchCase': '區分大小寫 (Aa)',
+  'search.useRegex': '使用正規表示式 (.*)',
+  'search.scopeSheet': '目前畫布',
+  'search.scopeWorkbook': '全部畫布',
+  'search.replaceInNotes': '同時取代備註',
+  'search.replaceOne': '取代',
+  'search.invalidRegex': '正規表示式無效：{err}',
+  'toasts.replacedNone': '目前符合項目沒有可取代的文字',
+  'export.scopeLabel': '匯出範圍',
+  'export.scopeSheet': '目前畫布',
+  'export.scopeBranch': '選取分支',
+  'export.scopeBranchDisabledHint': '請先選取非中心主題或鑽取至某個分支',
+  'export.scopeBranchTarget': '分支根節點：「{title}」',
+  'export.scopeAllSheetsZip': '全部畫布 (.zip · {count})',
+  'export.previewBatchZip': '[全部畫布批次 ZIP 套件預覽]\n畫布數量：{count} 個（格式：{ext}）\n- manifest.json\n{files}',
+  'export.zipFilterName': 'ZIP 壓縮檔 (.zip)'
 };

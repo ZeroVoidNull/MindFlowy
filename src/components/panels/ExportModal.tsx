@@ -1,10 +1,30 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Copy, Download, FileText, Image as ImageIcon, Network, Puzzle } from 'lucide-react';
+import {
+  Archive,
+  Copy,
+  Download,
+  FileText,
+  GitBranch,
+  Image as ImageIcon,
+  Layers,
+  Network,
+  Puzzle
+} from 'lucide-react';
 import { getLocalizedExporterMeta, useI18n } from '../../core/i18n';
 import { codecRegistry, type RegisteredExporter } from '../../core/io/codecRegistry';
 import { copyLayoutAsPNGToClipboard, exportLayoutToSVG } from '../../core/io/imageExporter';
+import {
+  buildBatchSheetFileNames,
+  buildScopedExportSheet,
+  exportAllSheetsAsZip,
+  sanitizeExportFileName,
+  supportsBatchZipExport,
+  supportsBranchExport,
+  type ExportScope
+} from '../../core/io/scopedExport';
 import { computeSheetLayout } from '../../core/layout/engine';
 import { mergeMarkerGroups } from '../../core/markers/customMarkerStore';
+import { findTopicWithParent } from '../../core/model/treeUtils';
 import { getPlatformAdapter } from '../../platform';
 import { useMarkerStore } from '../../store/useMarkerStore';
 import { usePluginStore } from '../../store/usePluginStore';
@@ -29,9 +49,11 @@ export const ExportModal: React.FC = () => {
   const mmIncludeHookDefault = useUIStore((s) => s.mmIncludeHookDefault);
   const workbench = useUIStore((s) => s.workbench);
   const canvasDarkSync = useUIStore((s) => s.canvasDarkSync);
+  const drillRootTopicId = useUIStore((s) => s.drillRootTopicId);
 
   const workbook = useWorkbookStore((s) => s.workbook);
   const docTitle = useWorkbookStore((s) => s.docTitle);
+  const selectedTopicIds = useWorkbookStore((s) => s.selectedTopicIds);
   const userGroups = useMarkerStore((s) => s.userGroups);
   const pluginGroups = useMarkerStore((s) => s.pluginGroups);
   usePluginStore((s) => s.plugins); // re-render if plugin codecs change
@@ -40,6 +62,7 @@ export const ExportModal: React.FC = () => {
   const isDarkCanvasActive = workbench === 'dark' && canvasDarkSync && !sheet.backgroundColor;
 
   const [selectedId, setSelectedId] = useState('mm');
+  const [exportScope, setExportScope] = useState<ExportScope>('sheet');
   const [mmIncludeHook, setMmIncludeHook] = useState(mmIncludeHookDefault);
   const [pngScale, setPngScale] = useState(2);
   const [pngTransparent, setPngTransparent] = useState(false);
@@ -55,6 +78,7 @@ export const ExportModal: React.FC = () => {
 
   useEffect(() => {
     if (activeModal === 'exportCenter') {
+      setExportScope('sheet');
       setMmIncludeHook(mmIncludeHookDefault);
       setExportDarkCanvas(isDarkCanvasActive);
     }
@@ -71,13 +95,90 @@ export const ExportModal: React.FC = () => {
   );
   const customMarkers = useMemo(() => mergedGroups.flatMap((g) => g.markers), [mergedGroups]);
 
+  // Resolve branch root candidate: prefer a selected non-root topic, else current drilled topic
+  const branchCandidateTopic = useMemo(() => {
+    const primarySelectedId = selectedTopicIds[0];
+    if (primarySelectedId && primarySelectedId !== sheet.rootTopic.id) {
+      const found = findTopicWithParent(sheet.rootTopic, primarySelectedId);
+      if (found) return found.topic;
+    }
+    if (drillRootTopicId && drillRootTopicId !== sheet.rootTopic.id) {
+      const found = findTopicWithParent(sheet.rootTopic, drillRootTopicId);
+      if (found) return found.topic;
+    }
+    return null;
+  }, [selectedTopicIds, drillRootTopicId, sheet.rootTopic]);
+
+  const formatSupportsBranch = supportsBranchExport(activeExp.id);
+  const canBranchExport = formatSupportsBranch && Boolean(branchCandidateTopic);
+  const canBatchZipExport = supportsBatchZipExport(activeExp.id, workbook.sheets.length);
+  const showScopeSelector = formatSupportsBranch || canBatchZipExport;
+
+  const effectiveScope: ExportScope =
+    exportScope === 'branch' && canBranchExport
+      ? 'branch'
+      : exportScope === 'all-sheets-zip' && canBatchZipExport
+        ? 'all-sheets-zip'
+        : 'sheet';
+
+  const scopedSheetResult = useMemo(() => {
+    if (effectiveScope === 'branch' && branchCandidateTopic) {
+      return buildScopedExportSheet(sheet, branchCandidateTopic.id);
+    }
+    return { sheet, isScopedBranch: false, rootTopicTitle: sheet.rootTopic.title };
+  }, [effectiveScope, branchCandidateTopic, sheet]);
+
+  const targetSheet = scopedSheetResult.sheet;
+
+  const exporterOptions = useMemo(
+    () => ({
+      mmIncludeHook,
+      pngScale,
+      pngTransparent,
+      svgTransparent: pngTransparent,
+      adaptDarkCanvas: exportDarkCanvas,
+      watermark: watermarkEnabled
+        ? { enabled: true, text: watermarkText, opacity: watermarkOpacity }
+        : undefined,
+      mdMode,
+      encryptPassword,
+      encryptHint
+    }),
+    [
+      mmIncludeHook,
+      pngScale,
+      pngTransparent,
+      exportDarkCanvas,
+      watermarkEnabled,
+      watermarkText,
+      watermarkOpacity,
+      mdMode,
+      encryptPassword,
+      encryptHint
+    ]
+  );
+
   useEffect(() => {
     if (activeModal !== 'exportCenter') return;
     let cancelled = false;
     const generatePreview = async () => {
       try {
+        if (effectiveScope === 'all-sheets-zip') {
+          const names = buildBatchSheetFileNames(workbook.sheets, activeExp.ext);
+          const filesList = names.map((n) => `- ${n}`).join('\n');
+          if (!cancelled) {
+            setPreviewText(
+              t('export.previewBatchZip', {
+                count: workbook.sheets.length,
+                ext: activeExp.ext,
+                files: filesList
+              })
+            );
+          }
+          return;
+        }
         if (activeExp.id === 'png') {
-          const layout = computeSheetLayout(sheet, {
+          const layout = computeSheetLayout(targetSheet, {
             customMarkers,
             adaptDarkCanvas: exportDarkCanvas
           });
@@ -95,7 +196,7 @@ export const ExportModal: React.FC = () => {
                 height: ph,
                 scale: pngScale,
                 bg: bgLabel,
-                sheet: sheet.title
+                sheet: targetSheet.title
               })
             );
           }
@@ -137,20 +238,10 @@ export const ExportModal: React.FC = () => {
           }
           return;
         }
-        const out = await activeExp.export(workbook, sheet, {
+        const out = await activeExp.export(workbook, targetSheet, {
           customMarkers,
           customGroups: mergedGroups,
-          options: {
-            mmIncludeHook,
-            pngScale,
-            pngTransparent,
-            svgTransparent: pngTransparent,
-            adaptDarkCanvas: exportDarkCanvas,
-            watermark: watermarkEnabled
-              ? { enabled: true, text: watermarkText, opacity: watermarkOpacity }
-              : undefined,
-            mdMode
-          }
+          options: exporterOptions
         });
         if (!cancelled && typeof out === 'string') {
           setPreviewText(
@@ -175,14 +266,14 @@ export const ExportModal: React.FC = () => {
     activeExp,
     activeModal,
     customMarkers,
+    effectiveScope,
     exportDarkCanvas,
-    mdMode,
+    exporterOptions,
     mergedGroups,
-    mmIncludeHook,
     pngScale,
     pngTransparent,
-    sheet,
     t,
+    targetSheet,
     workbook
   ]);
 
@@ -195,53 +286,70 @@ export const ExportModal: React.FC = () => {
     { label: t('export.catPlugin'), items: exporters.filter((e) => e.category === 'plugin') }
   ].filter((g) => g.items.length > 0);
 
+  const exportExtDisplay = effectiveScope === 'all-sheets-zip' ? '.zip' : activeExp.ext;
+
   const handleRunExport = async () => {
     setExporting(true);
     try {
       const adapter = getPlatformAdapter();
-      if (activeExp.id === 'pdf') {
-        const layout = computeSheetLayout(sheet, {
+
+      if (effectiveScope === 'all-sheets-zip') {
+        const archive = await exportAllSheetsAsZip(workbook, {
+          exporter: activeExp,
+          docTitle,
           customMarkers,
-          adaptDarkCanvas: exportDarkCanvas
+          customGroups: mergedGroups,
+          exporterOptions
         });
-        const svgMarkup = exportLayoutToSVG(sheet, layout, {
-          customMarkers,
-          resources: workbook.resources,
-          adaptDarkCanvas: exportDarkCanvas
+        const baseName = `${docTitle}-sheets`;
+        const ok = await adapter.exportOtherFile(baseName, archive.bytes, {
+          ext: '.zip',
+          mimeType: 'application/zip',
+          filterName: t('export.zipFilterName')
         });
-        const ok = await adapter.exportPDF(docTitle, svgMarkup);
         if (ok) {
           closeModal();
-          showToast(t('toasts.pdfExported', { name: `${docTitle}.pdf` }));
+          showToast(t('toasts.exportedFile', { name: `${baseName}.zip` }));
         }
         return;
       }
 
-      const data = await activeExp.export(workbook, sheet, {
+      const exportBaseName =
+        effectiveScope === 'branch' && scopedSheetResult.isScopedBranch
+          ? `${docTitle}-${sanitizeExportFileName(targetSheet.rootTopic.title, 'branch')}`
+          : docTitle;
+
+      if (activeExp.id === 'pdf') {
+        const layout = computeSheetLayout(targetSheet, {
+          customMarkers,
+          adaptDarkCanvas: exportDarkCanvas
+        });
+        const svgMarkup = exportLayoutToSVG(targetSheet, layout, {
+          customMarkers,
+          resources: workbook.resources,
+          adaptDarkCanvas: exportDarkCanvas
+        });
+        const ok = await adapter.exportPDF(exportBaseName, svgMarkup);
+        if (ok) {
+          closeModal();
+          showToast(t('toasts.pdfExported', { name: `${exportBaseName}.pdf` }));
+        }
+        return;
+      }
+
+      const data = await activeExp.export(workbook, targetSheet, {
         customMarkers,
         customGroups: mergedGroups,
-        options: {
-          mmIncludeHook,
-          pngScale,
-          pngTransparent,
-          svgTransparent: pngTransparent,
-          adaptDarkCanvas: exportDarkCanvas,
-          watermark: watermarkEnabled
-            ? { enabled: true, text: watermarkText, opacity: watermarkOpacity }
-            : undefined,
-          mdMode,
-          encryptPassword,
-          encryptHint
-        }
+        options: exporterOptions
       });
-      const ok = await adapter.exportOtherFile(docTitle, data, {
+      const ok = await adapter.exportOtherFile(exportBaseName, data, {
         ext: activeExp.ext,
         mimeType: activeExp.mimeType,
         filterName: activeExpMeta.name
       });
       if (ok) {
         closeModal();
-        showToast(t('toasts.exportedFile', { name: `${docTitle}${activeExp.ext}` }));
+        showToast(t('toasts.exportedFile', { name: `${exportBaseName}${activeExp.ext}` }));
       }
     } catch (err) {
       showToast(
@@ -319,7 +427,8 @@ export const ExportModal: React.FC = () => {
                       <span
                         className="text-[10.5px] px-1.5 py-[1px] rounded-chip shrink-0"
                         style={{
-                          background: it.id === 'mm' ? 'var(--wb-accent-soft)' : 'var(--wb-surface-muted)',
+                          background:
+                            it.id === 'mm' ? 'var(--wb-accent-soft)' : 'var(--wb-surface-muted)',
                           color: it.id === 'mm' ? 'var(--wb-accent)' : 'var(--wb-text-muted)'
                         }}
                       >
@@ -345,9 +454,99 @@ export const ExportModal: React.FC = () => {
               className="px-2 py-0.5 rounded-chip text-[12px] font-mono font-semibold shrink-0"
               style={{ background: 'var(--wb-accent-soft)', color: 'var(--wb-accent)' }}
             >
-              {activeExp.ext}
+              {exportExtDisplay}
             </span>
           </div>
+
+          {/* Export Scope Selector */}
+          {showScopeSelector && (
+            <div
+              className="p-3 rounded-card border text-[12.5px] space-y-2"
+              style={{ borderColor: 'var(--wb-border)', background: 'var(--wb-well)' }}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-medium">{t('export.scopeLabel')}</span>
+                <div className="wb-segmented p-[2px] rounded-ctl flex items-center gap-0.5 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => setExportScope('sheet')}
+                    className={`h-[26px] px-2.5 rounded-chip text-[12px] flex items-center gap-1.5 transition-colors ${
+                      effectiveScope === 'sheet'
+                        ? 'wb-segmented-pill-active font-semibold'
+                        : 'font-medium'
+                    }`}
+                    style={{
+                      color:
+                        effectiveScope === 'sheet'
+                          ? 'var(--wb-seg-accent-text)'
+                          : 'var(--wb-text-secondary)'
+                    }}
+                  >
+                    <Layers size={12} />
+                    <span>{t('export.scopeSheet')}</span>
+                  </button>
+
+                  {formatSupportsBranch && (
+                    <button
+                      type="button"
+                      disabled={!canBranchExport}
+                      title={
+                        canBranchExport
+                          ? t('export.scopeBranchTarget', {
+                              title: branchCandidateTopic?.title || ''
+                            })
+                          : t('export.scopeBranchDisabledHint')
+                      }
+                      onClick={() => setExportScope('branch')}
+                      className={`h-[26px] px-2.5 rounded-chip text-[12px] flex items-center gap-1.5 transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
+                        effectiveScope === 'branch'
+                          ? 'wb-segmented-pill-active font-semibold'
+                          : 'font-medium'
+                      }`}
+                      style={{
+                        color:
+                          effectiveScope === 'branch'
+                            ? 'var(--wb-seg-accent-text)'
+                            : 'var(--wb-text-secondary)'
+                      }}
+                    >
+                      <GitBranch size={12} />
+                      <span>{t('export.scopeBranch')}</span>
+                    </button>
+                  )}
+
+                  {canBatchZipExport && (
+                    <button
+                      type="button"
+                      onClick={() => setExportScope('all-sheets-zip')}
+                      className={`h-[26px] px-2.5 rounded-chip text-[12px] flex items-center gap-1.5 transition-colors ${
+                        effectiveScope === 'all-sheets-zip'
+                          ? 'wb-segmented-pill-active font-semibold'
+                          : 'font-medium'
+                      }`}
+                      style={{
+                        color:
+                          effectiveScope === 'all-sheets-zip'
+                            ? 'var(--wb-seg-accent-text)'
+                            : 'var(--wb-text-secondary)'
+                      }}
+                    >
+                      <Archive size={12} />
+                      <span>
+                        {t('export.scopeAllSheetsZip', { count: workbook.sheets.length })}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {effectiveScope === 'branch' && branchCandidateTopic && (
+                <div className="text-[11.5px]" style={{ color: 'var(--wb-text-muted)' }}>
+                  {t('export.scopeBranchTarget', { title: branchCandidateTopic.title })}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Format Options */}
           <div
@@ -466,7 +665,10 @@ export const ExportModal: React.FC = () => {
               <div className="space-y-2.5">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div>
-                    <label className="text-[11.5px] font-medium block mb-1" style={{ color: 'var(--wb-text-secondary)' }}>
+                    <label
+                      className="text-[11.5px] font-medium block mb-1"
+                      style={{ color: 'var(--wb-text-secondary)' }}
+                    >
                       {t('crypto.passwordLabel')}
                     </label>
                     <input
@@ -478,7 +680,10 @@ export const ExportModal: React.FC = () => {
                     />
                   </div>
                   <div>
-                    <label className="text-[11.5px] font-medium block mb-1" style={{ color: 'var(--wb-text-secondary)' }}>
+                    <label
+                      className="text-[11.5px] font-medium block mb-1"
+                      style={{ color: 'var(--wb-text-secondary)' }}
+                    >
                       {t('crypto.hintOptional')}
                     </label>
                     <input
@@ -502,7 +707,7 @@ export const ExportModal: React.FC = () => {
               activeExp.id !== 'md' &&
               activeExp.id !== 'mfenc' && (
                 <span style={{ color: 'var(--wb-text-secondary)' }}>
-                  {t('export.readySheet', { title: sheet.title })}
+                  {t('export.readySheet', { title: targetSheet.title })}
                 </span>
               )}
           </div>
@@ -534,11 +739,11 @@ export const ExportModal: React.FC = () => {
         <button
           onClick={async () => {
             try {
-              const layout = computeSheetLayout(sheet, {
+              const layout = computeSheetLayout(targetSheet, {
                 customMarkers,
                 adaptDarkCanvas: exportDarkCanvas
               });
-              await copyLayoutAsPNGToClipboard(sheet, layout, {
+              await copyLayoutAsPNGToClipboard(targetSheet, layout, {
                 transparent: pngTransparent,
                 customMarkers,
                 resources: workbook.resources,
@@ -567,7 +772,7 @@ export const ExportModal: React.FC = () => {
             onClick={() => void handleRunExport()}
             className="wb-primary-btn h-8 px-4 rounded-ctl text-[12.5px] font-medium disabled:opacity-50"
           >
-            {exporting ? t('export.exporting') : t('export.exportBtn', { ext: activeExp.ext })}
+            {exporting ? t('export.exporting') : t('export.exportBtn', { ext: exportExtDisplay })}
           </button>
         </div>
       </ModalFooter>

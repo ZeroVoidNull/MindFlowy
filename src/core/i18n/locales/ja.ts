@@ -1749,5 +1749,24 @@ export const ja: Record<TranslationKey, string> = {
   'mapTab.displayOptions': 'キャンバスと表示',
   'task.scheduleSection': 'スケジュール',
   'task.assignmentSection': '担当者と優先度',
-  'toasts.lineOverridesCleared': '{count} 個のノードの接続線を全体スタイルに統一しました'
+  'toasts.lineOverridesCleared': '{count} 個のノードの接続線を全体スタイルに統一しました',
+
+  // Advanced Search & Replace 2.0 + Scoped & Batch Export
+  'mutations.replaceOne': 'トピックテキストを置換',
+  'search.matchCase': '大文字と小文字を区別 (Aa)',
+  'search.useRegex': '正規表現を使用 (.*)',
+  'search.scopeSheet': '現在のシート',
+  'search.scopeWorkbook': 'すべてのシート',
+  'search.replaceInNotes': 'ノートも置換',
+  'search.replaceOne': '置換',
+  'search.invalidRegex': '無効な正規表現：{err}',
+  'toasts.replacedNone': '現在の一致項目に置換可能なテキストがありません',
+  'export.scopeLabel': 'エクスポート範囲',
+  'export.scopeSheet': '現在のシート',
+  'export.scopeBranch': '選択ブランチ',
+  'export.scopeBranchDisabledHint': '中心以外のトピックを選択するかブランチにドリルダウンしてください',
+  'export.scopeBranchTarget': 'ブランチのルート：「{title}」',
+  'export.scopeAllSheetsZip': '全シート (.zip・{count})',
+  'export.previewBatchZip': '[全シート一括 ZIP プレビュー]\nシート数：{count}（形式：{ext}）\n- manifest.json\n{files}',
+  'export.zipFilterName': 'ZIP アーカイブ (.zip)'
 };
