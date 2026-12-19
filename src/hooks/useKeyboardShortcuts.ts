@@ -117,8 +117,8 @@ export type ShortcutDisplayToken =
 const MAC_MOD_SET = new Set(['⌘', '⇧', '⌥', '⌃']);
 const SINGLE_KEY_SYMBOL_RE = /^[⌘⇧⌥⌃⌫⌦↩⇥⎋↑↓←→/\\,\][=+-]$/;
 const NAMED_KEY_RE = /^(?:Ctrl|Shift|Alt|Cmd|Option|Space|Tab|Enter|Return|Esc|Escape|Delete|Backspace|Del|F[1-9]|F1[0-2]|[A-Z0-9])$/;
-const WIN_CHORD_RE = /^(?:Ctrl|Shift|Alt)\+(?:(?:Ctrl|Shift|Alt)\+)*(?:F[1-9]|F1[0-2]|Enter|Tab|Esc|Space|Delete|Backspace|Del|[A-Z0-9↑↓←→/\\,\][=+-])$/;
-const MAC_CHORD_RE = /^[⌘⇧⌥⌃]+(?:F[1-9]|F1[0-2]|Space|[A-Z0-9⌫⌦↩⇥⎋↑↓←→/\\,\][=+-])$/;
+const WIN_CHORD_RE = /^(?:Ctrl|Shift|Alt)\+(?:(?:Ctrl|Shift|Alt)\+)*(?:F[1-9]|F1[0-2]|Enter|Tab|Esc|Space|Delete|Backspace|Del|[0-9][–-][0-9]|[A-Z0-9↑↓←→/\\,\][=+-])$/;
+const MAC_CHORD_RE = /^[⌘⇧⌥⌃]+(?:F[1-9]|F1[0-2]|Space|[0-9][–-][0-9]|[A-Z0-9⌫⌦↩⇥⎋↑↓←→/\\,\][=+-])$/;
 
 function tokenizeShortcutSegment(segment: string): ShortcutDisplayToken[] {
   const trimmed = segment.trim();
@@ -499,6 +499,17 @@ export function useKeyboardShortcuts(
             ui.showToast(t('toasts.stylePasted'));
           }
           return;
+        }
+        // Fold to depth 1–5 uses Mod+Alt+1..5; e.code Digit1..Digit5 fallback handles macOS Option layouts
+        if (e.altKey && !e.shiftKey) {
+          for (let level = 1; level <= 5; level++) {
+            if (matchesShortcutKey(e, String(level), `Digit${level}`)) {
+              e.preventDefault();
+              wb.foldToLevel(level);
+              ui.showToast(t('toasts.foldedToLevel', { level }));
+              return;
+            }
+          }
         }
         if (e.altKey) return;
 

@@ -25,11 +25,17 @@ export const SheetTabs: React.FC = () => {
   const renameSheet = useWorkbookStore((s) => s.renameSheet);
   const duplicateSheet = useWorkbookStore((s) => s.duplicateSheet);
   const deleteSheet = useWorkbookStore((s) => s.deleteSheet);
+  const reorderSheet = useWorkbookStore((s) => s.reorderSheet);
 
   const statusBarItems = usePluginStore((s) => s.statusBarItems);
 
   const [editingSheetId, setEditingSheetId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [dropIndicator, setDropIndicator] = useState<{
+    index: number;
+    side: 'left' | 'right';
+  } | null>(null);
 
   const activeSheet = getActiveSheetFromWorkbook(workbook);
   const topicCount = countTopics(activeSheet.rootTopic, true);
@@ -58,8 +64,12 @@ export const SheetTabs: React.FC = () => {
     >
       <div className="p-[6px] flex items-center gap-1 overflow-x-auto">
       <div className="flex items-center gap-1">
-        {workbook.sheets.map((sheet) => {
+        {workbook.sheets.map((sheet, idx) => {
           const active = sheet.id === workbook.activeSheetId;
+          const canDrag = workbook.sheets.length > 1 && editingSheetId !== sheet.id;
+          const isDragging = dragIndex === idx;
+          const indicatorSide = dropIndicator?.index === idx ? dropIndicator.side : null;
+
           if (editingSheetId === sheet.id) {
             return (
               <input
@@ -86,7 +96,76 @@ export const SheetTabs: React.FC = () => {
           }
 
           return (
-            <div key={sheet.id} className="group flex items-center gap-0.5">
+            <div
+              key={sheet.id}
+              draggable={canDrag}
+              onDragStart={(e) => {
+                if (!canDrag) return;
+                setDragIndex(idx);
+                e.dataTransfer.effectAllowed = 'move';
+                e.dataTransfer.setData('text/mindflowy-sheet-index', String(idx));
+                e.dataTransfer.setData('text/plain', sheet.title);
+              }}
+              onDragOver={(e) => {
+                if (dragIndex === null || dragIndex === idx) return;
+                const rect = e.currentTarget.getBoundingClientRect();
+                const side: 'left' | 'right' =
+                  e.clientX < rect.left + rect.width / 2 ? 'left' : 'right';
+                const slot = side === 'left' ? idx : idx + 1;
+                const toIndex = slot > dragIndex ? slot - 1 : slot;
+                if (toIndex === dragIndex) {
+                  if (dropIndicator !== null) setDropIndicator(null);
+                  return;
+                }
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'move';
+                if (dropIndicator?.index !== idx || dropIndicator.side !== side) {
+                  setDropIndicator({ index: idx, side });
+                }
+              }}
+              onDragLeave={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                  setDropIndicator((cur) => (cur?.index === idx ? null : cur));
+                }
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                const from = dragIndex;
+                const side =
+                  dropIndicator?.index === idx
+                    ? dropIndicator.side
+                    : (() => {
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        return e.clientX < rect.left + rect.width / 2 ? 'left' : 'right';
+                      })();
+                setDragIndex(null);
+                setDropIndicator(null);
+                if (from === null || from === idx) return;
+                const slot = side === 'left' ? idx : idx + 1;
+                const toIndex = slot > from ? slot - 1 : slot;
+                if (toIndex !== from) {
+                  reorderSheet(from, toIndex);
+                }
+              }}
+              onDragEnd={() => {
+                setDragIndex(null);
+                setDropIndicator(null);
+              }}
+              className="relative group flex items-center gap-0.5"
+              style={{ opacity: isDragging ? 0.45 : 1 }}
+            >
+              {indicatorSide === 'left' && (
+                <span
+                  className="pointer-events-none absolute left-0 top-1 bottom-1 w-[2px] rounded-full z-10"
+                  style={{ background: 'var(--wb-accent)' }}
+                />
+              )}
+              {indicatorSide === 'right' && (
+                <span
+                  className="pointer-events-none absolute right-0 top-1 bottom-1 w-[2px] rounded-full z-10"
+                  style={{ background: 'var(--wb-accent)' }}
+                />
+              )}
               <button
                 onClick={() => switchSheet(sheet.id)}
                 onDoubleClick={() => {
@@ -99,7 +178,7 @@ export const SheetTabs: React.FC = () => {
                 style={{
                   color: active ? 'var(--wb-text)' : 'var(--wb-text-secondary)'
                 }}
-                title={t('sheets.renameHint')}
+                title={canDrag ? t('sheets.dragReorderHint') : t('sheets.renameHint')}
               >
                 {sheet.title}
               </button>

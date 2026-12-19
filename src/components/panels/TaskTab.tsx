@@ -17,7 +17,7 @@ import {
   shiftIsoDate
 } from '../../core/model/taskRollup';
 import { findTopicWithParent } from '../../core/model/treeUtils';
-import type { TaskStatus } from '../../core/model/types';
+import type { TaskStatus, Topic, TopicTask } from '../../core/model/types';
 import { useUIStore } from '../../store/useUIStore';
 import { getActiveSheetFromWorkbook, useWorkbookStore } from '../../store/useWorkbookStore';
 import { CollapsibleSection } from '../common/CollapsibleSection';
@@ -41,21 +41,81 @@ export const TaskTab: React.FC = () => {
   const workbook = useWorkbookStore((s) => s.workbook);
   const selectedTopicIds = useWorkbookStore((s) => s.selectedTopicIds);
   const setTopicTask = useWorkbookStore((s) => s.setTopicTask);
+  const setTopicsTask = useWorkbookStore((s) => s.setTopicsTask);
   const showToast = useUIStore((s) => s.showToast);
 
   const sheet = getActiveSheetFromWorkbook(workbook);
-  const primaryId = selectedTopicIds[0] || sheet.rootTopic.id;
-  const found = findTopicWithParent(sheet.rootTopic, primaryId);
+  const targetIds = useMemo(
+    () => (selectedTopicIds.length > 0 ? selectedTopicIds : [sheet.rootTopic.id]),
+    [selectedTopicIds, sheet.rootTopic.id]
+  );
+  const selectedTopics = useMemo(
+    () =>
+      targetIds
+        .map((id) => findTopicWithParent(sheet.rootTopic, id)?.topic)
+        .filter((tp): tp is Topic => Boolean(tp)),
+    [sheet.rootTopic, targetIds]
+  );
 
   const rollupMap = useMemo(() => computeTaskRollupMap(sheet.rootTopic), [sheet.rootTopic]);
   const existingAssignees = useMemo(() => collectSheetAssignees(sheet.rootTopic), [sheet.rootTopic]);
 
-  if (!found) return null;
+  if (selectedTopics.length === 0) return null;
 
-  const topic = found.topic;
+  const isMulti = selectedTopics.length > 1;
+  const topic = selectedTopics[0];
   const explicit = topic.task;
   const resolved = rollupMap.get(topic.id);
-  const hasAnyTask = Boolean(explicit || resolved);
+  const anyExplicitTask = selectedTopics.some((tp) => Boolean(tp.task));
+  const hasAnyTask = isMulti ? anyExplicitTask : Boolean(explicit || resolved);
+
+  const applyTaskPatch = (patch: Partial<TopicTask> | null) => {
+    if (isMulti) {
+      setTopicsTask(
+        selectedTopics.map((tp) => tp.id),
+        patch
+      );
+    } else {
+      setTopicTask(topic.id, patch);
+    }
+  };
+
+  // Compute shared values across multi-selected topics (undefined when mixed)
+  const getSharedValue = <T,>(getter: (tp: Topic) => T | undefined): { value: T | undefined; mixed: boolean } => {
+    if (!isMulti) {
+      return { value: getter(topic), mixed: false };
+    }
+    const first = getter(selectedTopics[0]);
+    for (let i = 1; i < selectedTopics.length; i++) {
+      if (getter(selectedTopics[i]) !== first) {
+        return { value: undefined, mixed: true };
+      }
+    }
+    return { value: first, mixed: false };
+  };
+
+  const sharedStatus = getSharedValue((tp) => tp.task?.status);
+  const sharedProgress = getSharedValue((tp) => tp.task?.progress);
+  const sharedStartDate = getSharedValue((tp) => tp.task?.startDate);
+  const sharedDueDate = getSharedValue((tp) => tp.task?.dueDate);
+  const sharedAssignee = getSharedValue((tp) => tp.task?.assignee);
+  const sharedPriority = getSharedValue((tp) => tp.task?.priority);
+  const sharedEffort = getSharedValue((tp) => tp.task?.effortHours);
+
+  const effectiveStatus: TaskStatus | undefined = isMulti
+    ? sharedStatus.mixed
+      ? undefined
+      : sharedStatus.value
+    : explicit?.status || resolved?.status || 'todo';
+
+  const effectiveProgress = isMulti
+    ? sharedProgress.mixed
+      ? Math.round(
+          selectedTopics.reduce((sum, tp) => sum + (tp.task?.progress ?? 0), 0) /
+            selectedTopics.length
+        )
+      : sharedProgress.value ?? 0
+    : explicit?.progress ?? resolved?.progress ?? 0;
 
   const statusLabel = (st: TaskStatus): string => {
     if (st === 'todo') return t('task.statusTodo');
@@ -66,7 +126,7 @@ export const TaskTab: React.FC = () => {
 
   const quickEnableTask = () => {
     const today = getTodayIsoDate();
-    setTopicTask(topic.id, {
+    applyTaskPatch({
       status: 'todo',
       progress: 0,
       startDate: today,
@@ -80,33 +140,43 @@ export const TaskTab: React.FC = () => {
       {/* Header Banner */}
       <div
         className="p-3 rounded-card border space-y-2"
-        style={{ background: 'var(--wb-well)', borderColor: 'var(--wb-border)' }}
+        style={{
+          background: isMulti ? 'var(--wb-accent-soft)' : 'var(--wb-well)',
+          borderColor: isMulti ? 'var(--wb-accent-border)' : 'var(--wb-border)'
+        }}
       >
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
-            <div className="text-[11.5px]" style={{ color: 'var(--wb-text-muted)' }}>
-              {t('styleTab.selectedTopic')}
+            <div
+              className="text-[11.5px]"
+              style={{ color: isMulti ? 'var(--wb-accent)' : 'var(--wb-text-muted)' }}
+            >
+              {isMulti
+                ? t('task.multiSelected', { count: selectedTopics.length })
+                : t('styleTab.selectedTopic')}
             </div>
-            <div className="text-[14px] font-semibold truncate">{topic.title}</div>
+            <div className="text-[14px] font-semibold truncate">
+              {isMulti ? t('task.multiEditHint') : topic.title}
+            </div>
           </div>
-          {explicit && (
+          {anyExplicitTask && (
             <button
               type="button"
               onClick={() => {
-                setTopicTask(topic.id, null);
+                applyTaskPatch(null);
                 showToast(t('toasts.taskCleared'));
               }}
               className="wb-btn w-7 h-7 rounded-ctl flex items-center justify-center shrink-0"
               style={{ color: 'var(--wb-danger)' }}
-              title={t('task.clearTask')}
+              title={isMulti ? t('task.clearAllTasks') : t('task.clearTask')}
             >
               <Trash2 size={14} />
             </button>
           )}
         </div>
 
-        {/* Roll-up Summary Banner for parent topics */}
-        {resolved?.isRolledUp && (
+        {/* Roll-up Summary Banner for single parent topic */}
+        {!isMulti && resolved?.isRolledUp && (
           <div
             className="pt-2 border-t space-y-1.5"
             style={{ borderColor: 'var(--wb-border)' }}
@@ -160,7 +230,7 @@ export const TaskTab: React.FC = () => {
       {hasAnyTask && (
         <>
           {/* Overdue Warning */}
-          {resolved?.isOverdue && (
+          {!isMulti && resolved?.isOverdue && (
             <div
               className="px-3 py-2 rounded-ctl border flex items-center gap-2 text-[12px] font-medium"
               style={{
@@ -180,16 +250,16 @@ export const TaskTab: React.FC = () => {
             title={t('task.statusLabel')}
             defaultCollapsed={false}
             noDivider
-            summary={statusLabel(explicit?.status || resolved?.status || 'todo')}
+            summary={effectiveStatus ? statusLabel(effectiveStatus) : t('task.mixedValue')}
           >
             <div className="grid grid-cols-2 gap-1.5">
               {STATUS_OPTIONS.map((opt) => {
-                const active = (explicit?.status || resolved?.status || 'todo') === opt.id;
+                const active = effectiveStatus === opt.id;
                 return (
                   <button
                     key={opt.id}
                     type="button"
-                    onClick={() => setTopicTask(topic.id, { status: opt.id })}
+                    onClick={() => applyTaskPatch({ status: opt.id })}
                     className="wb-btn h-8 px-2.5 rounded-ctl border text-[12px] font-medium flex items-center gap-1.5 cursor-pointer"
                     style={{
                       borderColor: active ? opt.color : 'var(--wb-border)',
@@ -210,10 +280,10 @@ export const TaskTab: React.FC = () => {
             sectionId="task.progress"
             title={t('task.progressLabel')}
             defaultCollapsed={false}
-            summary={`${explicit?.progress ?? resolved?.progress ?? 0}%`}
+            summary={isMulti && sharedProgress.mixed ? t('task.mixedValue') : `${effectiveProgress}%`}
             headerExtra={
               <span className="font-mono text-[12px] font-semibold" style={{ color: 'var(--wb-accent)' }}>
-                {explicit?.progress ?? resolved?.progress ?? 0}%
+                {isMulti && sharedProgress.mixed ? `~${effectiveProgress}%` : `${effectiveProgress}%`}
               </span>
             }
           >
@@ -222,31 +292,28 @@ export const TaskTab: React.FC = () => {
               min={0}
               max={100}
               step={5}
-              value={explicit?.progress ?? resolved?.progress ?? 0}
-              onChange={(e) => setTopicTask(topic.id, { progress: Number(e.target.value) })}
+              value={effectiveProgress}
+              onChange={(e) => applyTaskPatch({ progress: Number(e.target.value) })}
               className="w-full accent-[var(--wb-accent)] cursor-pointer"
             />
             <div className="grid grid-cols-5 gap-1 mt-1.5">
-              {[0, 25, 50, 75, 100].map((pct) => (
-                <button
-                  key={pct}
-                  type="button"
-                  onClick={() => setTopicTask(topic.id, { progress: pct })}
-                  className="wb-btn h-6 rounded-chip border text-[11px] font-mono cursor-pointer"
-                  style={{
-                    borderColor:
-                      (explicit?.progress ?? resolved?.progress) === pct
-                        ? 'var(--wb-accent)'
-                        : 'var(--wb-border)',
-                    color:
-                      (explicit?.progress ?? resolved?.progress) === pct
-                        ? 'var(--wb-accent)'
-                        : 'var(--wb-text-muted)'
-                  }}
-                >
-                  {pct}%
-                </button>
-              ))}
+              {[0, 25, 50, 75, 100].map((pct) => {
+                const isSelectedPct = !(isMulti && sharedProgress.mixed) && effectiveProgress === pct;
+                return (
+                  <button
+                    key={pct}
+                    type="button"
+                    onClick={() => applyTaskPatch({ progress: pct })}
+                    className="wb-btn h-6 rounded-chip border text-[11px] font-mono cursor-pointer"
+                    style={{
+                      borderColor: isSelectedPct ? 'var(--wb-accent)' : 'var(--wb-border)',
+                      color: isSelectedPct ? 'var(--wb-accent)' : 'var(--wb-text-muted)'
+                    }}
+                  >
+                    {pct}%
+                  </button>
+                );
+              })}
             </div>
           </CollapsibleSection>
 
@@ -256,9 +323,11 @@ export const TaskTab: React.FC = () => {
             title={t('task.scheduleSection')}
             defaultCollapsed={false}
             summary={
-              explicit?.dueDate || explicit?.startDate
-                ? `${explicit?.startDate || '—'} → ${explicit?.dueDate || '—'}`
-                : undefined
+              isMulti && (sharedStartDate.mixed || sharedDueDate.mixed)
+                ? t('task.mixedValue')
+                : sharedDueDate.value || sharedStartDate.value
+                  ? `${sharedStartDate.value || '—'} → ${sharedDueDate.value || '—'}`
+                  : undefined
             }
           >
             <div className="grid grid-cols-2 gap-2">
@@ -269,8 +338,8 @@ export const TaskTab: React.FC = () => {
                 </label>
                 <input
                   type="date"
-                  value={explicit?.startDate || ''}
-                  onChange={(e) => setTopicTask(topic.id, { startDate: e.target.value || undefined })}
+                  value={sharedStartDate.mixed ? '' : sharedStartDate.value || ''}
+                  onChange={(e) => applyTaskPatch({ startDate: e.target.value || undefined })}
                   className="wb-input w-full h-8 px-2 text-[12px] font-mono"
                 />
               </div>
@@ -281,8 +350,8 @@ export const TaskTab: React.FC = () => {
                 </label>
                 <input
                   type="date"
-                  value={explicit?.dueDate || ''}
-                  onChange={(e) => setTopicTask(topic.id, { dueDate: e.target.value || undefined })}
+                  value={sharedDueDate.mixed ? '' : sharedDueDate.value || ''}
+                  onChange={(e) => applyTaskPatch({ dueDate: e.target.value || undefined })}
                   className="wb-input w-full h-8 px-2 text-[12px] font-mono"
                 />
               </div>
@@ -295,7 +364,14 @@ export const TaskTab: React.FC = () => {
             title={t('task.assignmentSection')}
             defaultCollapsed={true}
             summary={
-              [explicit?.assignee, explicit?.priority ? `P${explicit.priority}` : null]
+              [
+                sharedAssignee.mixed ? t('task.mixedValue') : sharedAssignee.value,
+                sharedPriority.mixed
+                  ? t('task.mixedValue')
+                  : sharedPriority.value
+                    ? `P${sharedPriority.value}`
+                    : null
+              ]
                 .filter(Boolean)
                 .join(' · ') || undefined
             }
@@ -308,9 +384,9 @@ export const TaskTab: React.FC = () => {
               </label>
               <input
                 list="mf-task-assignees"
-                value={explicit?.assignee || ''}
-                onChange={(e) => setTopicTask(topic.id, { assignee: e.target.value || undefined })}
-                placeholder={t('task.assigneePlaceholder')}
+                value={sharedAssignee.mixed ? '' : sharedAssignee.value || ''}
+                onChange={(e) => applyTaskPatch({ assignee: e.target.value || undefined })}
+                placeholder={sharedAssignee.mixed ? t('task.mixedValue') : t('task.assigneePlaceholder')}
                 className="wb-input w-full h-8 px-2.5 text-[12.5px]"
               />
               {existingAssignees.length > 0 && (
@@ -330,14 +406,12 @@ export const TaskTab: React.FC = () => {
                 </div>
                 <div className="grid grid-cols-4 gap-1">
                   {PRIORITY_OPTIONS.map((p) => {
-                    const active = explicit?.priority === p.id;
+                    const active = !sharedPriority.mixed && sharedPriority.value === p.id;
                     return (
                       <button
                         key={p.id}
                         type="button"
-                        onClick={() =>
-                          setTopicTask(topic.id, { priority: active ? undefined : p.id })
-                        }
+                        onClick={() => applyTaskPatch({ priority: active ? undefined : p.id })}
                         className="wb-btn h-8 rounded-ctl border text-[11.5px] font-bold cursor-pointer"
                         style={{
                           borderColor: active ? p.color : 'var(--wb-border)',
@@ -361,14 +435,14 @@ export const TaskTab: React.FC = () => {
                   type="number"
                   min={0}
                   step={0.5}
-                  value={explicit?.effortHours ?? ''}
+                  value={sharedEffort.mixed ? '' : sharedEffort.value ?? ''}
                   onChange={(e) => {
                     const val = e.target.value ? Number(e.target.value) : undefined;
-                    setTopicTask(topic.id, {
+                    applyTaskPatch({
                       effortHours: val !== undefined && Number.isFinite(val) ? Math.max(0, val) : undefined
                     });
                   }}
-                  placeholder="h"
+                  placeholder={sharedEffort.mixed ? t('task.mixedValue') : 'h'}
                   className="wb-input w-full h-8 px-2.5 text-[12.5px] font-mono"
                 />
               </div>

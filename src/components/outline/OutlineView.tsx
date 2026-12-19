@@ -9,6 +9,7 @@ import {
   Copy,
   CornerDownRight,
   ExternalLink,
+  GripVertical,
   Plus,
   Redo2,
   Trash2,
@@ -18,9 +19,14 @@ import { getLocalizedMarkerName, useI18n } from '../../core/i18n';
 import { exportToMarkdown } from '../../core/io/markdownIO';
 import { mergeMarkerGroups } from '../../core/markers/customMarkerStore';
 import { getMarkerRenderInfo } from '../../core/markers/markerSvg';
+import { canMoveTopic } from '../../core/model/treeUtils';
 import type { CustomMarkerDef, Topic } from '../../core/model/types';
 import { computeLayoutInsets } from '../../core/ui/panelLayout';
-import { formatShortcutLabel, isPrimaryModKey } from '../../hooks/useKeyboardShortcuts';
+import {
+  formatShortcutLabel,
+  isPrimaryModKey,
+  matchesShortcutKey
+} from '../../hooks/useKeyboardShortcuts';
 import { useWindowWidth } from '../../hooks/useWindowWidth';
 import { useMarkerStore } from '../../store/useMarkerStore';
 import { useUIStore } from '../../store/useUIStore';
@@ -118,6 +124,8 @@ export const OutlineView: React.FC<OutlineViewProps> = ({ embedded = false }) =>
   const reorderSibling = useWorkbookStore((s) => s.reorderSibling);
   const toggleFold = useWorkbookStore((s) => s.toggleFold);
   const foldAll = useWorkbookStore((s) => s.foldAll);
+  const foldToLevel = useWorkbookStore((s) => s.foldToLevel);
+  const moveNode = useWorkbookStore((s) => s.moveNode);
   const selectTopic = useWorkbookStore((s) => s.selectTopic);
   const deleteSelected = useWorkbookStore((s) => s.deleteSelected);
 
@@ -137,7 +145,13 @@ export const OutlineView: React.FC<OutlineViewProps> = ({ embedded = false }) =>
   const fmtKey = (spec: string) => formatShortcutLabel(spec, osPlatform);
 
   const [pendingFocusId, setPendingFocusId] = useState<string | null>(null);
+  const [draggingTopicId, setDraggingTopicId] = useState<string | null>(null);
+  const [dropTarget, setDropTarget] = useState<{
+    topicId: string;
+    position: 'before' | 'inside' | 'after';
+  } | null>(null);
   const rowRefs = useRef<Map<string, HTMLInputElement>>(new Map());
+  const rowBoxRefs = useRef<Map<string, HTMLDivElement>>(new Map());
 
   const sheet = getActiveSheetFromWorkbook(workbook);
 
@@ -201,6 +215,17 @@ export const OutlineView: React.FC<OutlineViewProps> = ({ embedded = false }) =>
   ) => {
     const isMod = isPrimaryModKey(e, osPlatform);
     const isRoot = topic.id === sheet.rootTopic.id;
+
+    if (isMod && e.altKey && !e.shiftKey) {
+      for (let level = 1; level <= 5; level++) {
+        if (matchesShortcutKey(e, String(level), `Digit${level}`)) {
+          e.preventDefault();
+          foldToLevel(level);
+          showToast(t('toasts.foldedToLevel', { level }));
+          return;
+        }
+      }
+    }
 
     if (isMod && e.key.toLowerCase() === 'z') {
       e.preventDefault();
@@ -284,11 +309,59 @@ export const OutlineView: React.FC<OutlineViewProps> = ({ embedded = false }) =>
     }
   };
 
-  const renderNode = (topic: Topic, depth: number): React.ReactNode => {
+  const clearDragState = () => {
+    setDraggingTopicId(null);
+    setDropTarget(null);
+  };
+
+  const renderNode = (
+    topic: Topic,
+    depth: number,
+    parentId: string | null = null,
+    isDetachedTop = false
+  ): React.ReactNode => {
     const children = topic.children?.attached || [];
     const isRoot = depth === 0;
     const hasChildren = children.length > 0;
     const isSelected = selectedTopicIds.includes(topic.id);
+    const isDragging = draggingTopicId === topic.id;
+    const activeDropPos = dropTarget?.topicId === topic.id ? dropTarget.position : null;
+
+    const handleDragOverRow = (e: React.DragEvent<HTMLDivElement>) => {
+      if (!draggingTopicId || draggingTopicId === topic.id) return;
+      const rect = e.currentTarget.getBoundingClientRect();
+      const ratio = rect.height > 0 ? (e.clientY - rect.top) / rect.height : 0.5;
+
+      let candidatePos: 'before' | 'inside' | 'after' = 'inside';
+      if (!isRoot && !isDetachedTop) {
+        if (ratio < 0.28) candidatePos = 'before';
+        else if (ratio > 0.72) candidatePos = 'after';
+        else candidatePos = 'inside';
+      }
+
+      const destParentId = candidatePos === 'inside' ? topic.id : parentId;
+      if (!destParentId || !canMoveTopic(sheet.rootTopic, draggingTopicId, destParentId)) {
+        if (dropTarget?.topicId === topic.id) setDropTarget(null);
+        return;
+      }
+
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      if (dropTarget?.topicId !== topic.id || dropTarget.position !== candidatePos) {
+        setDropTarget({ topicId: topic.id, position: candidatePos });
+      }
+    };
+
+    const handleDropRow = (e: React.DragEvent<HTMLDivElement>) => {
+      e.preventDefault();
+      const srcId = draggingTopicId || e.dataTransfer.getData('text/mindflowy-topic');
+      const targetPos = activeDropPos;
+      clearDragState();
+      if (!srcId || !targetPos || srcId === topic.id) return;
+      const destParentId = targetPos === 'inside' ? topic.id : parentId;
+      if (!destParentId || !canMoveTopic(sheet.rootTopic, srcId, destParentId)) return;
+      moveNode(srcId, topic.id, targetPos);
+    };
 
     return (
       <div
@@ -297,17 +370,82 @@ export const OutlineView: React.FC<OutlineViewProps> = ({ embedded = false }) =>
         style={{ paddingLeft: `${depth * (embedded ? 15 : 22)}px` }}
       >
         <div
+          ref={(el) => {
+            if (el) rowBoxRefs.current.set(topic.id, el);
+            else rowBoxRefs.current.delete(topic.id);
+          }}
           onClick={() => {
             selectTopic(topic.id);
             if (embedded) requestFocusNode(topic.id);
           }}
-          className="wb-row group flex items-center gap-2 px-2 py-1.5 rounded-ctl transition-colors"
-          style={
-            embedded && isSelected
-              ? { background: 'var(--wb-accent-soft)' }
-              : undefined
-          }
+          onDragOver={handleDragOverRow}
+          onDragLeave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+              setDropTarget((cur) => (cur?.topicId === topic.id ? null : cur));
+            }
+          }}
+          onDrop={handleDropRow}
+          className="relative wb-row group flex items-center gap-1.5 px-2 py-1.5 rounded-ctl transition-colors"
+          style={{
+            background:
+              activeDropPos === 'inside' || (embedded && isSelected)
+                ? 'var(--wb-accent-soft)'
+                : undefined,
+            outline: activeDropPos === 'inside' ? '2px solid var(--wb-accent)' : undefined,
+            outlineOffset: activeDropPos === 'inside' ? '-2px' : undefined,
+            opacity: isDragging ? 0.45 : 1
+          }}
         >
+          {activeDropPos === 'before' && (
+            <div
+              className="pointer-events-none absolute left-2 right-2 top-0 h-[2px] rounded-full z-10"
+              style={{ background: 'var(--wb-accent)' }}
+            >
+              <span
+                className="absolute -left-1 -top-[3px] w-2 h-2 rounded-full"
+                style={{ background: 'var(--wb-accent)' }}
+              />
+            </div>
+          )}
+          {activeDropPos === 'after' && (
+            <div
+              className="pointer-events-none absolute left-2 right-2 bottom-0 h-[2px] rounded-full z-10"
+              style={{ background: 'var(--wb-accent)' }}
+            >
+              <span
+                className="absolute -left-1 -top-[3px] w-2 h-2 rounded-full"
+                style={{ background: 'var(--wb-accent)' }}
+              />
+            </div>
+          )}
+
+          {!isRoot ? (
+            <span
+              draggable
+              onDragStart={(e) => {
+                e.stopPropagation();
+                setDraggingTopicId(topic.id);
+                e.dataTransfer.effectAllowed = 'move';
+                e.dataTransfer.setData('text/mindflowy-topic', topic.id);
+                e.dataTransfer.setData('text/plain', topic.title);
+                const rowEl = rowBoxRefs.current.get(topic.id);
+                if (rowEl && e.dataTransfer.setDragImage) {
+                  e.dataTransfer.setDragImage(rowEl, 18, Math.round(rowEl.offsetHeight / 2));
+                }
+              }}
+              onDragEnd={clearDragState}
+              onClick={(e) => e.stopPropagation()}
+              className="w-4 h-5 flex items-center justify-center shrink-0 cursor-grab active:cursor-grabbing opacity-30 group-hover:opacity-80 transition-opacity"
+              style={{ color: 'var(--wb-text-muted)' }}
+              title={t('outline.dragHandleHint')}
+              aria-label={t('outline.dragHandleHint')}
+            >
+              <GripVertical size={13} />
+            </span>
+          ) : (
+            <span className="w-4 h-5 shrink-0" />
+          )}
+
           {hasChildren && !isRoot ? (
             <button
               onClick={() => toggleFold(topic.id)}
@@ -443,7 +581,7 @@ export const OutlineView: React.FC<OutlineViewProps> = ({ embedded = false }) =>
           </div>
         )}
 
-        {!topic.folded && children.map((c) => renderNode(c, depth + 1))}
+        {!topic.folded && children.map((c) => renderNode(c, depth + 1, topic.id, false))}
       </div>
     );
   };
@@ -536,6 +674,29 @@ export const OutlineView: React.FC<OutlineViewProps> = ({ embedded = false }) =>
                 <ChevronsDownUp size={14} />
                 <span>{t('outline.foldAll')}</span>
               </button>
+              <div
+                className="inline-flex items-center rounded-ctl border p-0.5 gap-0.5"
+                style={{ borderColor: 'var(--wb-border)', background: 'var(--wb-well)' }}
+              >
+                {([1, 2, 3, 4, 5] as const).map((level) => (
+                  <button
+                    key={level}
+                    type="button"
+                    onClick={() => {
+                      foldToLevel(level);
+                      showToast(t('toasts.foldedToLevel', { level }));
+                    }}
+                    className="wb-btn h-6 px-1.5 rounded-chip text-[11.5px] font-semibold"
+                    style={{ color: 'var(--wb-text-secondary)' }}
+                    title={t('outline.foldLevelTooltip', {
+                      level,
+                      shortcut: fmtKey(`Mod+Alt+${level}`)
+                    })}
+                  >
+                    {t('outline.foldLevelBtn', { level })}
+                  </button>
+                ))}
+              </div>
               <button
                 onClick={() => {
                   const md = exportToMarkdown(workbook, { mode: 'heading' }, sheet);
@@ -550,7 +711,7 @@ export const OutlineView: React.FC<OutlineViewProps> = ({ embedded = false }) =>
             </div>
           </div>
 
-          <div className="space-y-0.5">{renderNode(sheet.rootTopic, 0)}</div>
+          <div className="space-y-0.5">{renderNode(sheet.rootTopic, 0, null, false)}</div>
 
           {detachedTopics.length > 0 && (
             <div className="mt-6 pt-4 border-t" style={{ borderColor: 'var(--wb-border)' }}>
@@ -562,7 +723,7 @@ export const OutlineView: React.FC<OutlineViewProps> = ({ embedded = false }) =>
                 <span>{t('outline.floatingTopics', { count: detachedTopics.length })}</span>
               </div>
               <div className="space-y-0.5">
-                {detachedTopics.map((dt) => renderNode(dt, 1))}
+                {detachedTopics.map((dt) => renderNode(dt, 1, sheet.rootTopic.id, true))}
               </div>
             </div>
           )}
