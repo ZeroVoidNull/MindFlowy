@@ -3,7 +3,14 @@ import { resolveSheetTheme } from '../../themes/styleResolver';
 import { buildBoundaryPath } from '../boundaryLayout';
 import type { MeasuredTopicBox } from '../measure';
 import { buildSummaryBracePath } from '../summaryLayout';
-import { createLayoutNode, type LayoutBuildContext, type LayoutCommitContext, type SubtreeLayout } from './types';
+import {
+  createLayoutNode,
+  resolveDensityFactors,
+  scaleGap,
+  type LayoutBuildContext,
+  type LayoutCommitContext,
+  type SubtreeLayout
+} from './types';
 
 function buildCurlyBracePath(xLeft: number, xRight: number, yTop: number, yBottom: number, yMid: number): string {
   const xMid = (xLeft + xRight) / 2;
@@ -31,8 +38,9 @@ export function layoutBraceMapSubtree(
   ctx: LayoutBuildContext
 ): SubtreeLayout {
   const children = topic.folded ? [] : topic.children?.attached || [];
-  const braceGap = 38;
-  const vGap = depth === 0 ? 18 : 11;
+  const { hScale, vScale } = resolveDensityFactors(ctx.sheet.layoutDensity);
+  const braceGap = scaleGap(38, hScale, 20);
+  const vGap = scaleGap(depth === 0 ? 18 : 11, vScale);
 
   const childTrees: SubtreeLayout[] = children.map((child, idx) => {
     const bIdx = depth === 0 ? idx : branchIndex;

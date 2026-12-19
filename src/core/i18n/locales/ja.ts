@@ -338,6 +338,9 @@ export const ja: Record<TranslationKey, string> = {
   'styleTab.customColor': 'カスタムカラー',
   'styleTab.typography': '文字スタイル',
   'styleTab.textColor': '文字色',
+  'styleTab.maxWidth': '最大折り返し幅',
+  'styleTab.maxWidthAuto': '自動 (220px)',
+  'styleTab.maxWidthReset': 'リセット',
   'styleTab.borderStyle': '枠線',
   'styleTab.borderNone': 'なし',
   'styleTab.borderThin': '細',
@@ -1178,6 +1181,10 @@ export const ja: Record<TranslationKey, string> = {
   'mapTab.numberingDecimal': '1.1.1 数字',
   'mapTab.numberingRoman': 'I.A.1 ローマ',
   'mapTab.numberingAlpha': 'A.a.1 英字',
+  'mapTab.layoutDensity': 'レイアウト密度',
+  'mapTab.densityCompact': 'コンパクト',
+  'mapTab.densityNormal': '標準',
+  'mapTab.densityRelaxed': 'ゆったり',
   'mapTab.customTheme': 'カスタムテーマ',
 
   'themeEditor.title': 'カスタムテーマエディタ',
@@ -1222,6 +1229,7 @@ export const ja: Record<TranslationKey, string> = {
   'titlebar.filterTooltip': 'マルチフィルタ・スポットライト ({shortcut})',
   'inspector.task': 'タスク',
   'canvas.taskHint': 'タスク進捗 {progress}%（クリックで詳細編集）',
+  'canvas.resizeWidthHint': 'ドラッグでノードの折り返し幅を調整 · ダブルクリックで自動幅に戻す',
 
   'task.statusTodo': '未着手',
   'task.statusInProgress': '進行中',

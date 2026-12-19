@@ -1,11 +1,12 @@
 import React from 'react';
 import { Moon, Palette, Plus, SlidersHorizontal } from 'lucide-react';
 import { getLocalizedStructureName, getLocalizedThemeMeta, useI18n } from '../../core/i18n';
-import type { LineStyle, NumberingFormat, StructureType } from '../../core/model/types';
+import type { LayoutDensity, LineStyle, NumberingFormat, StructureType } from '../../core/model/types';
 import { getAllThemes } from '../../core/themes/presets';
 import { useUIStore } from '../../store/useUIStore';
 import { getActiveSheetFromWorkbook, useWorkbookStore } from '../../store/useWorkbookStore';
 import { CollapsibleSection } from '../common/CollapsibleSection';
+import { FluidSegmentedControl } from '../common/FluidSegmentedControl';
 import { SelectControl } from '../common/SelectControl';
 import { StructureMiniSvg } from '../common/StructureMiniSvg';
 import { SwitchControl } from '../common/SwitchControl';
@@ -155,6 +156,21 @@ export const MapTab: React.FC = () => {
                 { value: 'decimal', label: t('mapTab.numberingDecimal') },
                 { value: 'roman', label: t('mapTab.numberingRoman') },
                 { value: 'alpha', label: t('mapTab.numberingAlpha') }
+              ]}
+            />
+          </div>
+          <div className="space-y-2 pt-2.5 border-t" style={{ borderColor: 'var(--wb-border)' }}>
+            <div className="font-medium">{t('mapTab.layoutDensity')}</div>
+            <FluidSegmentedControl<LayoutDensity>
+              variant="rounded"
+              size="xs"
+              fullWidth
+              value={sheet.layoutDensity || 'normal'}
+              onChange={(val) => setSheetConfig({ layoutDensity: val })}
+              options={[
+                { id: 'compact', label: t('mapTab.densityCompact') },
+                { id: 'normal', label: t('mapTab.densityNormal') },
+                { id: 'relaxed', label: t('mapTab.densityRelaxed') }
               ]}
             />
           </div>

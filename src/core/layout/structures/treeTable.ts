@@ -1,6 +1,13 @@
 import type { Topic } from '../../model/types';
 import type { MeasuredTopicBox } from '../measure';
-import { createLayoutNode, type LayoutBuildContext, type LayoutCommitContext, type SubtreeLayout } from './types';
+import {
+  createLayoutNode,
+  resolveDensityFactors,
+  scaleGap,
+  type LayoutBuildContext,
+  type LayoutCommitContext,
+  type SubtreeLayout
+} from './types';
 
 /**
  * Tree Table (`tree-table`) layout — XMind signature commercial matrix/columnar structure.
@@ -15,8 +22,9 @@ export function layoutTreeTableSubtree(
   ctx: LayoutBuildContext
 ): SubtreeLayout {
   const children = topic.folded ? [] : topic.children?.attached || [];
-  const colGap = 16;
-  const headerGap = 26;
+  const { hScale, vScale } = resolveDensityFactors(ctx.sheet.layoutDensity);
+  const colGap = scaleGap(16, hScale);
+  const headerGap = scaleGap(26, vScale);
 
   // Each column uses vertical tree-right layout for deep rows
   const colTrees: SubtreeLayout[] = children.map((child, idx) => {

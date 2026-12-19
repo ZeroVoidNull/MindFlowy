@@ -3,7 +3,15 @@ import { resolveSheetTheme } from '../../themes/styleResolver';
 import { buildBoundaryPath } from '../boundaryLayout';
 import { buildVerticalEdgePath } from '../edgeRouter';
 import type { MeasuredTopicBox } from '../measure';
-import { createLayoutNode, type AbsBounds, type LayoutBuildContext, type LayoutCommitContext, type SubtreeLayout } from './types';
+import {
+  createLayoutNode,
+  resolveDensityFactors,
+  scaleGap,
+  type AbsBounds,
+  type LayoutBuildContext,
+  type LayoutCommitContext,
+  type SubtreeLayout
+} from './types';
 
 export function layoutOrgChartSubtree(
   topic: Topic,
@@ -20,8 +28,9 @@ export function layoutOrgChartSubtree(
   );
 
   const bnds = topic.boundaries || [];
-  const hGap = 24;
-  const vGap = 52;
+  const { hScale, vScale } = resolveDensityFactors(ctx.sheet.layoutDensity);
+  const hGap = scaleGap(24, hScale);
+  const vGap = scaleGap(52, vScale);
 
   let totalChildrenW = 0;
   const childCenterXOffsets: number[] = [];

@@ -110,6 +110,9 @@ export async function exportToXMind(
       if (topic.style.fontWeight) props['fo:font-weight'] = topic.style.fontWeight;
       if (topic.style.fontStyle) props['fo:font-style'] = topic.style.fontStyle;
       if (topic.style.lineColor) props['line-color'] = topic.style.lineColor;
+      if (topic.style.maxWidth !== undefined && Number.isFinite(topic.style.maxWidth)) {
+        props['mindflowy:max-width'] = `${Math.round(topic.style.maxWidth)}px`;
+      }
       if (topic.style.shape) {
         const sMap: Record<string, string> = {
           'rounded-rect': 'org.xmind.topicShape.roundedRect',
@@ -185,7 +188,8 @@ export async function exportToXMind(
       rainbowBranches: sheet.rainbowBranches,
       taperedLines: sheet.taperedLines,
       sketchMode: sheet.sketchMode,
-      autoNumbering: sheet.autoNumbering
+      autoNumbering: sheet.autoNumbering,
+      layoutDensity: sheet.layoutDensity
     };
     return {
       id: sheet.id,

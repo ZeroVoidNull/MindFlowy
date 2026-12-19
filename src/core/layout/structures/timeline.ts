@@ -1,6 +1,13 @@
 import type { Topic } from '../../model/types';
 import type { MeasuredTopicBox } from '../measure';
-import { createLayoutNode, type LayoutBuildContext, type LayoutCommitContext, type SubtreeLayout } from './types';
+import {
+  createLayoutNode,
+  resolveDensityFactors,
+  scaleGap,
+  type LayoutBuildContext,
+  type LayoutCommitContext,
+  type SubtreeLayout
+} from './types';
 
 export function layoutTimelineSubtree(
   topic: Topic,
@@ -10,8 +17,9 @@ export function layoutTimelineSubtree(
   ctx: LayoutBuildContext
 ): SubtreeLayout {
   const children = topic.folded ? [] : topic.children?.attached || [];
-  const hGap = 36;
-  const stemHeight = 42;
+  const { hScale, vScale } = resolveDensityFactors(ctx.sheet.layoutDensity);
+  const hGap = scaleGap(36, hScale);
+  const stemHeight = scaleGap(42, vScale);
 
   interface MilestoneCol {
     dirY: -1 | 1;
@@ -21,7 +29,7 @@ export function layoutTimelineSubtree(
   }
 
   const cols: MilestoneCol[] = [];
-  let curX = box.width / 2 + 54;
+  let curX = box.width / 2 + scaleGap(54, hScale);
 
   for (let i = 0; i < children.length; i++) {
     const child = children[i];

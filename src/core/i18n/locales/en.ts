@@ -338,6 +338,9 @@ export const en: Record<TranslationKey, string> = {
   'styleTab.customColor': 'Custom Color',
   'styleTab.typography': 'Typography',
   'styleTab.textColor': 'Text Color',
+  'styleTab.maxWidth': 'Max Wrap Width',
+  'styleTab.maxWidthAuto': 'Auto (220px)',
+  'styleTab.maxWidthReset': 'Reset',
   'styleTab.borderStyle': 'Border',
   'styleTab.borderNone': 'None',
   'styleTab.borderThin': 'Thin',
@@ -1178,6 +1181,10 @@ export const en: Record<TranslationKey, string> = {
   'mapTab.numberingDecimal': '1.1.1 Decimal',
   'mapTab.numberingRoman': 'I.A.1 Roman',
   'mapTab.numberingAlpha': 'A.a.1 Alpha',
+  'mapTab.layoutDensity': 'Layout Density',
+  'mapTab.densityCompact': 'Compact',
+  'mapTab.densityNormal': 'Normal',
+  'mapTab.densityRelaxed': 'Relaxed',
   'mapTab.customTheme': 'Custom Theme',
 
   'themeEditor.title': 'Custom Theme Editor',
@@ -1222,6 +1229,7 @@ export const en: Record<TranslationKey, string> = {
   'titlebar.filterTooltip': 'Multi-facet Filter & Spotlight ({shortcut})',
   'inspector.task': 'Task',
   'canvas.taskHint': 'Task progress {progress}% (click to inspect)',
+  'canvas.resizeWidthHint': 'Drag to adjust node wrap width · Double-click to reset',
 
   'task.statusTodo': 'To Do',
   'task.statusInProgress': 'In Progress',

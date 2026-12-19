@@ -324,6 +324,7 @@ interface WorkbookState {
         | 'taperedLines'
         | 'sketchMode'
         | 'autoNumbering'
+        | 'layoutDensity'
         | 'backgroundColor'
       >
     >

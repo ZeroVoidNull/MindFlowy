@@ -2,7 +2,15 @@ import type { StructureType, Topic } from '../../model/types';
 import { resolveSheetTheme } from '../../themes/styleResolver';
 import { buildBoundaryPath } from '../boundaryLayout';
 import type { MeasuredTopicBox } from '../measure';
-import { createLayoutNode, type AbsBounds, type LayoutBuildContext, type LayoutCommitContext, type SubtreeLayout } from './types';
+import {
+  createLayoutNode,
+  resolveDensityFactors,
+  scaleGap,
+  type AbsBounds,
+  type LayoutBuildContext,
+  type LayoutCommitContext,
+  type SubtreeLayout
+} from './types';
 
 export function layoutTreeChartSubtree(
   topic: Topic,
@@ -18,10 +26,11 @@ export function layoutTreeChartSubtree(
   );
 
   const bnds = topic.boundaries || [];
-  const vGap = 14;
-  const indentX = -box.width / 2 + 34;
+  const { hScale, vScale } = resolveDensityFactors(ctx.sheet.layoutDensity);
+  const vGap = scaleGap(14, vScale);
+  const indentX = -box.width / 2 + scaleGap(34, hScale, 18);
 
-  let curY = box.height / 2 + 16;
+  let curY = box.height / 2 + scaleGap(16, vScale);
   const placedChildren: Array<{ cx: number; cy: number; tree: SubtreeLayout }> = [];
 
   for (let i = 0; i < childTrees.length; i++) {

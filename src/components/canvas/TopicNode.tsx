@@ -1,6 +1,10 @@
 import React, { useState } from 'react';
 import { getLocalizedMarkerName, useI18n } from '../../core/i18n';
 import {
+  clampNodeMaxWidth,
+  MIN_NODE_MAX_WIDTH
+} from '../../core/layout/measure';
+import {
   sketchDiamondStrokePath,
   sketchEllipseStrokePath,
   sketchRectStrokePath,
@@ -39,6 +43,7 @@ interface Props {
   onTaskClick?: (e: React.MouseEvent, topicId: string) => void;
   onFileDropOnNode: (e: React.DragEvent, topicId: string) => void;
   onResizeImage?: (topicId: string, width: number, height: number) => void;
+  onResizeMaxWidth?: (topicId: string, maxWidth: number | undefined) => void;
 }
 
 export const TopicNode: React.FC<Props> = React.memo(
@@ -70,10 +75,12 @@ export const TopicNode: React.FC<Props> = React.memo(
     onEquationClick,
     onTaskClick,
     onFileDropOnNode,
-    onResizeImage
+    onResizeImage,
+    onResizeMaxWidth
   }) => {
     const { locale, t } = useI18n();
     const [imgDragSize, setImgDragSize] = useState<{ w: number; h: number } | null>(null);
+    const [widthDragPx, setWidthDragPx] = useState<number | null>(null);
 
     const left = node.x - node.width / 2;
     const top = node.y - node.height / 2;
@@ -246,6 +253,63 @@ export const TopicNode: React.FC<Props> = React.memo(
 
     const dispImgW = imgDragSize ? imgDragSize.w : node.imageRect?.w || 0;
     const dispImgH = imgDragSize ? imgDragSize.h : node.imageRect?.h || 0;
+
+    const resizeHandleOnLeft = node.side === -1;
+    const resizeHandleX = resizeHandleOnLeft ? left - 4 : left + node.width + 4;
+    const hasHorizontalFoldOnResizeEdge =
+      showFoldBadge &&
+      foldY === node.y &&
+      (resizeHandleOnLeft ? foldX < node.x : foldX > node.x);
+    const resizeHandleY = hasHorizontalFoldOnResizeEdge
+      ? top + node.height - 2
+      : node.y;
+
+    const startWidthResize = (e: React.MouseEvent) => {
+      if (e.button !== 0 || !onResizeMaxWidth) return;
+      e.stopPropagation();
+      e.preventDefault();
+      const startX = e.clientX;
+      const startBaseMaxW =
+        st.maxWidth !== undefined
+          ? clampNodeMaxWidth(st.maxWidth)
+          : clampNodeMaxWidth(Math.max(MIN_NODE_MAX_WIDTH, node.textWidth));
+      const dirSign = resizeHandleOnLeft ? -1 : 1;
+      const deltaFactor = node.depth === 0 ? 2 : 1;
+      let latestW = startBaseMaxW;
+      let moved = false;
+
+      const onMove = (ev: MouseEvent) => {
+        const dx = ((ev.clientX - startX) / Math.max(0.2, scale)) * dirSign;
+        if (Math.abs(ev.clientX - startX) > 2) moved = true;
+        latestW = clampNodeMaxWidth(startBaseMaxW + dx * deltaFactor);
+        setWidthDragPx(latestW);
+      };
+      const onUp = () => {
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+        setWidthDragPx(null);
+        if (moved && latestW !== st.maxWidth) {
+          onResizeMaxWidth(node.id, latestW);
+        }
+      };
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+    };
+
+    const widthPreviewBox =
+      widthDragPx !== null
+        ? (() => {
+            const chromeW = Math.max(st.paddingX * 2, node.width - node.textWidth);
+            const nextBoxW = chromeW + widthDragPx;
+            const previewLeft =
+              node.depth === 0
+                ? node.x - nextBoxW / 2
+                : resizeHandleOnLeft
+                  ? left + node.width - nextBoxW
+                  : left;
+            return { x: previewLeft, width: nextBoxW };
+          })()
+        : null;
 
     return (
       <g
@@ -666,6 +730,71 @@ export const TopicNode: React.FC<Props> = React.memo(
             >
               {node.topic.folded ? String(node.foldedCount) : '−'}
             </text>
+          </g>
+        )}
+
+        {/* Live Max-Width Drag Preview Frame & Readout */}
+        {widthPreviewBox && widthDragPx !== null && (
+          <g pointerEvents="none">
+            <rect
+              x={widthPreviewBox.x - 2}
+              y={top - 2}
+              width={widthPreviewBox.width + 4}
+              height={node.height + 4}
+              rx={rx + 2}
+              fill="none"
+              stroke={isDarkCanvas ? '#0a84ff' : '#007aff'}
+              strokeWidth={1.5}
+              strokeDasharray="4 3"
+            />
+            <g transform={`translate(${widthPreviewBox.x + widthPreviewBox.width / 2}, ${top - 16})`}>
+              <rect
+                x={-26}
+                y={-10}
+                width={52}
+                height={18}
+                rx={9}
+                fill={isDarkCanvas ? '#0a84ff' : '#007aff'}
+              />
+              <text
+                y={2.5}
+                textAnchor="middle"
+                fill="#ffffff"
+                fontSize={10}
+                fontWeight={600}
+                fontFamily="-apple-system, BlinkMacSystemFont, sans-serif"
+              >
+                {widthDragPx}px
+              </text>
+            </g>
+          </g>
+        )}
+
+        {/* Node Max-Width Drag Handle (selected node only) */}
+        {isSelected && !isEditing && onResizeMaxWidth && (
+          <g
+            data-width-resize-handle={node.id}
+            transform={`translate(${resizeHandleX}, ${resizeHandleY})`}
+            onMouseDown={startWidthResize}
+            onClick={(e) => e.stopPropagation()}
+            onDoubleClick={(e) => {
+              e.stopPropagation();
+              onResizeMaxWidth(node.id, undefined);
+            }}
+            style={{ cursor: 'ew-resize' }}
+          >
+            <title>{t('canvas.resizeWidthHint')}</title>
+            <rect x={-6} y={-10} width={12} height={20} fill="transparent" />
+            <rect
+              x={-2.5}
+              y={-7}
+              width={5}
+              height={14}
+              rx={2.5}
+              fill={isDarkCanvas ? '#0a84ff' : '#007aff'}
+              stroke={isDarkCanvas ? '#111318' : '#ffffff'}
+              strokeWidth={1.3}
+            />
           </g>
         )}
       </g>
