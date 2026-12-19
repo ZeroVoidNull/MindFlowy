@@ -1764,7 +1764,37 @@ export const zhCN = {
   'mapTab.displayOptions': '画布与显示选项',
   'task.scheduleSection': '时间排期',
   'task.assignmentSection': '负责人与优先级',
-  'toasts.lineOverridesCleared': '已统一 {count} 个节点的连线样式为全局'
+  'toasts.lineOverridesCleared': '已统一 {count} 个节点的连线样式为全局',
+
+  // Level fold, batch task edit, floating align & UI drag-and-drop
+  'mutations.foldToLevel': '折叠至第 {level} 级',
+  'mutations.alignFloating': '对齐自由主题',
+  'mutations.reorderSheet': '调整画布顺序',
+  'shortcuts.foldToLevel': '展开至第 1–5 级',
+  'contextMenu.foldToLevel': '展开至第 {level} 级',
+  'contextMenu.groupAlignFloating': '对齐与分布',
+  'contextMenu.alignLeft': '左对齐',
+  'contextMenu.alignCenterX': '水平居中',
+  'contextMenu.alignRight': '右对齐',
+  'contextMenu.alignTop': '顶对齐',
+  'contextMenu.alignCenterY': '垂直居中',
+  'contextMenu.alignBottom': '底对齐',
+  'contextMenu.distributeH': '水平等距分布',
+  'contextMenu.distributeV': '垂直等距分布',
+  'palette.cmdFoldLevelDesc': '展开前 {level} 级节点并折叠更深层级',
+  'outline.foldLevelBtn': 'L{level}',
+  'outline.foldLevelTooltip': '展开至第 {level} 级 ({shortcut})',
+  'outline.dragHandleHint': '拖拽调整层级与顺序',
+  'task.multiSelected': '已选中 {count} 个主题',
+  'task.multiEditHint': '修改将批量应用至全部已选主题',
+  'task.mixedValue': '混合值',
+  'task.clearAllTasks': '清除全部已选主题的任务',
+  'sheets.dragReorderHint': '双击重命名，拖拽调整画布顺序',
+  'sidebar.workspaceRoot': '工作区根目录',
+  'sidebar.dropToRootHint': '拖放到此处移至根目录',
+  'toasts.foldedToLevel': '已展开至第 {level} 级',
+  'toasts.floatingAligned': '已对齐 {count} 个自由主题',
+  'toasts.movedEntry': '已将「{name}」移至 {dest}'
 } as const;
 
 export type TranslationKey = keyof typeof zhCN;

@@ -28,6 +28,7 @@ const SHORTCUT_DEFS: Array<[TranslationKey, TranslationKey | null, string | null
   ['shortcuts.reorder', null, 'Alt+↑ / Alt+↓'],
   ['shortcuts.delete', null, 'DeleteKey'],
   ['shortcuts.fold', null, '/'],
+  ['shortcuts.foldToLevel', null, 'Mod+Alt+1–5'],
   ['shortcuts.navigate', null, '↑ ↓ ← →'],
   ['shortcuts.boundary', null, 'Mod+B'],
   ['shortcuts.summary', null, 'Mod+]'],

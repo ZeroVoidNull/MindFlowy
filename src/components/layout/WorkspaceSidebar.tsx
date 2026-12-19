@@ -198,6 +198,8 @@ export const WorkspaceSidebar: React.FC = () => {
   const [renameDraft, setRenameDraft] = useState('');
   const [confirmDeletePath, setConfirmDeletePath] = useState<string | null>(null);
   const [recentsOpen, setRecentsOpen] = useState(true);
+  const [draggingEntry, setDraggingEntry] = useState<WorkspaceEntry | null>(null);
+  const [dropFolderRelPath, setDropFolderRelPath] = useState<string | null>(null);
 
   const q = searchQuery.trim().toLowerCase();
 
@@ -279,6 +281,78 @@ export const WorkspaceSidebar: React.FC = () => {
     }
   };
 
+  const canDropEntryIntoFolder = (
+    source: WorkspaceEntry | null,
+    targetFolderRelPath: string
+  ): boolean => {
+    if (!source || isReadOnlySpace) return false;
+    const normSrcRel = source.relPath.replace(/\\/g, '/');
+    const normTarget = targetFolderRelPath.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+    const srcParent = normSrcRel.includes('/')
+      ? normSrcRel.split('/').slice(0, -1).join('/')
+      : '';
+    if (srcParent === normTarget) return false;
+    if (source.kind === 'directory') {
+      if (normTarget === normSrcRel || normTarget.startsWith(`${normSrcRel}/`)) {
+        return false;
+      }
+    }
+    return true;
+  };
+
+  const clearFileDragState = () => {
+    setDraggingEntry(null);
+    setDropFolderRelPath(null);
+  };
+
+  const handleMoveEntryToFolder = async (
+    source: WorkspaceEntry,
+    targetFolderRelPath: string
+  ) => {
+    clearFileDragState();
+    if (!canDropEntryIntoFolder(source, targetFolderRelPath)) return;
+    const normTarget = targetFolderRelPath.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+    const targetArg = normTarget ? `${normTarget}/${source.name}` : `/${source.name}`;
+    const res = await renameEntry(source.path, targetArg);
+    if (!res) return;
+
+    showToast(
+      t('toasts.movedEntry', {
+        name: source.name,
+        dest: normTarget || t('sidebar.workspaceRoot')
+      })
+    );
+
+    if (normTarget && !expandedFolders[normTarget]) {
+      toggleFolderExpanded(normTarget);
+    }
+
+    // Keep open document filePath in sync when the open file or its ancestor folder moved
+    if (source.kind === 'file') {
+      if (currentFilePath === source.path || currentFilePath === source.relPath) {
+        useWorkbookStore.setState((s) => ({
+          workbook: { ...s.workbook, filePath: res.newPath }
+        }));
+      }
+    } else {
+      const normalizedCur = currentFilePath.replace(/\\/g, '/');
+      const normalizedOldPath = source.path.replace(/\\/g, '/');
+      const normalizedOldRel = source.relPath.replace(/\\/g, '/');
+      const normalizedNewPath = res.newPath.replace(/\\/g, '/');
+      if (normalizedCur.startsWith(`${normalizedOldPath}/`)) {
+        const suffix = normalizedCur.slice(normalizedOldPath.length);
+        useWorkbookStore.setState((s) => ({
+          workbook: { ...s.workbook, filePath: `${normalizedNewPath}${suffix}` }
+        }));
+      } else if (normalizedCur.startsWith(`${normalizedOldRel}/`)) {
+        const suffix = normalizedCur.slice(normalizedOldRel.length);
+        useWorkbookStore.setState((s) => ({
+          workbook: { ...s.workbook, filePath: `${normalizedNewPath}${suffix}` }
+        }));
+      }
+    }
+  };
+
   const renderTreeNode = (node: TreeNode, depth: number): React.ReactNode => {
     const { entry, children } = node;
     const isDir = entry.kind === 'directory';
@@ -291,23 +365,67 @@ export const WorkspaceSidebar: React.FC = () => {
     const isRenaming = renamingPath === entry.path;
     const isConfirmingDelete = confirmDeletePath === entry.path;
     const fileMeta = !isDir ? formatFileMeta(entry, localeMeta.dateLocale) : '';
+    const canDragEntry = !isReadOnlySpace && !isRenaming && !isConfirmingDelete;
+    const isDraggingThis = draggingEntry?.path === entry.path;
+    const isDropTargetDir = isDir && dropFolderRelPath === entry.relPath;
 
     return (
       <div key={entry.path} className="select-none">
         <div
+          draggable={canDragEntry}
+          onDragStart={(e) => {
+            if (!canDragEntry) return;
+            e.stopPropagation();
+            setDraggingEntry(entry);
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/mindflowy-workspace-entry', entry.path);
+            e.dataTransfer.setData('text/plain', entry.relPath);
+          }}
+          onDragEnd={clearFileDragState}
+          onDragOver={(e) => {
+            if (!isDir) return;
+            if (!canDropEntryIntoFolder(draggingEntry, entry.relPath)) {
+              e.stopPropagation();
+              if (dropFolderRelPath !== null) {
+                setDropFolderRelPath(null);
+              }
+              return;
+            }
+            e.preventDefault();
+            e.stopPropagation();
+            e.dataTransfer.dropEffect = 'move';
+            if (dropFolderRelPath !== entry.relPath) {
+              setDropFolderRelPath(entry.relPath);
+            }
+          }}
+          onDragLeave={(e) => {
+            if (!isDir) return;
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+              setDropFolderRelPath((cur) => (cur === entry.relPath ? null : cur));
+            }
+          }}
+          onDrop={(e) => {
+            if (!isDir || !draggingEntry) return;
+            e.preventDefault();
+            e.stopPropagation();
+            void handleMoveEntryToFolder(draggingEntry, entry.relPath);
+          }}
           className={`group wb-row flex items-center justify-between gap-2 px-2.5 rounded-ctl text-[13.5px] cursor-pointer ${
             isDir ? 'py-2' : 'py-2.5'
           }`}
           style={{
             paddingLeft: `${10 + depth * 14}px`,
             background:
-              isActiveFile || isActiveFolder
+              isDropTargetDir || isActiveFile || isActiveFolder
                 ? 'var(--wb-accent-soft)'
                 : 'transparent',
             color:
-              isActiveFile || isActiveFolder
+              isDropTargetDir || isActiveFile || isActiveFolder
                 ? 'var(--wb-accent)'
-                : 'var(--wb-text)'
+                : 'var(--wb-text)',
+            outline: isDropTargetDir ? '1.5px dashed var(--wb-accent)' : undefined,
+            outlineOffset: isDropTargetDir ? '-1.5px' : undefined,
+            opacity: isDraggingThis ? 0.45 : 1
           }}
           onClick={() => {
             if (isRenaming || isConfirmingDelete) return;
@@ -914,16 +1032,46 @@ export const WorkspaceSidebar: React.FC = () => {
         )}
 
         {/* Workspace Files & Folders */}
-        <div className="space-y-1">
+        <div
+          className="space-y-1 rounded-ctl transition-colors"
+          onDragOver={(e) => {
+            if (!canDropEntryIntoFolder(draggingEntry, '')) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'move';
+            if (dropFolderRelPath !== '') {
+              setDropFolderRelPath('');
+            }
+          }}
+          onDragLeave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+              setDropFolderRelPath((cur) => (cur === '' ? null : cur));
+            }
+          }}
+          onDrop={(e) => {
+            if (!draggingEntry || !canDropEntryIntoFolder(draggingEntry, '')) return;
+            e.preventDefault();
+            void handleMoveEntryToFolder(draggingEntry, '');
+          }}
+          style={
+            dropFolderRelPath === ''
+              ? {
+                  background: 'var(--wb-accent-soft)',
+                  outline: '1.5px dashed var(--wb-accent)',
+                  outlineOffset: '2px'
+                }
+              : undefined
+          }
+        >
           <div
             className="px-2 py-1 text-[12px] font-semibold flex items-center justify-between"
-            style={{ color: 'var(--wb-text-muted)' }}
+            style={{ color: dropFolderRelPath === '' ? 'var(--wb-accent)' : 'var(--wb-text-muted)' }}
           >
             <span className="flex items-center gap-1.5 truncate">
               <Folder size={13} className="shrink-0" />
               <span className="truncate">
-                {t('sidebar.directory')}
-                {activeFolderRelPath ? ` · ${activeFolderRelPath}` : ''}
+                {dropFolderRelPath === ''
+                  ? t('sidebar.dropToRootHint')
+                  : `${t('sidebar.directory')}${activeFolderRelPath ? ` · ${activeFolderRelPath}` : ''}`}
               </span>
             </span>
             {activeFolderRelPath && (

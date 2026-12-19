@@ -334,7 +334,9 @@ export async function renameMindmapEntry(
   const oldSegments = sanitizeRelativeSegments(oldRelPath);
   const parentRel = oldSegments.slice(0, -1).join('/');
   let candidateRel = newNameOrRelPath.trim().replace(/\\/g, '/');
-  if (!candidateRel.includes('/') && parentRel) {
+  if (candidateRel.startsWith('/')) {
+    candidateRel = candidateRel.replace(/^\/+/, '');
+  } else if (!candidateRel.includes('/') && parentRel) {
     candidateRel = `${parentRel}/${candidateRel}`;
   }
   if (!isDir) {
@@ -349,8 +351,20 @@ export async function renameMindmapEntry(
     allowDirectory: isDir,
     spaceId
   });
-  await mkdir(path.dirname(newTarget), { recursive: true });
-  await rename(oldTarget, newTarget);
+  if (isDir && newTarget.startsWith(oldTarget + path.sep)) {
+    throw new InvalidPathError('不能将文件夹移动到自身子目录');
+  }
+  if (newTarget !== oldTarget) {
+    try {
+      await stat(newTarget);
+      throw new InvalidPathError('目标路径已存在同名文件或目录');
+    } catch (err) {
+      if (err instanceof InvalidPathError) throw err;
+      if ((err as NodeJS.ErrnoException)?.code !== 'ENOENT') throw err;
+    }
+    await mkdir(path.dirname(newTarget), { recursive: true });
+    await rename(oldTarget, newTarget);
+  }
   const baseDir = path.resolve(resolveSpaceRoot(dataDir, spaceId), 'mindmaps');
   const newRel = path.relative(baseDir, newTarget).replace(/\\/g, '/');
   return {

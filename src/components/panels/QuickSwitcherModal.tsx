@@ -124,6 +124,7 @@ export const QuickSwitcherModal: React.FC = () => {
   const closeCurrentDocument = useWorkbookStore((s) => s.closeCurrentDocument);
   const openWorkspaceFile = useWorkbookStore((s) => s.openWorkspaceFile);
   const foldAll = useWorkbookStore((s) => s.foldAll);
+  const foldToLevel = useWorkbookStore((s) => s.foldToLevel);
   const setSheetConfig = useWorkbookStore((s) => s.setSheetConfig);
   const setTopicStructure = useWorkbookStore((s) => s.setTopicStructure);
   const copyTopicStyle = useWorkbookStore((s) => s.copyTopicStyle);
@@ -398,6 +399,20 @@ export const QuickSwitcherModal: React.FC = () => {
           keywords: 'collapse fold all 折叠 全部',
           onSelect: () => runCmd(() => foldAll(true))
         },
+        ...([1, 2, 3, 4, 5] as const).map((level) => ({
+          id: `cmd:fold-level-${level}`,
+          title: t('contextMenu.foldToLevel', { level }),
+          subtitle: t('palette.cmdFoldLevelDesc', { level }),
+          badge: fmtKey(`Mod+Alt+${level}`),
+          kind: 'command' as const,
+          icon: <ListTree size={15} className="shrink-0 opacity-80" />,
+          keywords: `collapse fold unfold expand level depth ${level} l${level} 折叠 展开 层级 第${level}级`,
+          onSelect: () =>
+            runCmd(() => {
+              foldToLevel(level);
+              showToast(t('toasts.foldedToLevel', { level }));
+            })
+        })),
         {
           id: 'cmd:ai-generate',
           title: t('toolbar.aiGenerate'),
@@ -632,6 +647,7 @@ export const QuickSwitcherModal: React.FC = () => {
     entries,
     favoritePaths,
     foldAll,
+    foldToLevel,
     hasOpenDocument,
     loadWorkbook,
     locale,
