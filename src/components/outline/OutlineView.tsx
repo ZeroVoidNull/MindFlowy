@@ -19,7 +19,10 @@ import { exportToMarkdown } from '../../core/io/markdownIO';
 import { mergeMarkerGroups } from '../../core/markers/customMarkerStore';
 import { getMarkerRenderInfo } from '../../core/markers/markerSvg';
 import type { CustomMarkerDef, Topic } from '../../core/model/types';
-import { computeLayoutInsets } from '../../core/ui/panelLayout';
+import {
+  computeLayoutInsets,
+  getOutlineIndentMetrics
+} from '../../core/ui/panelLayout';
 import { formatShortcutLabel, isPrimaryModKey } from '../../hooks/useKeyboardShortcuts';
 import { useWindowWidth } from '../../hooks/useWindowWidth';
 import { useMarkerStore } from '../../store/useMarkerStore';
@@ -30,6 +33,7 @@ interface OutlineRowInputProps {
   topic: Topic;
   depth: number;
   isRoot: boolean;
+  embedded: boolean;
   autoFocus: boolean;
   placeholder: string;
   untitledFallback: string;
@@ -42,6 +46,7 @@ const OutlineRowInput: React.FC<OutlineRowInputProps> = ({
   topic,
   depth,
   isRoot,
+  embedded,
   autoFocus,
   placeholder,
   untitledFallback,
@@ -65,7 +70,9 @@ const OutlineRowInput: React.FC<OutlineRowInputProps> = ({
           el.select();
         }
       }}
+      size={1}
       value={draft}
+      title={draft || untitledFallback}
       onCompositionStart={() => {
         isComposingRef.current = true;
       }}
@@ -86,12 +93,20 @@ const OutlineRowInput: React.FC<OutlineRowInputProps> = ({
         onKeyDownRow(e, topic, draft);
       }}
       placeholder={placeholder}
-      className={`bg-transparent outline-none flex-1 min-w-[140px] ${
+      className={`bg-transparent outline-none flex-1 ${
+        embedded ? 'min-w-[120px]' : 'min-w-[140px]'
+      } ${
         isRoot
-          ? 'text-lg font-bold'
+          ? embedded
+            ? 'text-[15px] font-bold'
+            : 'text-lg font-bold'
           : depth === 1
-            ? 'text-[15px] font-semibold'
-            : 'text-sm'
+            ? embedded
+              ? 'text-[13.5px] font-semibold'
+              : 'text-[15px] font-semibold'
+            : embedded
+              ? 'text-[13px]'
+              : 'text-sm'
       }`}
       style={{ color: 'var(--wb-text)' }}
     />
@@ -100,9 +115,15 @@ const OutlineRowInput: React.FC<OutlineRowInputProps> = ({
 
 interface OutlineViewProps {
   embedded?: boolean;
+  paneWidth?: number;
+  hasLeftBorder?: boolean;
 }
 
-export const OutlineView: React.FC<OutlineViewProps> = ({ embedded = false }) => {
+export const OutlineView: React.FC<OutlineViewProps> = ({
+  embedded = false,
+  paneWidth,
+  hasLeftBorder = false
+}) => {
   const { locale, t } = useI18n();
   const workbook = useWorkbookStore((s) => s.workbook);
   const selectedTopicIds = useWorkbookStore((s) => s.selectedTopicIds);
@@ -129,15 +150,20 @@ export const OutlineView: React.FC<OutlineViewProps> = ({ embedded = false }) =>
   const inspectorWidth = useUIStore((s) => s.inspectorWidth);
   const aiPanelOpen = useUIStore((s) => s.aiPanelOpen);
   const aiPanelWidth = useUIStore((s) => s.aiPanelWidth);
+  const splitOutlineWidth = useUIStore((s) => s.splitOutlineWidth);
   const requestFocusNode = useUIStore((s) => s.requestFocusNode);
   const osPlatform = useUIStore((s) => s.osPlatform);
   const showToast = useUIStore((s) => s.showToast);
   const windowWidth = useWindowWidth();
 
   const fmtKey = (spec: string) => formatShortcutLabel(spec, osPlatform);
+  const indent = getOutlineIndentMetrics(embedded);
+  const effectivePaneWidth = paneWidth ?? splitOutlineWidth;
+  const primarySelectedId = selectedTopicIds[0] || null;
 
   const [pendingFocusId, setPendingFocusId] = useState<string | null>(null);
   const rowRefs = useRef<Map<string, HTMLInputElement>>(new Map());
+  const rowContainerRefs = useRef<Map<string, HTMLDivElement>>(new Map());
 
   const sheet = getActiveSheetFromWorkbook(workbook);
 
@@ -175,13 +201,25 @@ export const OutlineView: React.FC<OutlineViewProps> = ({ embedded = false }) =>
     if (el) {
       el.focus();
       el.select();
+      el.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
       setPendingFocusId(null);
     }
   }, [pendingFocusId, sheet.rootTopic]);
 
+  useEffect(() => {
+    if (!embedded || !primarySelectedId) return;
+    const rowEl = rowContainerRefs.current.get(primarySelectedId);
+    rowEl?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }, [embedded, primarySelectedId]);
+
   const registerRef = (id: string, el: HTMLInputElement | null) => {
     if (el) rowRefs.current.set(id, el);
     else rowRefs.current.delete(id);
+  };
+
+  const registerRowContainerRef = (id: string, el: HTMLDivElement | null) => {
+    if (el) rowContainerRefs.current.set(id, el);
+    else rowContainerRefs.current.delete(id);
   };
 
   const focusAdjacentRow = (currentId: string, delta: -1 | 1) => {
@@ -289,35 +327,41 @@ export const OutlineView: React.FC<OutlineViewProps> = ({ embedded = false }) =>
     const isRoot = depth === 0;
     const hasChildren = children.length > 0;
     const isSelected = selectedTopicIds.includes(topic.id);
+    const labels = topic.labels || [];
 
     return (
-      <div
-        key={topic.id}
-        className="py-0.5"
-        style={{ paddingLeft: `${depth * (embedded ? 15 : 22)}px` }}
-      >
+      <div key={topic.id} className="py-[1.5px]">
         <div
+          ref={(el) => registerRowContainerRef(topic.id, el)}
           onClick={() => {
             selectTopic(topic.id);
             if (embedded) requestFocusNode(topic.id);
           }}
-          className="wb-row group flex items-center gap-2 px-2 py-1.5 rounded-ctl transition-colors"
-          style={
-            embedded && isSelected
-              ? { background: 'var(--wb-accent-soft)' }
-              : undefined
-          }
+          className={`wb-row group relative flex items-center ${
+            embedded ? 'gap-1.5 px-1.5 py-1' : 'gap-2 px-2 py-1.5'
+          } rounded-ctl transition-colors`}
+          style={isSelected ? { background: 'var(--wb-accent-soft)' } : undefined}
         >
           {hasChildren && !isRoot ? (
             <button
-              onClick={() => toggleFold(topic.id)}
-              className="w-5 h-5 rounded-chip flex items-center justify-center shrink-0 opacity-65 hover:opacity-100"
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                toggleFold(topic.id);
+              }}
+              className={`${
+                embedded ? 'w-4 h-4' : 'w-5 h-5'
+              } rounded-chip flex items-center justify-center shrink-0 opacity-65 hover:opacity-100`}
               title={topic.folded ? t('outline.unfoldChild') : t('outline.foldChild')}
             >
-              {topic.folded ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
+              {topic.folded ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
             </button>
           ) : (
-            <span className="w-5 h-5 flex items-center justify-center shrink-0">
+            <span
+              className={`${
+                embedded ? 'w-4 h-4' : 'w-5 h-5'
+              } flex items-center justify-center shrink-0`}
+            >
               <span
                 className="w-1.5 h-1.5 rounded-full"
                 style={{ background: isRoot ? 'var(--wb-accent)' : 'var(--wb-text-muted)' }}
@@ -325,14 +369,14 @@ export const OutlineView: React.FC<OutlineViewProps> = ({ embedded = false }) =>
             </span>
           )}
 
-          <div className="flex-1 flex items-center flex-wrap gap-2 min-w-0">
+          <div className="flex-1 flex items-center flex-nowrap gap-1.5 min-w-0">
             {(topic.markers || []).map((mId) => {
-              const info = getMarkerRenderInfo(mId, customMarkerMap, 18);
+              const info = getMarkerRenderInfo(mId, customMarkerMap, embedded ? 15 : 18);
               if (!info) return null;
               return (
                 <span
                   key={mId}
-                  className="inline-flex align-middle"
+                  className="inline-flex align-middle shrink-0"
                   title={getLocalizedMarkerName(mId, info.name, locale)}
                   dangerouslySetInnerHTML={{ __html: info.svg }}
                 />
@@ -343,6 +387,7 @@ export const OutlineView: React.FC<OutlineViewProps> = ({ embedded = false }) =>
               topic={topic}
               depth={depth}
               isRoot={isRoot}
+              embedded={embedded}
               autoFocus={pendingFocusId === topic.id}
               placeholder={t('outline.placeholder')}
               untitledFallback={t('defaults.untitledTopic')}
@@ -353,30 +398,37 @@ export const OutlineView: React.FC<OutlineViewProps> = ({ embedded = false }) =>
 
             {topic.folded && hasChildren && (
               <button
-                onClick={() => toggleFold(topic.id)}
-                className="px-1.5 py-0.5 rounded-chip text-[11px] font-mono font-semibold"
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleFold(topic.id);
+                }}
+                className="px-1.5 py-0.5 rounded-chip text-[11px] font-mono font-semibold shrink-0"
                 style={{ background: 'var(--wb-accent-soft)', color: 'var(--wb-accent)' }}
               >
                 +{children.length}
               </button>
             )}
 
-            {(topic.labels || []).map((lb, idx) => (
-              <span
-                key={idx}
-                className="px-1.5 py-0.5 rounded-chip text-[11px] font-medium"
-                style={{ background: 'var(--wb-accent-soft)', color: 'var(--wb-accent)' }}
-              >
-                {lb}
-              </span>
-            ))}
+            {!embedded &&
+              labels.map((lb, idx) => (
+                <span
+                  key={idx}
+                  title={lb}
+                  className="px-1.5 py-0.5 rounded-chip text-[11px] font-medium shrink-0 max-w-[140px] truncate"
+                  style={{ background: 'var(--wb-accent-soft)', color: 'var(--wb-accent)' }}
+                >
+                  {lb}
+                </span>
+              ))}
 
             {topic.href && (
               <a
                 href={topic.href}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-0.5 text-xs hover:underline"
+                onClick={(e) => e.stopPropagation()}
+                className="inline-flex items-center gap-0.5 text-xs hover:underline shrink-0"
                 style={{ color: 'var(--wb-accent)' }}
               >
                 <ExternalLink size={13} />
@@ -384,10 +436,18 @@ export const OutlineView: React.FC<OutlineViewProps> = ({ embedded = false }) =>
             )}
           </div>
 
-          <div className="opacity-0 group-hover:opacity-100 flex items-center gap-1 transition-opacity shrink-0">
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="absolute right-1 top-1/2 -translate-y-1/2 z-10 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto flex items-center gap-0.5 px-1 py-0.5 rounded-ctl border shadow-sm transition-opacity"
+            style={{
+              background: 'var(--wb-surface)',
+              borderColor: 'var(--wb-border)'
+            }}
+          >
             {!isRoot && (
               <>
                 <button
+                  type="button"
                   onClick={() => reorderSibling(topic.id, -1)}
                   className="wb-btn p-1 rounded-chip"
                   title={t('outline.moveUpHint', { shortcut: fmtKey('Alt+↑') })}
@@ -395,6 +455,7 @@ export const OutlineView: React.FC<OutlineViewProps> = ({ embedded = false }) =>
                   <ArrowUp size={13} />
                 </button>
                 <button
+                  type="button"
                   onClick={() => reorderSibling(topic.id, 1)}
                   className="wb-btn p-1 rounded-chip"
                   title={t('outline.moveDownHint', { shortcut: fmtKey('Alt+↓') })}
@@ -404,18 +465,25 @@ export const OutlineView: React.FC<OutlineViewProps> = ({ embedded = false }) =>
               </>
             )}
             <button
+              type="button"
               onClick={() => {
                 const createdId = addChildTopic(topic.id, false);
                 if (createdId) setPendingFocusId(createdId);
               }}
-              className="wb-btn px-2 py-0.5 rounded-chip text-[11.5px] border flex items-center gap-1"
-              style={{ borderColor: 'var(--wb-border)' }}
+              className={
+                embedded
+                  ? 'wb-btn p-1 rounded-chip flex items-center justify-center'
+                  : 'wb-btn px-2 py-0.5 rounded-chip text-[11.5px] border flex items-center gap-1'
+              }
+              style={embedded ? undefined : { borderColor: 'var(--wb-border)' }}
               title={t('outline.addChildHint')}
             >
-              <Plus size={12} /> {t('outline.addChild')}
+              <Plus size={13} />
+              {!embedded && <span>{t('outline.addChild')}</span>}
             </button>
             {!isRoot && (
               <button
+                type="button"
                 onClick={() => {
                   selectTopic(topic.id);
                   deleteSelected();
@@ -430,20 +498,53 @@ export const OutlineView: React.FC<OutlineViewProps> = ({ embedded = false }) =>
           </div>
         </div>
 
+        {embedded && labels.length > 0 && (
+          <div
+            className="ml-6 mb-1 flex flex-wrap items-center gap-1"
+            style={{ maxWidth: `${Math.max(140, effectivePaneWidth - 48)}px` }}
+          >
+            {labels.map((lb, idx) => (
+              <span
+                key={idx}
+                title={lb}
+                className="px-1.5 py-[1px] rounded-chip text-[10.5px] font-medium max-w-[120px] truncate"
+                style={{ background: 'var(--wb-accent-soft)', color: 'var(--wb-accent)' }}
+              >
+                {lb}
+              </span>
+            ))}
+          </div>
+        )}
+
         {topic.notes?.plain && (
           <div
-            className="ml-7 my-1 text-[12.5px] px-3 py-2 rounded-ctl border-l-2"
+            className={`${
+              embedded ? 'ml-6 text-[12px] px-2.5 py-1.5' : 'ml-7 text-[12.5px] px-3 py-2'
+            } my-1 rounded-ctl border-l-2 whitespace-pre-wrap break-words`}
             style={{
               background: 'var(--wb-surface-muted)',
               borderColor: 'var(--wb-accent)',
-              color: 'var(--wb-text-secondary)'
+              color: 'var(--wb-text-secondary)',
+              maxWidth: embedded ? `${Math.max(160, effectivePaneWidth - 52)}px` : undefined
             }}
           >
             {topic.notes.plain}
           </div>
         )}
 
-        {!topic.folded && children.map((c) => renderNode(c, depth + 1))}
+        {!topic.folded && children.length > 0 && (
+          <div
+            data-outline-children-rail="true"
+            className="border-l"
+            style={{
+              marginLeft: `${indent.guideMarginLeft}px`,
+              paddingLeft: `${indent.childrenPaddingLeft}px`,
+              borderColor: 'var(--wb-border)'
+            }}
+          >
+            {children.map((c) => renderNode(c, depth + 1))}
+          </div>
+        )}
       </div>
     );
   };
@@ -461,52 +562,128 @@ export const OutlineView: React.FC<OutlineViewProps> = ({ embedded = false }) =>
     windowWidth
   );
 
+  const handleCopyMarkdown = () => {
+    const md = exportToMarkdown(workbook, { mode: 'heading' }, sheet);
+    void navigator.clipboard?.writeText(md);
+    showToast(t('toasts.copiedMarkdown'));
+  };
+
+  if (embedded) {
+    return (
+      <section
+        data-outline-section="true"
+        className={`h-full w-full flex flex-col pt-[58px] overflow-hidden border-r ${
+          hasLeftBorder ? 'border-l' : ''
+        }`}
+        style={{
+          backgroundColor: 'var(--wb-surface)',
+          borderColor: 'var(--wb-border)'
+        }}
+      >
+        <div
+          className="shrink-0 px-3 py-2 border-b flex items-center justify-between gap-2"
+          style={{ borderColor: 'var(--wb-border)' }}
+        >
+          <h2 className="text-[13.5px] font-semibold truncate min-w-0" title={sheet.title}>
+            {sheet.title}
+          </h2>
+
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={undo}
+              disabled={!canUndo}
+              className="wb-secondary-btn w-7 h-7 rounded-ctl flex items-center justify-center disabled:opacity-35"
+              title={`${t('toolbar.undo')} (${fmtKey('Mod+Z')})`}
+            >
+              <Undo2 size={13.5} />
+            </button>
+            <button
+              type="button"
+              onClick={redo}
+              disabled={!canRedo}
+              className="wb-secondary-btn w-7 h-7 rounded-ctl flex items-center justify-center disabled:opacity-35"
+              title={`${t('toolbar.redo')} (${fmtKey('Mod+Redo')})`}
+            >
+              <Redo2 size={13.5} />
+            </button>
+            <button
+              type="button"
+              onClick={() => foldAll(false)}
+              className="wb-secondary-btn w-7 h-7 rounded-ctl flex items-center justify-center"
+              title={t('outline.unfoldAll')}
+            >
+              <ChevronsUpDown size={13.5} />
+            </button>
+            <button
+              type="button"
+              onClick={() => foldAll(true)}
+              className="wb-secondary-btn w-7 h-7 rounded-ctl flex items-center justify-center"
+              title={t('outline.foldAll')}
+            >
+              <ChevronsDownUp size={13.5} />
+            </button>
+            <button
+              type="button"
+              onClick={handleCopyMarkdown}
+              className="wb-secondary-btn w-7 h-7 rounded-ctl flex items-center justify-center"
+              title={t('outline.copyMarkdown')}
+            >
+              <Copy size={13.5} />
+            </button>
+          </div>
+        </div>
+
+        <div data-outline-scroll-body="true" className="flex-1 min-h-0 overflow-auto px-2 py-2">
+          <div className="min-w-full w-max pb-6">
+            <div className="space-y-0.5">{renderNode(sheet.rootTopic, 0)}</div>
+
+            {detachedTopics.length > 0 && (
+              <div className="mt-5 pt-3 border-t" style={{ borderColor: 'var(--wb-border)' }}>
+                <div
+                  className="text-xs font-semibold mb-2 px-1.5 flex items-center gap-1.5"
+                  style={{ color: 'var(--wb-text-muted)' }}
+                >
+                  <CornerDownRight size={13} />
+                  <span>{t('outline.floatingTopics', { count: detachedTopics.length })}</span>
+                </div>
+                <div className="space-y-0.5">
+                  {detachedTopics.map((dt) => renderNode(dt, 1))}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section
       data-outline-section="true"
-      className={
-        embedded
-          ? 'h-full w-full overflow-y-auto pt-[60px] pb-6 px-3 border-r'
-          : 'absolute inset-0 overflow-y-auto pt-[68px] pb-10 transition-[padding] duration-200 ease-[var(--ease-out)]'
-      }
-      style={
-        embedded
-          ? {
-              backgroundColor: 'var(--wb-surface)',
-              borderColor: 'var(--wb-border)'
-            }
-          : {
-              backgroundColor: 'var(--wb-canvas)',
-              paddingLeft: `${insets.outlinePaddingLeft}px`,
-              paddingRight: `${insets.outlinePaddingRight}px`
-            }
-      }
+      className="absolute inset-0 overflow-y-auto pt-[68px] pb-10 transition-[padding] duration-200 ease-[var(--ease-out)]"
+      style={{
+        backgroundColor: 'var(--wb-canvas)',
+        paddingLeft: `${insets.outlinePaddingLeft}px`,
+        paddingRight: `${insets.outlinePaddingRight}px`
+      }}
     >
-      <div className={embedded ? 'w-full' : 'max-w-4xl mx-auto'}>
-        <div
-          className={
-            embedded ? 'relative p-2' : 'relative wb-glass-strong rounded-modal p-6 sm:p-7'
-          }
-        >
+      <div className="max-w-4xl mx-auto">
+        <div className="relative wb-glass-strong rounded-modal p-6 sm:p-7">
           <div
-            className={`flex flex-wrap items-center justify-between gap-2 ${
-              embedded ? 'pb-3 mb-3' : 'pb-4 mb-4'
-            } border-b`}
+            className="flex flex-wrap items-center justify-between gap-2 pb-4 mb-4 border-b"
             style={{ borderColor: 'var(--wb-border)' }}
           >
             <div>
-              {!embedded && (
-                <div className="text-[11.5px] font-medium mb-0.5" style={{ color: 'var(--wb-accent)' }}>
-                  {t('outline.guide')}
-                </div>
-              )}
-              <h2 className={embedded ? 'text-[14.5px] font-semibold' : 'text-lg font-semibold'}>
-                {sheet.title}
-              </h2>
+              <div className="text-[11.5px] font-medium mb-0.5" style={{ color: 'var(--wb-accent)' }}>
+                {t('outline.guide')}
+              </div>
+              <h2 className="text-lg font-semibold">{sheet.title}</h2>
             </div>
 
             <div className="flex items-center gap-1.5 flex-wrap">
               <button
+                type="button"
                 onClick={undo}
                 disabled={!canUndo}
                 className="wb-secondary-btn w-8 h-8 rounded-ctl flex items-center justify-center disabled:opacity-35"
@@ -515,6 +692,7 @@ export const OutlineView: React.FC<OutlineViewProps> = ({ embedded = false }) =>
                 <Undo2 size={14} />
               </button>
               <button
+                type="button"
                 onClick={redo}
                 disabled={!canRedo}
                 className="wb-secondary-btn w-8 h-8 rounded-ctl flex items-center justify-center disabled:opacity-35"
@@ -523,6 +701,7 @@ export const OutlineView: React.FC<OutlineViewProps> = ({ embedded = false }) =>
                 <Redo2 size={14} />
               </button>
               <button
+                type="button"
                 onClick={() => foldAll(false)}
                 className="wb-secondary-btn h-8 px-2.5 rounded-ctl text-[12.5px] font-medium flex items-center gap-1.5"
               >
@@ -530,6 +709,7 @@ export const OutlineView: React.FC<OutlineViewProps> = ({ embedded = false }) =>
                 <span>{t('outline.unfoldAll')}</span>
               </button>
               <button
+                type="button"
                 onClick={() => foldAll(true)}
                 className="wb-secondary-btn h-8 px-2.5 rounded-ctl text-[12.5px] font-medium flex items-center gap-1.5"
               >
@@ -537,11 +717,8 @@ export const OutlineView: React.FC<OutlineViewProps> = ({ embedded = false }) =>
                 <span>{t('outline.foldAll')}</span>
               </button>
               <button
-                onClick={() => {
-                  const md = exportToMarkdown(workbook, { mode: 'heading' }, sheet);
-                  void navigator.clipboard?.writeText(md);
-                  showToast(t('toasts.copiedMarkdown'));
-                }}
+                type="button"
+                onClick={handleCopyMarkdown}
                 className="wb-secondary-btn h-8 px-2.5 rounded-ctl text-[12.5px] font-medium flex items-center gap-1.5"
               >
                 <Copy size={14} />
@@ -550,22 +727,26 @@ export const OutlineView: React.FC<OutlineViewProps> = ({ embedded = false }) =>
             </div>
           </div>
 
-          <div className="space-y-0.5">{renderNode(sheet.rootTopic, 0)}</div>
+          <div className="overflow-x-auto">
+            <div className="min-w-full w-max">
+              <div className="space-y-0.5">{renderNode(sheet.rootTopic, 0)}</div>
 
-          {detachedTopics.length > 0 && (
-            <div className="mt-6 pt-4 border-t" style={{ borderColor: 'var(--wb-border)' }}>
-              <div
-                className="text-xs font-semibold mb-2 flex items-center gap-1.5"
-                style={{ color: 'var(--wb-text-muted)' }}
-              >
-                <CornerDownRight size={14} />
-                <span>{t('outline.floatingTopics', { count: detachedTopics.length })}</span>
-              </div>
-              <div className="space-y-0.5">
-                {detachedTopics.map((dt) => renderNode(dt, 1))}
-              </div>
+              {detachedTopics.length > 0 && (
+                <div className="mt-6 pt-4 border-t" style={{ borderColor: 'var(--wb-border)' }}>
+                  <div
+                    className="text-xs font-semibold mb-2 flex items-center gap-1.5"
+                    style={{ color: 'var(--wb-text-muted)' }}
+                  >
+                    <CornerDownRight size={14} />
+                    <span>{t('outline.floatingTopics', { count: detachedTopics.length })}</span>
+                  </div>
+                  <div className="space-y-0.5">
+                    {detachedTopics.map((dt) => renderNode(dt, 1))}
+                  </div>
+                </div>
+              )}
             </div>
-          )}
+          </div>
         </div>
       </div>
     </section>

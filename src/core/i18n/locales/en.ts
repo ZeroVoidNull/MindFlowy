@@ -426,6 +426,7 @@ export const en: Record<TranslationKey, string> = {
   'outline.foldAll': 'Collapse All',
   'outline.copyMarkdown': 'Copy Markdown',
   'outline.floatingTopics': 'Floating Topics ({count})',
+  'outline.splitResizeHint': 'Drag to resize split pane · Double-click to reset',
 
   // Workspace Sidebar
   'sidebar.title': 'Workspace',
