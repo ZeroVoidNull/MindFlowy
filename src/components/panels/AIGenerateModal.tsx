@@ -23,6 +23,8 @@ const STRUCTURE_CHOICES: StructureType[] = [
   'logic-right',
   'org-down',
   'tree-right',
+  'quadrant',
+  'matrix',
   'fishbone-left',
   'timeline-horizontal'
 ];

@@ -9,7 +9,7 @@ export interface StructureMiniSvgProps {
 }
 
 /**
- * Crisp geometric preview glyphs for all 9 mind-map layout structures.
+ * Crisp geometric preview glyphs for all mind-map layout structures.
  */
 export const StructureMiniSvg: React.FC<StructureMiniSvgProps> = ({
   structure,
@@ -128,6 +128,40 @@ export const StructureMiniSvg: React.FC<StructureMiniSvgProps> = ({
         <rect x="9" y="18" width="14" height="4" rx="1.5" fill={accent} fillOpacity="0.35" />
         <rect x="29" y="18" width="14" height="4" rx="1.5" fill={accent} fillOpacity="0.35" />
         <rect x="49" y="18" width="14" height="4" rx="1.5" fill={accent} fillOpacity="0.35" />
+      </svg>
+    );
+  }
+
+  if (structure === 'quadrant') {
+    return (
+      <svg width={width} height={height} viewBox="0 0 72 44" fill="none" className="shrink-0">
+        <rect x="23" y="2" width="26" height="7.5" rx="2.5" fill={accent} />
+        <path d="M36 9.5V41M8 26.5H64" stroke={accent} strokeWidth="1.5" strokeLinecap="round" strokeOpacity="0.75" />
+        <rect x="9" y="13" width="23" height="11" rx="2.5" fill={accent} fillOpacity="0.18" stroke={accent} strokeWidth="1.1" strokeOpacity="0.75" />
+        <rect x="40" y="13" width="23" height="11" rx="2.5" fill={accent} fillOpacity="0.18" stroke={accent} strokeWidth="1.1" strokeOpacity="0.75" />
+        <rect x="9" y="29" width="23" height="11" rx="2.5" fill={accent} fillOpacity="0.18" stroke={accent} strokeWidth="1.1" strokeOpacity="0.75" />
+        <rect x="40" y="29" width="23" height="11" rx="2.5" fill={accent} fillOpacity="0.18" stroke={accent} strokeWidth="1.1" strokeOpacity="0.75" />
+        <circle cx="36" cy="26.5" r="2.1" fill={accent} />
+      </svg>
+    );
+  }
+
+  if (structure === 'matrix') {
+    return (
+      <svg width={width} height={height} viewBox="0 0 72 44" fill="none" className="shrink-0">
+        <rect x="21" y="2.5" width="30" height="8" rx="2.5" fill={accent} />
+        <path d="M36 10.5V14" stroke={accent} strokeWidth="1.4" strokeOpacity="0.7" />
+        <rect x="6" y="14" width="60" height="27" rx="2.5" stroke={accent} strokeWidth="1.3" strokeOpacity="0.75" />
+        <path d="M23 14V41M44.5 14V41M6 23H66M6 32H66" stroke={accent} strokeWidth="1.1" strokeOpacity="0.55" />
+        <rect x="9" y="16.5" width="11" height="4" rx="1.2" fill={accent} fillOpacity="0.5" />
+        <rect x="9" y="25.5" width="11" height="4" rx="1.2" fill={accent} fillOpacity="0.5" />
+        <rect x="9" y="34.5" width="11" height="4" rx="1.2" fill={accent} fillOpacity="0.5" />
+        <rect x="27" y="16.5" width="13.5" height="4" rx="1.2" fill={accent} fillOpacity="0.22" />
+        <rect x="48.5" y="16.5" width="13.5" height="4" rx="1.2" fill={accent} fillOpacity="0.22" />
+        <rect x="27" y="25.5" width="13.5" height="4" rx="1.2" fill={accent} fillOpacity="0.22" />
+        <rect x="48.5" y="25.5" width="13.5" height="4" rx="1.2" fill={accent} fillOpacity="0.22" />
+        <rect x="27" y="34.5" width="13.5" height="4" rx="1.2" fill={accent} fillOpacity="0.22" />
+        <rect x="48.5" y="34.5" width="13.5" height="4" rx="1.2" fill={accent} fillOpacity="0.22" />
       </svg>
     );
   }

@@ -10,7 +10,9 @@ export type StructureType =
   | 'timeline-horizontal'
   | 'timeline-vertical'
   | 'brace-right'
-  | 'tree-table';
+  | 'tree-table'
+  | 'quadrant'
+  | 'matrix';
 
 export type NumberingFormat = 'none' | 'decimal' | 'roman' | 'alpha';
 

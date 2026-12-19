@@ -12,7 +12,12 @@ const VALID_STRUCTURES = new Set<StructureType>([
   'tree-right',
   'fishbone-left',
   'fishbone-right',
-  'timeline-horizontal'
+  'timeline-horizontal',
+  'timeline-vertical',
+  'brace-right',
+  'tree-table',
+  'quadrant',
+  'matrix'
 ]);
 
 export function stripReasoningBlocks(raw: string): string {
