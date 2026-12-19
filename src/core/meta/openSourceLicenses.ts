@@ -311,7 +311,7 @@ export const OPEN_SOURCE_PACKAGES: OpenSourcePackage[] = [
   },
   {
     name: 'immer',
-    version: '10.2.0',
+    version: '11.2.15',
     spdx: 'MIT',
     licenseKey: 'MIT',
     category: 'runtime',
@@ -342,7 +342,7 @@ export const OPEN_SOURCE_PACKAGES: OpenSourcePackage[] = [
   },
   {
     name: 'lucide-react',
-    version: '1.91.0',
+    version: '1.94.0',
     spdx: 'ISC',
     licenseKey: 'ISC',
     category: 'runtime',
@@ -392,7 +392,7 @@ export const OPEN_SOURCE_PACKAGES: OpenSourcePackage[] = [
   },
   {
     name: 'vite',
-    version: '6.4.6',
+    version: '8.4.4',
     spdx: 'MIT',
     licenseKey: 'MIT',
     category: 'toolchain',
@@ -462,7 +462,7 @@ export const OPEN_SOURCE_PACKAGES: OpenSourcePackage[] = [
   },
   {
     name: '@types/node',
-    version: '22.20.5',
+    version: '26.6.12',
     spdx: 'MIT',
     licenseKey: 'MIT',
     category: 'toolchain',
@@ -472,7 +472,7 @@ export const OPEN_SOURCE_PACKAGES: OpenSourcePackage[] = [
   },
   {
     name: '@types/react',
-    version: '19.3.3',
+    version: '19.3.4',
     spdx: 'MIT',
     licenseKey: 'MIT',
     category: 'toolchain',
