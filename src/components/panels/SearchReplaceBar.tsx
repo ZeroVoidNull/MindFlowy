@@ -51,11 +51,11 @@ export const SearchReplaceBar: React.FC = () => {
       scope: searchScope,
       caseSensitive: searchCaseSensitive,
       useRegex: searchUseRegex,
-      includeNotes: true,
+      includeNotes: showReplace ? searchReplaceInNotes : true,
       includeLabels: true,
       includeCallouts: true
     }),
-    [searchScope, searchCaseSensitive, searchUseRegex]
+    [searchScope, searchCaseSensitive, searchUseRegex, showReplace, searchReplaceInNotes]
   );
 
   const liveResult = useMemo(() => {
@@ -107,6 +107,7 @@ export const SearchReplaceBar: React.FC = () => {
       scope: TopicSearchScope;
       caseSensitive: boolean;
       useRegex: boolean;
+      includeNotes: boolean;
     }>
   ) => {
     const nextOpts: TopicSearchOptions = {
@@ -163,7 +164,9 @@ export const SearchReplaceBar: React.FC = () => {
       const res = replaceSingleMatchInWorkbook(draft, currentMatch, searchQuery, replaceText, {
         caseSensitive: searchCaseSensitive,
         useRegex: searchUseRegex,
-        includeNotes: searchReplaceInNotes
+        includeNotes: searchReplaceInNotes,
+        includeLabels: true,
+        includeCallouts: true
       });
       replacedTopics = res.replacedTopics;
     });
@@ -201,7 +204,9 @@ export const SearchReplaceBar: React.FC = () => {
         scope: searchScope,
         caseSensitive: searchCaseSensitive,
         useRegex: searchUseRegex,
-        includeNotes: searchReplaceInNotes
+        includeNotes: searchReplaceInNotes,
+        includeLabels: true,
+        includeCallouts: true
       });
       count = res.replacedTopics;
     });
@@ -398,7 +403,13 @@ export const SearchReplaceBar: React.FC = () => {
           />
           <button
             type="button"
-            onClick={() => setSearchOptions({ searchReplaceInNotes: !searchReplaceInNotes })}
+            onClick={() => {
+              const next = !searchReplaceInNotes;
+              setSearchOptions({ searchReplaceInNotes: next });
+              if (searchQuery) {
+                runSearchAndFocus(searchQuery, { includeNotes: next });
+              }
+            }}
             aria-pressed={searchReplaceInNotes}
             title={t('search.replaceInNotes')}
             className="wb-btn h-8 px-2 rounded-ctl text-[11.5px] font-medium flex items-center gap-1 shrink-0 whitespace-nowrap"

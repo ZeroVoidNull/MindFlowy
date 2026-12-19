@@ -250,7 +250,10 @@ export function replaceTopicText(
     }
   }
 
-  if (options.includeLabels && topic.labels && topic.labels.length > 0) {
+  const includeLabels = options.includeLabels ?? true;
+  const includeCallouts = options.includeCallouts ?? true;
+
+  if (includeLabels && topic.labels && topic.labels.length > 0) {
     let labelsChanged = false;
     const nextLabels = topic.labels.map((lbl) => {
       const res = matcher.replace(lbl, replacement);
@@ -267,7 +270,7 @@ export function replaceTopicText(
     }
   }
 
-  if (options.includeCallouts && topic.callout && typeof topic.callout.title === 'string') {
+  if (includeCallouts && topic.callout && typeof topic.callout.title === 'string') {
     const res = matcher.replace(topic.callout.title, replacement);
     if (res.count > 0 && res.next !== topic.callout.title) {
       topic.callout.title = res.next;
@@ -353,8 +356,8 @@ export function replaceAllInWorkbook(
     caseSensitive: options.caseSensitive,
     useRegex: options.useRegex,
     includeNotes: options.includeNotes ?? false,
-    includeLabels: options.includeLabels ?? false,
-    includeCallouts: options.includeCallouts ?? false
+    includeLabels: options.includeLabels ?? true,
+    includeCallouts: options.includeCallouts ?? true
   };
 
   let replacedTopics = 0;

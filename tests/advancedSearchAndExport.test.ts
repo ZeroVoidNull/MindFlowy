@@ -286,6 +286,79 @@ describe('Advanced Search & Replace 2.0 (topicSearch)', () => {
       'ALPHA Service v2.5'
     );
   });
+
+  it('clears label-only and callout-only matches on Replace All and excludes notes-only matches when notes toggle is off', () => {
+    const wb = buildMultiSheetWorkbook();
+    const labelOnlyTopic = createTopic('Unrelated Title A', {
+      labels: ['secret-tag']
+    });
+    labelOnlyTopic.id = 's1-label-only';
+    const calloutOnlyTopic = createTopic('Unrelated Title B', {
+      callout: { id: 'c2', title: 'secret-tag callout' }
+    });
+    calloutOnlyTopic.id = 's1-callout-only';
+    const notesOnlyTopic = createTopic('Unrelated Title C', {
+      notes: { plain: 'secret-tag in note', markdown: 'secret-tag in note' }
+    });
+    notesOnlyTopic.id = 's1-notes-only';
+    wb.sheets[0].rootTopic.children.attached.push(
+      labelOnlyTopic,
+      calloutOnlyTopic,
+      notesOnlyTopic
+    );
+
+    // Replace mode with Replace in Notes OFF: notes-only match is NOT counted as replaceable
+    const replaceableNoNotes = searchWorkbookTopics(wb, 'secret-tag', {
+      scope: 'sheet',
+      includeNotes: false,
+      includeLabels: true,
+      includeCallouts: true
+    });
+    expect(replaceableNoNotes.matches.map((m) => m.topicId)).toEqual([
+      's1-label-only',
+      's1-callout-only'
+    ]);
+
+    // Replace All clears both label-only and callout-only matches while leaving notes untouched
+    const replaced = replaceAllInWorkbook(wb, 'secret-tag', 'public-tag', {
+      scope: 'sheet',
+      includeNotes: false,
+      includeLabels: true,
+      includeCallouts: true
+    });
+    expect(replaced.replacedTopics).toBe(2);
+    expect(labelOnlyTopic.labels).toEqual(['public-tag']);
+    expect(calloutOnlyTopic.callout?.title).toBe('public-tag callout');
+    expect(notesOnlyTopic.notes?.plain).toBe('secret-tag in note');
+
+    // Re-searching with the same replace-mode options yields 0 remaining matches
+    const remainingNoNotes = searchWorkbookTopics(wb, 'secret-tag', {
+      scope: 'sheet',
+      includeNotes: false,
+      includeLabels: true,
+      includeCallouts: true
+    });
+    expect(remainingNoNotes.matches).toEqual([]);
+
+    // Enabling includeNotes finds and replaces the notes-only match cleanly
+    const withNotes = searchWorkbookTopics(wb, 'secret-tag', {
+      scope: 'sheet',
+      includeNotes: true,
+      includeLabels: true,
+      includeCallouts: true
+    });
+    expect(withNotes.matches.map((m) => m.topicId)).toEqual(['s1-notes-only']);
+
+    const replacedNotes = replaceAllInWorkbook(wb, 'secret-tag', 'public-tag', {
+      scope: 'sheet',
+      includeNotes: true,
+      includeLabels: true,
+      includeCallouts: true
+    });
+    expect(replacedNotes.replacedTopics).toBe(1);
+    expect(notesOnlyTopic.notes?.plain).toBe('public-tag in note');
+    expect(notesOnlyTopic.notes?.markdown).toBe('public-tag in note');
+  });
 });
 
 describe('Scoped & Batch Export (scopedExport)', () => {
