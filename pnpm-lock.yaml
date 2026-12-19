@@ -12,8 +12,8 @@ importers:
         specifier: ^5.12.1
         version: 5.12.1
       immer:
-        specifier: ^10.1.1
-        version: 10.2.0
+        specifier: ^11.2.14
+        version: 11.2.14
       jszip:
         specifier: ^3.10.1
         version: 3.10.2
@@ -31,7 +31,7 @@ importers:
         version: 19.3.1(react@19.3.1)
       zustand:
         specifier: ^5.0.0
-        version: 5.1.0(@types/react@19.3.3)(immer@10.2.0)(react@19.3.1)
+        version: 5.1.0(@types/react@19.3.3)(immer@11.2.14)(react@19.3.1)
     devDependencies:
       '@tailwindcss/vite':
         specifier: ^4.0.0
@@ -1662,8 +1662,8 @@ packages:
   immediate@3.0.6:
     resolution: {integrity: sha512-XXOFtyqDjNDAQxVfYxuF7g9Il/IbWmmlQg2MYKOH8ExIT1qg6xc4zyS3HaEEATgs1btfzxq15ciUiY7gjSXRGQ==}
 
-  immer@10.2.0:
-    resolution: {integrity: sha512-d/+XTN3zfODyjr89gM3mPq1WNX2B8pYsu7eORitdwyA2sBubnTl3laYlBk4sXY5FUa5qTZGBDPJICVbvqzjlbw==}
+  immer@11.2.14:
+    resolution: {integrity: sha512-Xujh/D+NWN1mM/eJb30ASOOTrI74DA6BV+SdkvfeIvHt8Pk70h0lP5l4LRIvBcEujxbw7LbVTFvcxgGg6pgvKA==}
 
   inflight@1.0.6:
     resolution: {integrity: sha512-k92I/b08q4wvFscXCLvqfsHCrjrF7yiXsQuIVvVE7N82W3+aqpzuUdBbfhWcy/FZR3/4IgflMgKLOsvPDrGCJA==}
@@ -3963,7 +3963,7 @@ snapshots:
 
   immediate@3.0.6: {}
 
-  immer@10.2.0: {}
+  immer@11.2.14: {}
 
   inflight@1.0.6:
     dependencies:
@@ -4668,8 +4668,8 @@ snapshots:
 
   yocto-queue@0.1.0: {}
 
-  zustand@5.1.0(@types/react@19.3.3)(immer@10.2.0)(react@19.3.1):
+  zustand@5.1.0(@types/react@19.3.3)(immer@11.2.14)(react@19.3.1):
     optionalDependencies:
       '@types/react': 19.3.3
-      immer: 10.2.0
+      immer: 11.2.14
       react: 19.3.1
