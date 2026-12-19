@@ -41,6 +41,7 @@ Run the same checks as CI:
 ```bash
 pnpm typecheck
 pnpm test
+pnpm build
 pnpm build:web && pnpm build:server
 ```
 

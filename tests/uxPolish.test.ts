@@ -5,6 +5,7 @@ import {
   getModPrefix,
   isPrimaryModKey,
   matchesShortcutKey,
+  parseShortcutTokens,
   resolveEffectiveOS
 } from '../src/hooks/useKeyboardShortcuts';
 import { useUIStore } from '../src/store/useUIStore';
@@ -173,5 +174,68 @@ describe('Cross-OS shortcuts, recents clearing, close guard & startup library be
 
     const outcome = await useWorkbookStore.getState().restoreStartupSession();
     expect(outcome).toBe('library');
+  });
+
+  it('formats and tokenizes macOS & Win/Linux shortcuts cleanly into structured keycaps', () => {
+    expect(formatShortcutLabel('Mod+Enter', 'darwin')).toBe('⌘↩');
+    expect(formatShortcutLabel('Shift+Enter', 'darwin')).toBe('⇧↩');
+    expect(formatShortcutLabel('Del', 'darwin')).toBe('⌫');
+    expect(formatShortcutLabel('Tab', 'darwin')).toBe('⇥');
+    expect(formatShortcutLabel('Esc', 'darwin')).toBe('⎋');
+    expect(formatShortcutLabel('Mod+滚轮', 'darwin')).toBe('⌘ + 滚轮');
+    expect(formatShortcutLabel('Shift+滚轮', 'darwin')).toBe('⇧ + 滚轮');
+    expect(formatShortcutLabel('Shift + 左键拖拽', 'darwin')).toBe('⇧ + 左键拖拽');
+    expect(formatShortcutLabel('编辑时 Shift+Enter', 'darwin')).toBe('编辑时 ⇧↩');
+
+    expect(parseShortcutTokens('Mod+Alt+C / Mod+Alt+V', 'darwin')).toEqual([
+      { kind: 'key', label: '⌘' },
+      { kind: 'key', label: '⌥' },
+      { kind: 'key', label: 'C' },
+      { kind: 'sep', label: '/' },
+      { kind: 'key', label: '⌘' },
+      { kind: 'key', label: '⌥' },
+      { kind: 'key', label: 'V' }
+    ]);
+    expect(parseShortcutTokens('↑ ↓ ← →', 'darwin')).toEqual([
+      { kind: 'key', label: '↑' },
+      { kind: 'key', label: '↓' },
+      { kind: 'key', label: '←' },
+      { kind: 'key', label: '→' }
+    ]);
+    expect(parseShortcutTokens('滚轮 / Mod+滚轮 / 双指捏合', 'darwin')).toEqual([
+      { kind: 'text', label: '滚轮' },
+      { kind: 'sep', label: '/' },
+      { kind: 'key', label: '⌘' },
+      { kind: 'sep', label: '+' },
+      { kind: 'text', label: '滚轮' },
+      { kind: 'sep', label: '/' },
+      { kind: 'text', label: '双指捏合' }
+    ]);
+    expect(parseShortcutTokens('编辑时 Shift+Enter', 'darwin')).toEqual([
+      { kind: 'text', label: '编辑时' },
+      { kind: 'key', label: '⇧' },
+      { kind: 'key', label: '↩' }
+    ]);
+    expect(parseShortcutTokens('Mod+Shift+F', 'win32')).toEqual([
+      { kind: 'key', label: 'Ctrl' },
+      { kind: 'key', label: 'Shift' },
+      { kind: 'key', label: 'F' }
+    ]);
+  });
+
+  it('toggles, persists, and resets collapsible right-sidebar section states', () => {
+    const ui = useUIStore.getState();
+    ui.setInspectorSectionCollapsed('style.nodeShape', true);
+    expect(useUIStore.getState().collapsedInspectorSections['style.nodeShape']).toBe(true);
+
+    ui.toggleInspectorSection('style.nodeShape', false);
+    expect(useUIStore.getState().collapsedInspectorSections['style.nodeShape']).toBe(false);
+
+    // Toggling an unseen defaultCollapsed=true section opens it (collapsed -> false)
+    ui.toggleInspectorSection('map.themes', true);
+    expect(useUIStore.getState().collapsedInspectorSections['map.themes']).toBe(false);
+
+    ui.resetPreferences();
+    expect(useUIStore.getState().collapsedInspectorSections).toEqual({});
   });
 });

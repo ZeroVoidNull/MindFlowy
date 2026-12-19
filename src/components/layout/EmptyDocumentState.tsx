@@ -72,7 +72,7 @@ export const EmptyDocumentState: React.FC = () => {
               <FilePlus2 size={16} className="shrink-0" />
               <span className="truncate">{t('titlebar.menuNewBlank')}</span>
             </span>
-            <span className="text-[11px] font-mono opacity-80 shrink-0">{fmtKey('Mod+N')}</span>
+            <span className="wb-shortcut text-[11.5px] opacity-80 shrink-0">{fmtKey('Mod+N')}</span>
           </button>
 
           <button
@@ -84,7 +84,7 @@ export const EmptyDocumentState: React.FC = () => {
               <FolderOpen size={16} className="shrink-0 opacity-75" />
               <span className="truncate">{t('titlebar.menuOpenLocal')}</span>
             </span>
-            <span className="text-[11px] font-mono shrink-0" style={{ color: 'var(--wb-text-muted)' }}>
+            <span className="wb-shortcut text-[11.5px] shrink-0" style={{ color: 'var(--wb-text-muted)' }}>
               {fmtKey('Mod+O')}
             </span>
           </button>
@@ -98,7 +98,7 @@ export const EmptyDocumentState: React.FC = () => {
               <LayoutGrid size={15} className="shrink-0 opacity-75" />
               <span className="truncate">{t('titlebar.menuHome')}</span>
             </span>
-            <span className="text-[11px] font-mono shrink-0" style={{ color: 'var(--wb-text-muted)' }}>
+            <span className="wb-shortcut text-[11.5px] shrink-0" style={{ color: 'var(--wb-text-muted)' }}>
               {fmtKey('Mod+Shift+H')}
             </span>
           </button>
@@ -127,7 +127,7 @@ export const EmptyDocumentState: React.FC = () => {
         >
           <Sparkles size={15} />
           <span>{t('titlebar.menuAiGenerate')}</span>
-          <span className="text-[11px] font-mono opacity-75">{fmtKey('Mod+Shift+G')}</span>
+          <span className="wb-shortcut text-[11.5px] opacity-75">{fmtKey('Mod+Shift+G')}</span>
         </button>
 
         {recentFiles.length > 0 && (

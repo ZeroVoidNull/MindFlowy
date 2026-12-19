@@ -18,7 +18,7 @@
 
 ## Checklist
 
-- [ ] `pnpm typecheck`, `pnpm test`, and `pnpm build:web && pnpm build:server` pass locally
+- [ ] `pnpm typecheck`, `pnpm test`, `pnpm build`, and `pnpm build:web && pnpm build:server` pass locally (and `CI Gate` is green)
 - [ ] Tests added or updated for new behavior
 - [ ] New UI strings added to **all four** locales (`en`, `zh-CN`, `zh-TW`, `ja`)
 - [ ] Screenshots or recordings attached for UI changes

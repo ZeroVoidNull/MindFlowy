@@ -13,6 +13,7 @@ import { triggerBrowserDownload } from '../../platform/browserLocalAdapter';
 import { useMarkerStore } from '../../store/useMarkerStore';
 import { useUIStore } from '../../store/useUIStore';
 import { getActiveSheetFromWorkbook, useWorkbookStore } from '../../store/useWorkbookStore';
+import { CollapsibleSection } from '../common/CollapsibleSection';
 import { FluidSegmentedControl } from '../common/FluidSegmentedControl';
 
 export const MarkerPanel: React.FC = () => {
@@ -117,21 +118,29 @@ export const MarkerPanel: React.FC = () => {
         ]}
       />
 
-      <div className="space-y-4">
+      <div className="space-y-3">
         {filterTab !== 'builtin' &&
-          customGroups.map((grp) => {
+          customGroups.map((grp, idx) => {
             const items = q ? grp.markers.filter((m) => m.name.toLowerCase().includes(q)) : grp.markers;
             if (items.length === 0) return null;
             return (
-              <div key={grp.id} className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-[13px] font-semibold" style={{ color: 'var(--wb-text-secondary)' }}>
-                    {grp.name}
-                  </span>
-                  <span className="text-[11px] px-1.5 py-[1px] rounded-chip" style={{ background: 'var(--wb-accent-soft)', color: 'var(--wb-accent)' }}>
+              <CollapsibleSection
+                key={grp.id}
+                sectionId={`marker.custom.${grp.id}`}
+                title={grp.name}
+                defaultCollapsed={idx >= 2}
+                forceExpanded={q.length > 0}
+                noDivider={idx === 0}
+                summary={String(items.length)}
+                headerExtra={
+                  <span
+                    className="text-[11px] px-1.5 py-[1px] rounded-chip"
+                    style={{ background: 'var(--wb-accent-soft)', color: 'var(--wb-accent)' }}
+                  >
                     {grp.selectionMode === 'single' ? t('markerPanel.customSingle') : t('markerPanel.customMulti')}
                   </span>
-                </div>
+                }
+              >
                 <div className="flex flex-wrap gap-1.5">
                   {items.map((m) => {
                     const active = activeMarkers.has(m.id);
@@ -152,12 +161,12 @@ export const MarkerPanel: React.FC = () => {
                     );
                   })}
                 </div>
-              </div>
+              </CollapsibleSection>
             );
           })}
 
         {filterTab !== 'custom' &&
-          BUILTIN_MARKER_GROUPS.map((grp) => {
+          BUILTIN_MARKER_GROUPS.map((grp, idx) => {
             const items = q
               ? grp.items.filter(
                   (m) =>
@@ -166,16 +175,26 @@ export const MarkerPanel: React.FC = () => {
                 )
               : grp.items;
             if (items.length === 0) return null;
+            const isFirstVisible =
+              idx === 0 && (filterTab === 'builtin' || customGroups.length === 0);
             return (
-              <div key={grp.id} className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-[13px] font-semibold" style={{ color: 'var(--wb-text-secondary)' }}>
-                    {getLocalizedMarkerGroupName(grp.id, grp.name, locale)}
-                  </span>
-                  <span className="text-[11px] px-1.5 py-[1px] rounded-chip" style={{ background: 'var(--wb-surface-muted)', color: 'var(--wb-text-muted)' }}>
+              <CollapsibleSection
+                key={grp.id}
+                sectionId={`marker.builtin.${grp.id}`}
+                title={getLocalizedMarkerGroupName(grp.id, grp.name, locale)}
+                defaultCollapsed={idx >= 2}
+                forceExpanded={q.length > 0}
+                noDivider={isFirstVisible}
+                summary={String(items.length)}
+                headerExtra={
+                  <span
+                    className="text-[11px] px-1.5 py-[1px] rounded-chip"
+                    style={{ background: 'var(--wb-surface-muted)', color: 'var(--wb-text-muted)' }}
+                  >
                     {grp.selectionMode === 'single' ? t('markerPanel.single') : t('markerPanel.multi')}
                   </span>
-                </div>
+                }
+              >
                 <div className="flex flex-wrap gap-1.5">
                   {items.map((m) => {
                     const active = activeMarkers.has(m.id);
@@ -195,7 +214,7 @@ export const MarkerPanel: React.FC = () => {
                     );
                   })}
                 </div>
-              </div>
+              </CollapsibleSection>
             );
           })}
       </div>

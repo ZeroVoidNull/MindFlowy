@@ -180,7 +180,10 @@ export function layoutMindMapRoot(
           const y1 = from.y;
           const x2 = to.x - p.dir * (to.width / 2);
           const y2 = to.y;
-          const isTaperedRoot = Boolean(cctx.sheet.taperedLines && from.depth === 0);
+          const hasExplicitLineStyle = Boolean(to.topic.style?.lineStyle || cctx.sheet.lineStyle);
+          const isTaperedRoot = Boolean(
+            cctx.sheet.taperedLines && from.depth === 0 && !hasExplicitLineStyle
+          );
           const { path, isFilledTapered, strokeDasharray } = buildHorizEdgePath(
             x1,
             y1,

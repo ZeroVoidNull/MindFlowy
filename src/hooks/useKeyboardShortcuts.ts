@@ -74,11 +74,24 @@ export function formatShortcutLabel(key: string, osPlatform: string): string {
     .replace(/\bDeleteKey\b/g, deleteLabel);
 
   if (apple) {
+    // Spaced or gesture combinations (e.g. "Shift + 左键拖拽", "Mod+滚轮", "Shift+Wheel")
+    // Note: exclude arrow/key symbols like ↑↓←→ so "Alt+↑" formats tightly as "⌥↑"
+    out = out
+      .replace(/\bMod\s*\+\s*(?=[\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]|(?:Wheel|Drag|Click|Scroll|Left|Right|Middle)\b)/gi, '⌘ + ')
+      .replace(/\bShift\s*\+\s*(?=[\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]|(?:Wheel|Drag|Click|Scroll|Left|Right|Middle)\b)/gi, '⇧ + ')
+      .replace(/\bAlt\s*\+\s*(?=[\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]|(?:Wheel|Drag|Click|Scroll|Left|Right|Middle)\b)/gi, '⌥ + ')
+      .replace(/\bCtrl\s*\+\s*(?=[\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]|(?:Wheel|Drag|Click|Scroll|Left|Right|Middle)\b)/gi, '⌃ + ');
+
     out = out
       .replace(/Mod\+/g, '⌘')
       .replace(/Shift\+/g, '⇧')
       .replace(/Alt\+/g, '⌥')
-      .replace(/Ctrl\+/g, '⌃');
+      .replace(/Ctrl\+/g, '⌃')
+      .replace(/(^|[\s/⌘⇧⌥⌃])Enter\b/g, '$1↩')
+      .replace(/(^|[\s/⌘⇧⌥⌃])Tab\b/g, '$1⇥')
+      .replace(/(^|[\s/⌘⇧⌥⌃])Esc(?:ape)?\b/g, '$1⎋')
+      .replace(/(^|[\s/⌘⇧⌥⌃])Del(?:ete)?\b/g, '$1⌫')
+      .replace(/(^|[\s/⌘⇧⌥⌃])Backspace\b/g, '$1⌫');
   } else {
     out = out
       .replace(/Mod\+/g, 'Ctrl+')
@@ -86,9 +99,123 @@ export function formatShortcutLabel(key: string, osPlatform: string): string {
       .replace(/⇧/g, 'Shift+')
       .replace(/⌥/g, 'Alt+')
       .replace(/⌃/g, 'Ctrl+')
+      .replace(/↩/g, 'Enter')
+      .replace(/⇥/g, 'Tab')
+      .replace(/⎋/g, 'Esc')
+      .replace(/⌫/g, 'Backspace')
+      .replace(/⌦/g, 'Delete')
       .replace(/\+\+/g, '+');
   }
   return out;
+}
+
+export type ShortcutDisplayToken =
+  | { kind: 'key'; label: string }
+  | { kind: 'sep'; label: string }
+  | { kind: 'text'; label: string };
+
+const MAC_MOD_SET = new Set(['⌘', '⇧', '⌥', '⌃']);
+const SINGLE_KEY_SYMBOL_RE = /^[⌘⇧⌥⌃⌫⌦↩⇥⎋↑↓←→/\\,\][=+-]$/;
+const NAMED_KEY_RE = /^(?:Ctrl|Shift|Alt|Cmd|Option|Space|Tab|Enter|Return|Esc|Escape|Delete|Backspace|Del|F[1-9]|F1[0-2]|[A-Z0-9])$/;
+const WIN_CHORD_RE = /^(?:Ctrl|Shift|Alt)\+(?:(?:Ctrl|Shift|Alt)\+)*(?:F[1-9]|F1[0-2]|Enter|Tab|Esc|Space|Delete|Backspace|Del|[A-Z0-9↑↓←→/\\,\][=+-])$/;
+const MAC_CHORD_RE = /^[⌘⇧⌥⌃]+(?:F[1-9]|F1[0-2]|Space|[A-Z0-9⌫⌦↩⇥⎋↑↓←→/\\,\][=+-])$/;
+
+function tokenizeShortcutSegment(segment: string): ShortcutDisplayToken[] {
+  const trimmed = segment.trim();
+  if (!trimmed) return [];
+
+  if (MAC_CHORD_RE.test(trimmed)) {
+    const tokens: ShortcutDisplayToken[] = [];
+    let i = 0;
+    while (i < trimmed.length && MAC_MOD_SET.has(trimmed[i])) {
+      tokens.push({ kind: 'key', label: trimmed[i] });
+      i += 1;
+    }
+    const rest = trimmed.slice(i);
+    if (rest) tokens.push({ kind: 'key', label: rest });
+    return tokens;
+  }
+
+  if (WIN_CHORD_RE.test(trimmed)) {
+    return trimmed.split('+').map((part) => ({ kind: 'key', label: part }));
+  }
+
+  if (SINGLE_KEY_SYMBOL_RE.test(trimmed) || NAMED_KEY_RE.test(trimmed)) {
+    return [{ kind: 'key', label: trimmed }];
+  }
+
+  // Handle arrow cluster "↑ ↓ ← →"
+  const spaceParts = trimmed.split(/\s+/);
+  if (spaceParts.length > 1 && spaceParts.every((p) => SINGLE_KEY_SYMBOL_RE.test(p))) {
+    return spaceParts.map((p) => ({ kind: 'key', label: p }));
+  }
+
+  // Handle "⌘ + 滚轮", "Shift + 左键拖拽", "Ctrl+Wheel" etc.
+  const plusGestureMatch = trimmed.match(/^([⌘⇧⌥⌃]|Ctrl|Shift|Alt)\s*\+\s*(.+)$/);
+  if (plusGestureMatch) {
+    const modPart = plusGestureMatch[1];
+    const rhs = plusGestureMatch[2].trim();
+    if (NAMED_KEY_RE.test(rhs) || SINGLE_KEY_SYMBOL_RE.test(rhs)) {
+      return [
+        { kind: 'key', label: modPart },
+        { kind: 'key', label: rhs }
+      ];
+    }
+    return [
+      { kind: 'key', label: modPart },
+      { kind: 'sep', label: '+' },
+      { kind: 'text', label: rhs }
+    ];
+  }
+
+  // Handle mixed prose + key chord, e.g. "编辑时 ⇧↩", "Shift+Enter while editing", "編集中に ⇧↩"
+  const inlineParts = trimmed.split(/\s+/);
+  if (inlineParts.length > 1) {
+    const out: ShortcutDisplayToken[] = [];
+    let textBuf: string[] = [];
+    let foundKey = false;
+    const flushText = () => {
+      if (textBuf.length > 0) {
+        out.push({ kind: 'text', label: textBuf.join(' ') });
+        textBuf = [];
+      }
+    };
+    for (const part of inlineParts) {
+      if (MAC_CHORD_RE.test(part) || WIN_CHORD_RE.test(part)) {
+        foundKey = true;
+        flushText();
+        out.push(...tokenizeShortcutSegment(part));
+      } else {
+        textBuf.push(part);
+      }
+    }
+    flushText();
+    if (foundKey) return out;
+  }
+
+  return [{ kind: 'text', label: trimmed }];
+}
+
+export function parseShortcutTokens(key: string, osPlatform: string): ShortcutDisplayToken[] {
+  const formatted = formatShortcutLabel(key, osPlatform).trim();
+  if (!formatted) return [];
+  if (formatted === '/') return [{ kind: 'key', label: '/' }];
+
+  const segments = formatted.split(/\s+\/\s+/);
+  const tokens: ShortcutDisplayToken[] = [];
+  segments.forEach((seg, idx) => {
+    if (idx > 0) {
+      tokens.push({ kind: 'sep', label: '/' });
+    }
+    tokens.push(...tokenizeShortcutSegment(seg));
+  });
+
+  // If the entire expression contains no keyboard keys at all (pure mouse hint),
+  // collapse back into a single clean text token so slash lists stay tidy.
+  if (!tokens.some((tok) => tok.kind === 'key')) {
+    return [{ kind: 'text', label: formatted }];
+  }
+  return tokens;
 }
 
 export function useGlobalKeyboardShortcuts(): void {

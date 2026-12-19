@@ -1,10 +1,10 @@
 import React from 'react';
 import { ArrowLeft, Keyboard } from 'lucide-react';
 import { useI18n, type TranslationKey } from '../../core/i18n';
-import { formatShortcutLabel } from '../../hooks/useKeyboardShortcuts';
 import { useUIStore } from '../../store/useUIStore';
 import { ModalHeader, ModalShell } from '../common/ModalShell';
 import { useModalWindowContext } from '../common/ModalWindowContext';
+import { ShortcutKeys } from '../common/ShortcutKeys';
 
 const SHORTCUT_DEFS: Array<[TranslationKey, TranslationKey | null, string | null]> = [
   ['shortcuts.commandPalette', null, 'Mod+K'],
@@ -52,6 +52,7 @@ export const ShortcutsModal: React.FC = () => {
   const modalStack = useUIStore((s) => s.modalStack);
   const closeModal = useUIStore((s) => s.closeModal);
   const osPlatform = useUIStore((s) => s.osPlatform);
+  const platformKind = useUIStore((s) => s.platformKind);
   const wheelMode = useUIStore((s) => s.wheelMode);
   const canvasLeftDragMode = useUIStore((s) => s.canvasLeftDragMode);
   const canvasMiddleDragMode = useUIStore((s) => s.canvasMiddleDragMode);
@@ -85,6 +86,9 @@ export const ShortcutsModal: React.FC = () => {
     if (labelKey === 'shortcuts.zoom') {
       return wheelMode === 'zoom' ? t('shortcuts.zoomKeys') : t('shortcuts.zoomKeysModOnly');
     }
+    if (labelKey === 'shortcuts.closeDoc') {
+      return platformKind === 'electron' ? 'Mod+W' : 'Mod+Shift+W';
+    }
     return keysKey ? t(keysKey) : rawKeys || '';
   };
 
@@ -94,8 +98,8 @@ export const ShortcutsModal: React.FC = () => {
       ariaLabel={t('shortcuts.title')}
       onClose={closeModal}
       resizable
-      minSize={{ width: 480, height: 400 }}
-      maxWidthClass="max-w-xl"
+      minSize={{ width: 520, height: 420 }}
+      maxWidthClass="max-w-2xl"
       heightClass="max-h-[82vh]"
     >
       <ModalHeader
@@ -122,20 +126,11 @@ export const ShortcutsModal: React.FC = () => {
           return (
             <div
               key={labelKey}
-              className="px-3 py-2 rounded-ctl border flex items-center justify-between gap-2 text-[12.5px]"
+              className="px-3 py-2 rounded-ctl border flex items-center justify-between gap-2.5 text-[12.5px]"
               style={{ borderColor: 'var(--wb-border)', background: 'var(--wb-well)' }}
             >
-              <span>{label}</span>
-              <kbd
-                className="px-2 py-0.5 rounded-chip font-mono text-[11px] font-medium border shrink-0"
-                style={{
-                  background: 'var(--wb-surface)',
-                  borderColor: 'var(--wb-border)',
-                  color: 'var(--wb-text-secondary)'
-                }}
-              >
-                {formatShortcutLabel(keysText, osPlatform)}
-              </kbd>
+              <span className="min-w-0 leading-snug">{label}</span>
+              <ShortcutKeys spec={keysText} osPlatform={osPlatform} className="shrink-0 max-w-[58%]" />
             </div>
           );
         })}

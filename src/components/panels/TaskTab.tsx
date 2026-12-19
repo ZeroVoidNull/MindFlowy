@@ -20,6 +20,7 @@ import { findTopicWithParent } from '../../core/model/treeUtils';
 import type { TaskStatus } from '../../core/model/types';
 import { useUIStore } from '../../store/useUIStore';
 import { getActiveSheetFromWorkbook, useWorkbookStore } from '../../store/useWorkbookStore';
+import { CollapsibleSection } from '../common/CollapsibleSection';
 
 const STATUS_OPTIONS: Array<{ id: TaskStatus; color: string }> = [
   { id: 'todo', color: '#64748b' },
@@ -174,10 +175,13 @@ export const TaskTab: React.FC = () => {
           )}
 
           {/* Status Selector */}
-          <div>
-            <div className="text-[12.5px] font-semibold mb-2" style={{ color: 'var(--wb-text-secondary)' }}>
-              {t('task.statusLabel')}
-            </div>
+          <CollapsibleSection
+            sectionId="task.status"
+            title={t('task.statusLabel')}
+            defaultCollapsed={false}
+            noDivider
+            summary={statusLabel(explicit?.status || resolved?.status || 'todo')}
+          >
             <div className="grid grid-cols-2 gap-1.5">
               {STATUS_OPTIONS.map((opt) => {
                 const active = (explicit?.status || resolved?.status || 'todo') === opt.id;
@@ -199,18 +203,20 @@ export const TaskTab: React.FC = () => {
                 );
               })}
             </div>
-          </div>
+          </CollapsibleSection>
 
           {/* Progress Slider */}
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <span className="text-[12.5px] font-semibold" style={{ color: 'var(--wb-text-secondary)' }}>
-                {t('task.progressLabel')}
-              </span>
+          <CollapsibleSection
+            sectionId="task.progress"
+            title={t('task.progressLabel')}
+            defaultCollapsed={false}
+            summary={`${explicit?.progress ?? resolved?.progress ?? 0}%`}
+            headerExtra={
               <span className="font-mono text-[12px] font-semibold" style={{ color: 'var(--wb-accent)' }}>
                 {explicit?.progress ?? resolved?.progress ?? 0}%
               </span>
-            </div>
+            }
+          >
             <input
               type="range"
               min={0}
@@ -242,110 +248,132 @@ export const TaskTab: React.FC = () => {
                 </button>
               ))}
             </div>
-          </div>
+          </CollapsibleSection>
 
           {/* Dates */}
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label className="text-[12px] font-medium flex items-center gap-1 mb-1" style={{ color: 'var(--wb-text-secondary)' }}>
-                <Calendar size={12} />
-                <span>{t('task.startDate')}</span>
-              </label>
-              <input
-                type="date"
-                value={explicit?.startDate || ''}
-                onChange={(e) => setTopicTask(topic.id, { startDate: e.target.value || undefined })}
-                className="wb-input w-full h-8 px-2 text-[12px] font-mono"
-              />
-            </div>
-            <div>
-              <label className="text-[12px] font-medium flex items-center gap-1 mb-1" style={{ color: 'var(--wb-text-secondary)' }}>
-                <Calendar size={12} />
-                <span>{t('task.dueDate')}</span>
-              </label>
-              <input
-                type="date"
-                value={explicit?.dueDate || ''}
-                onChange={(e) => setTopicTask(topic.id, { dueDate: e.target.value || undefined })}
-                className="wb-input w-full h-8 px-2 text-[12px] font-mono"
-              />
-            </div>
-          </div>
-
-          {/* Assignee */}
-          <div>
-            <label className="text-[12px] font-medium flex items-center gap-1 mb-1" style={{ color: 'var(--wb-text-secondary)' }}>
-              <User size={12} />
-              <span>{t('task.assignee')}</span>
-            </label>
-            <input
-              list="mf-task-assignees"
-              value={explicit?.assignee || ''}
-              onChange={(e) => setTopicTask(topic.id, { assignee: e.target.value || undefined })}
-              placeholder={t('task.assigneePlaceholder')}
-              className="wb-input w-full h-8 px-2.5 text-[12.5px]"
-            />
-            {existingAssignees.length > 0 && (
-              <datalist id="mf-task-assignees">
-                {existingAssignees.map((a) => (
-                  <option key={a} value={a} />
-                ))}
-              </datalist>
-            )}
-          </div>
-
-          {/* Priority & Effort */}
-          <div className="grid grid-cols-2 gap-2.5">
-            <div>
-              <div className="text-[12px] font-medium flex items-center gap-1 mb-1" style={{ color: 'var(--wb-text-secondary)' }}>
-                <Flag size={12} />
-                <span>{t('task.priority')}</span>
+          <CollapsibleSection
+            sectionId="task.schedule"
+            title={t('task.scheduleSection')}
+            defaultCollapsed={false}
+            summary={
+              explicit?.dueDate || explicit?.startDate
+                ? `${explicit?.startDate || '—'} → ${explicit?.dueDate || '—'}`
+                : undefined
+            }
+          >
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="text-[12px] font-medium flex items-center gap-1 mb-1" style={{ color: 'var(--wb-text-secondary)' }}>
+                  <Calendar size={12} />
+                  <span>{t('task.startDate')}</span>
+                </label>
+                <input
+                  type="date"
+                  value={explicit?.startDate || ''}
+                  onChange={(e) => setTopicTask(topic.id, { startDate: e.target.value || undefined })}
+                  className="wb-input w-full h-8 px-2 text-[12px] font-mono"
+                />
               </div>
-              <div className="grid grid-cols-4 gap-1">
-                {PRIORITY_OPTIONS.map((p) => {
-                  const active = explicit?.priority === p.id;
-                  return (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() =>
-                        setTopicTask(topic.id, { priority: active ? undefined : p.id })
-                      }
-                      className="wb-btn h-8 rounded-ctl border text-[11.5px] font-bold cursor-pointer"
-                      style={{
-                        borderColor: active ? p.color : 'var(--wb-border)',
-                        background: active ? `${p.color}18` : 'transparent',
-                        color: active ? p.color : 'var(--wb-text-secondary)'
-                      }}
-                    >
-                      {p.label}
-                    </button>
-                  );
-                })}
+              <div>
+                <label className="text-[12px] font-medium flex items-center gap-1 mb-1" style={{ color: 'var(--wb-text-secondary)' }}>
+                  <Calendar size={12} />
+                  <span>{t('task.dueDate')}</span>
+                </label>
+                <input
+                  type="date"
+                  value={explicit?.dueDate || ''}
+                  onChange={(e) => setTopicTask(topic.id, { dueDate: e.target.value || undefined })}
+                  className="wb-input w-full h-8 px-2 text-[12px] font-mono"
+                />
               </div>
             </div>
+          </CollapsibleSection>
 
+          {/* Assignee, Priority & Effort */}
+          <CollapsibleSection
+            sectionId="task.assignment"
+            title={t('task.assignmentSection')}
+            defaultCollapsed={true}
+            summary={
+              [explicit?.assignee, explicit?.priority ? `P${explicit.priority}` : null]
+                .filter(Boolean)
+                .join(' · ') || undefined
+            }
+            bodyClassName="pt-2.5 space-y-3"
+          >
             <div>
               <label className="text-[12px] font-medium flex items-center gap-1 mb-1" style={{ color: 'var(--wb-text-secondary)' }}>
-                <Clock size={12} />
-                <span>{t('task.effortHours')}</span>
+                <User size={12} />
+                <span>{t('task.assignee')}</span>
               </label>
               <input
-                type="number"
-                min={0}
-                step={0.5}
-                value={explicit?.effortHours ?? ''}
-                onChange={(e) => {
-                  const val = e.target.value ? Number(e.target.value) : undefined;
-                  setTopicTask(topic.id, {
-                    effortHours: val !== undefined && Number.isFinite(val) ? Math.max(0, val) : undefined
-                  });
-                }}
-                placeholder="h"
-                className="wb-input w-full h-8 px-2.5 text-[12.5px] font-mono"
+                list="mf-task-assignees"
+                value={explicit?.assignee || ''}
+                onChange={(e) => setTopicTask(topic.id, { assignee: e.target.value || undefined })}
+                placeholder={t('task.assigneePlaceholder')}
+                className="wb-input w-full h-8 px-2.5 text-[12.5px]"
               />
+              {existingAssignees.length > 0 && (
+                <datalist id="mf-task-assignees">
+                  {existingAssignees.map((a) => (
+                    <option key={a} value={a} />
+                  ))}
+                </datalist>
+              )}
             </div>
-          </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <div className="text-[12px] font-medium flex items-center gap-1 mb-1" style={{ color: 'var(--wb-text-secondary)' }}>
+                  <Flag size={12} />
+                  <span>{t('task.priority')}</span>
+                </div>
+                <div className="grid grid-cols-4 gap-1">
+                  {PRIORITY_OPTIONS.map((p) => {
+                    const active = explicit?.priority === p.id;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() =>
+                          setTopicTask(topic.id, { priority: active ? undefined : p.id })
+                        }
+                        className="wb-btn h-8 rounded-ctl border text-[11.5px] font-bold cursor-pointer"
+                        style={{
+                          borderColor: active ? p.color : 'var(--wb-border)',
+                          background: active ? `${p.color}18` : 'transparent',
+                          color: active ? p.color : 'var(--wb-text-secondary)'
+                        }}
+                      >
+                        {p.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[12px] font-medium flex items-center gap-1 mb-1" style={{ color: 'var(--wb-text-secondary)' }}>
+                  <Clock size={12} />
+                  <span>{t('task.effortHours')}</span>
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step={0.5}
+                  value={explicit?.effortHours ?? ''}
+                  onChange={(e) => {
+                    const val = e.target.value ? Number(e.target.value) : undefined;
+                    setTopicTask(topic.id, {
+                      effortHours: val !== undefined && Number.isFinite(val) ? Math.max(0, val) : undefined
+                    });
+                  }}
+                  placeholder="h"
+                  className="wb-input w-full h-8 px-2.5 text-[12.5px] font-mono"
+                />
+              </div>
+            </div>
+          </CollapsibleSection>
         </>
       )}
     </div>

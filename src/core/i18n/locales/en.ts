@@ -1733,5 +1733,21 @@ export const en: Record<TranslationKey, string> = {
   'updater.checkFailed': 'Update check failed. Check your network and try again.',
   'updater.autoCheckLabel': 'Automatically check on startup',
   'updater.autoCheckDesc': 'Silently check GitHub Releases for newer versions after launch',
-  'updater.toastAvailable': 'MindFlowy v{version} is available — open Settings to update'
+  'updater.toastAvailable': 'MindFlowy v{version} is available — open Settings to update',
+
+  // Inspector collapsible sections & global-default branch line scope
+  'styleTab.quickActions': 'Quick Actions',
+  'styleTab.lineScopeGlobal': 'Global',
+  'styleTab.lineScopeNode': 'This Node',
+  'styleTab.lineFollowTheme': 'Follow Theme',
+  'styleTab.lineFollowGlobal': 'Follow Global',
+  'styleTab.lineFollowingGlobal': 'Inheriting global line style',
+  'styleTab.lineFollowingTheme': 'Inheriting theme default',
+  'styleTab.lineRootNoIncoming': 'Central topic has no incoming branch line. Select a child topic or switch to Global.',
+  'styleTab.lineNodeOverrideCount': '{count} node(s) have custom line overrides',
+  'styleTab.lineClearOverrides': 'Unify All',
+  'mapTab.displayOptions': 'Canvas & Display',
+  'task.scheduleSection': 'Schedule',
+  'task.assignmentSection': 'Assignee & Priority',
+  'toasts.lineOverridesCleared': 'Unified line style for {count} node(s) to global'
 };

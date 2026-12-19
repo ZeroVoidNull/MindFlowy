@@ -1733,5 +1733,21 @@ export const zhTW: Record<TranslationKey, string> = {
   'updater.checkFailed': '檢查更新失敗，請檢查網路連線後重試',
   'updater.autoCheckLabel': '啟動時自動檢查更新',
   'updater.autoCheckDesc': '應用程式啟動後背景偵測 GitHub Releases 是否有新版本',
-  'updater.toastAvailable': '發現 MindFlowy 新版本 v{version}，可在設定中下載更新'
+  'updater.toastAvailable': '發現 MindFlowy 新版本 v{version}，可在設定中下載更新',
+
+  // Inspector collapsible sections & global-default branch line scope
+  'styleTab.quickActions': '快捷樣式',
+  'styleTab.lineScopeGlobal': '全域',
+  'styleTab.lineScopeNode': '單節點',
+  'styleTab.lineFollowTheme': '跟隨主題',
+  'styleTab.lineFollowGlobal': '跟隨全域',
+  'styleTab.lineFollowingGlobal': '目前跟隨全域連線樣式',
+  'styleTab.lineFollowingTheme': '目前跟隨主題預設樣式',
+  'styleTab.lineRootNoIncoming': '中心主題無上級連線，請選取子節點單獨設定，或切換至「全域」',
+  'styleTab.lineNodeOverrideCount': '另有 {count} 個節點單獨設定了連線',
+  'styleTab.lineClearOverrides': '全部統一',
+  'mapTab.displayOptions': '畫布與顯示選項',
+  'task.scheduleSection': '時間排程',
+  'task.assignmentSection': '負責人與優先級',
+  'toasts.lineOverridesCleared': '已統一 {count} 個節點的連線樣式為全域'
 };

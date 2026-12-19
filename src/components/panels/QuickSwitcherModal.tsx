@@ -790,7 +790,7 @@ export const QuickSwitcherModal: React.FC = () => {
                 </div>
               </div>
               <span
-                className="text-[11px] px-1.5 py-[1px] rounded-chip font-mono shrink-0"
+                className="wb-shortcut text-[11.5px] px-1.5 py-[1px] rounded-chip shrink-0"
                 style={{
                   background: 'var(--wb-surface-muted)',
                   color: 'var(--wb-text-secondary)'
