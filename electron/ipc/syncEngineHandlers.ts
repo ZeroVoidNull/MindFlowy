@@ -13,7 +13,7 @@ import {
   resolveAssetDirectory
 } from './remoteServerHandlers';
 
-const ALLOWED_EXTS = ['.mm', '.xmind', '.opml', '.md', '.mmap', '.mmd', '.mfenc'];
+const ALLOWED_EXTS = ['.mm', '.xmind', '.opml', '.canvas', '.md', '.mmap', '.mmd', '.mfenc'];
 const SAFE_SERVER_ID_RE = /^[a-zA-Z0-9_-]{4,64}$/;
 
 const runningSyncByServer = new Set<string>();

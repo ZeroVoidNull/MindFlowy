@@ -248,6 +248,7 @@ interface WorkbookState {
   updateTopicTitle: (id: string, title: string, opts?: { allowEmpty?: boolean }) => void;
   deleteSelected: () => void;
   toggleFold: (id: string) => void;
+  toggleTopicPitchHidden: (topicId: string) => boolean;
   setFoldOnTopics: (ids: string[], folded: boolean) => void;
   foldAll: (folded: boolean) => void;
   moveNode: (
@@ -796,6 +797,34 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
       const found = findTopicWithParent(ds.rootTopic, id);
       if (found) found.topic.folded = !found.topic.folded;
     });
+  },
+
+  toggleTopicPitchHidden: (topicId) => {
+    const activeSheet = getActiveSheetFromWorkbook(get().workbook);
+    if (topicId === activeSheet.rootTopic.id) return false;
+    const current = findTopicWithParent(activeSheet.rootTopic, topicId);
+    if (!current) return false;
+
+    const nextHidden = current.topic.extensions?.pitchHidden !== true;
+    get().mutate(
+      nextHidden ? t('mutations.hideInPitch') : t('mutations.showInPitch'),
+      (draft) => {
+        const ds = getActiveSheetFromWorkbook(draft);
+        const found = findTopicWithParent(ds.rootTopic, topicId);
+        if (!found) return;
+        if (nextHidden) {
+          found.topic.extensions = {
+            ...(found.topic.extensions || {}),
+            pitchHidden: true
+          };
+        } else if (found.topic.extensions) {
+          const rest = { ...found.topic.extensions };
+          delete rest.pitchHidden;
+          found.topic.extensions = Object.keys(rest).length > 0 ? rest : undefined;
+        }
+      }
+    );
+    return nextHidden;
   },
 
   setFoldOnTopics: (ids, folded) => {

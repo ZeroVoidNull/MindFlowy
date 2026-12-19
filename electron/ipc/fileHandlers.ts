@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-const ALLOWED_EXTS = ['.mm', '.xmind', '.mmap', '.opml', '.md', '.mmd', '.mermaid', '.mfenc'];
+const ALLOWED_EXTS = ['.mm', '.xmind', '.mmap', '.opml', '.canvas', '.md', '.mmd', '.mermaid', '.mfenc'];
 
 export interface ElectronWorkspaceEntry {
   path: string;
@@ -86,9 +86,10 @@ export function registerFileHandlers(getWin: () => BrowserWindow | null): void {
       defaultPath,
       properties: ['openFile'],
       filters: [
-        { name: '支持的思维导图', extensions: ['mm', 'xmind', 'mmap', 'opml', 'md', 'mmd', 'mermaid', 'mfenc'] },
+        { name: '支持的思维导图', extensions: ['mm', 'xmind', 'mmap', 'opml', 'canvas', 'md', 'mmd', 'mermaid', 'mfenc'] },
         { name: 'FreeMind / MindFlowy (.mm, .mfenc)', extensions: ['mm', 'mfenc'] },
         { name: 'XMind / MindManager (.xmind, .mmap)', extensions: ['xmind', 'mmap'] },
+        { name: 'Obsidian JSON Canvas (.canvas)', extensions: ['canvas'] },
         { name: 'OPML / Markdown / Mermaid', extensions: ['opml', 'md', 'mmd', 'mermaid'] }
       ]
     };

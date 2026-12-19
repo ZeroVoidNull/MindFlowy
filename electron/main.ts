@@ -36,7 +36,7 @@ function safeSend(win: BrowserWindow | null | undefined, channel: string, ...arg
 }
 
 function extractFileArg(argv: string[]): string | null {
-  const exts = ['.mm', '.xmind', '.mmap', '.opml', '.md', '.mmd', '.mermaid', '.mfenc'];
+  const exts = ['.mm', '.xmind', '.mmap', '.opml', '.canvas', '.md', '.mmd', '.mermaid', '.mfenc'];
   for (const arg of argv) {
     if (!arg || arg.startsWith('-')) continue;
     const lower = arg.toLowerCase();

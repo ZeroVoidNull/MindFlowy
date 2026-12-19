@@ -32,7 +32,7 @@ export function triggerBrowserFileOpen(): Promise<OpenedFileResult | null> {
   return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = '.mm,.xmind,.mmap,.opml,.md,.mmd,.mermaid,.mfenc,.xml,.txt';
+    input.accept = '.mm,.xmind,.mmap,.opml,.canvas,.md,.mmd,.mermaid,.mfenc,.xml,.txt';
     input.onchange = async () => {
       const file = input.files?.[0];
       if (!file) {
