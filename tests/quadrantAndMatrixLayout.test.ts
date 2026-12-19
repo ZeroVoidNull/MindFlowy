@@ -79,6 +79,7 @@ describe('Quadrant & Matrix 2D Layout Structures', () => {
     const frames = res.boundaries.filter((b) => b.id.startsWith('quadrant-cell-'));
     expect(frames).toHaveLength(4);
     for (const f of frames) {
+      expect(f.decorative).toBe(true);
       expect(f.width).toBeCloseTo(frames[0].width, 2);
       expect(f.height).toBeCloseTo(frames[0].height, 2);
     }

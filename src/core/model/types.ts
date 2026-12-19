@@ -395,6 +395,7 @@ export interface LayoutBoundary {
   parentId: string;
   range: [number, number];
   title?: string;
+  decorative?: boolean;
   x: number;
   y: number;
   width: number;

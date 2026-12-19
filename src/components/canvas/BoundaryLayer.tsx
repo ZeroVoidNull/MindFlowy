@@ -16,6 +16,19 @@ export const BoundaryLayer: React.FC<Props> = React.memo(
     return (
       <g id="layer-boundaries">
         {boundaries.map((b) => {
+          if (b.decorative) {
+            return (
+              <path
+                key={b.id}
+                d={b.path}
+                fill={b.fill}
+                stroke={b.stroke}
+                strokeWidth={1.5}
+                strokeDasharray={b.strokeDasharray || '6 4'}
+                pointerEvents="none"
+              />
+            );
+          }
           const cleanId = b.id.replace(/-(1|-1)$/, '');
           const isSelected =
             selectedBoundary?.id === cleanId && selectedBoundary?.parentId === b.parentId;

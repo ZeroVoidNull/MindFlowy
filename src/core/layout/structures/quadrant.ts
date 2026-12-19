@@ -194,6 +194,7 @@ export function layoutQuadrantSubtree(
           id: `quadrant-cell-${rootNode.id}-${i}`,
           parentId: rootNode.id,
           range: [i, i],
+          decorative: true,
           x: cellLeft,
           y: cellTop,
           width: colWidth,
