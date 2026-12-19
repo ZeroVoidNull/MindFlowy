@@ -1,6 +1,13 @@
 import type { Topic } from '../../model/types';
 import type { MeasuredTopicBox } from '../measure';
-import { createLayoutNode, type LayoutBuildContext, type LayoutCommitContext, type SubtreeLayout } from './types';
+import {
+  createLayoutNode,
+  resolveDensityFactors,
+  scaleGap,
+  type LayoutBuildContext,
+  type LayoutCommitContext,
+  type SubtreeLayout
+} from './types';
 
 interface MeasuredMatrixRow {
   rowBox: MeasuredTopicBox;
@@ -50,9 +57,10 @@ export function layoutMatrixSubtree(
     };
   }
 
-  const headerGap = 28;
-  const cellPadX = 18;
-  const cellPadY = 14;
+  const { hScale, vScale } = resolveDensityFactors(ctx.sheet.layoutDensity);
+  const headerGap = scaleGap(28, vScale);
+  const cellPadX = scaleGap(18, hScale, 10);
+  const cellPadY = scaleGap(14, vScale, 8);
   const minRowHeaderW = 140;
   const minDataColW = 148;
   const minRowH = 54;

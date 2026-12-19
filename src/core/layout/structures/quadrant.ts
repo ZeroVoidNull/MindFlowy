@@ -2,7 +2,14 @@ import type { Topic } from '../../model/types';
 import { resolveSheetTheme } from '../../themes/styleResolver';
 import { buildBoundaryPath } from '../boundaryLayout';
 import type { MeasuredTopicBox } from '../measure';
-import { createLayoutNode, type LayoutBuildContext, type LayoutCommitContext, type SubtreeLayout } from './types';
+import {
+  createLayoutNode,
+  resolveDensityFactors,
+  scaleGap,
+  type LayoutBuildContext,
+  type LayoutCommitContext,
+  type SubtreeLayout
+} from './types';
 
 function hexToRgba(hex: string, alpha: number, fallback: string): string {
   const clean = hex.trim();
@@ -69,11 +76,12 @@ export function layoutQuadrantSubtree(
     };
   }
 
-  const headerGap = 30;
-  const axisGap = 20;
+  const { hScale, vScale } = resolveDensityFactors(ctx.sheet.layoutDensity);
+  const headerGap = scaleGap(30, vScale);
+  const axisGap = scaleGap(20, Math.min(hScale, vScale));
   const axisOverhang = 8;
-  const cellPadX = 18;
-  const cellPadY = 16;
+  const cellPadX = scaleGap(18, hScale, 10);
+  const cellPadY = scaleGap(16, vScale, 10);
   const minCellW = 190;
   const minCellH = 96;
 

@@ -26,7 +26,9 @@ const ALL_STRUCTURES: StructureType[] = [
   'timeline-horizontal',
   'timeline-vertical',
   'brace-right',
-  'tree-table'
+  'tree-table',
+  'quadrant',
+  'matrix'
 ];
 
 describe('Node custom maxWidth and sheet layoutDensity', () => {
@@ -59,7 +61,7 @@ describe('Node custom maxWidth and sheet layoutDensity', () => {
     expect(normal.lines.length).toBeGreaterThan(wide.lines.length);
   });
 
-  it('scales spacing monotonically (compact < normal < relaxed) across all 12 structures without regressing normal default', () => {
+  it('scales spacing monotonically (compact < normal < relaxed) across all 14 structures without regressing normal default', () => {
     expect(resolveDensityFactors(undefined)).toEqual({ hScale: 1, vScale: 1 });
     expect(scaleGap(62, 1)).toBe(62);
     expect(scaleGap(62, resolveDensityFactors('compact').hScale)).toBeLessThan(62);
