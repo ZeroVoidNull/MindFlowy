@@ -424,6 +424,7 @@ export const zhCN = {
   'outline.foldAll': '全部折叠',
   'outline.copyMarkdown': '复制 Markdown',
   'outline.floatingTopics': '自由主题 ({count})',
+  'outline.splitResizeHint': '拖动调整分栏宽度 · 双击恢复默认',
 
   // Workspace Sidebar
   'sidebar.title': '工作区文件库',

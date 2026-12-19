@@ -426,6 +426,7 @@ export const zhTW: Record<TranslationKey, string> = {
   'outline.foldAll': '全部收合',
   'outline.copyMarkdown': '複製 Markdown',
   'outline.floatingTopics': '自由主題 ({count})',
+  'outline.splitResizeHint': '拖曳調整分欄寬度 · 雙擊恢復預設',
 
   // Workspace Sidebar
   'sidebar.title': '工作區檔案庫',

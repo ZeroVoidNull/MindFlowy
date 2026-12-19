@@ -426,6 +426,7 @@ export const ja: Record<TranslationKey, string> = {
   'outline.foldAll': 'すべて折りたたみ',
   'outline.copyMarkdown': 'Markdown をコピー',
   'outline.floatingTopics': 'フローティングトピック ({count})',
+  'outline.splitResizeHint': 'ドラッグで分割幅を調整 · ダブルクリックでリセット',
 
   // Workspace Sidebar
   'sidebar.title': 'ワークスペース',
