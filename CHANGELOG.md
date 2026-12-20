@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-20
+
+### Added
+- **Per-node custom wrap width & sheet layout density**: drag-to-resize handle on selected canvas nodes (with live width readout and double-click auto reset), `StyleTab` max-width slider (`120–640px`), and `MapTab` sheet-level layout density (`compact` / `normal` / `relaxed`) across all 14 layout structures, persisted losslessly in `.mm` and `.xmind` (`tests/layoutDensityAndWidth.test.ts`).
+- **Quadrant & Matrix 2D structures**: added `'quadrant'` (2×2 aligned grid with decorative non-interactive frames and graceful overflow) and `'matrix'` (row-header + uniform column grid) layouts, upgraded the SWOT template to Quadrant, added a Comparison Matrix template, exposed both in AI generation/structure pickers, and added `.mm`/`.xmind`/SVG export support (`tests/quadrantAndMatrixLayout.test.ts`).
+- **Workflow ergonomics & drag-and-drop**: added undoable depth folding 1–5 (`foldToLevel`, `Mod+Alt+1..5` shortcuts, Outline `L1–L5` strip, ContextMenu, Command Palette), multi-select batch task editing in `TaskTab` (`setTopicsTask`), 8-mode floating topic alignment & distribution (`floatingAlign.ts`), Outline drag-and-drop reparenting/reordering, `SheetTabs` drag reordering (`reorderSheet`), and WorkspaceSidebar drag-to-folder moves with uniform path-safety & overwrite guards across Electron/Server/Browser (`tests/levelFoldBatchAndDnd.test.ts`).
+- **Advanced Search & Replace 2.0 + Scoped/Batch Export**: pure search/replace engine (`topicSearch.ts`) with Match Case (`Aa`), Regex (`.*`), Current/All Sheets scope, Notes/Labels/Callouts field parity, single & bulk undoable replace, and cross-sheet navigation; `ExportModal` now supports Current Sheet, Selected Branch / Drilled Subtree, and All Sheets batch `.zip` archive export with `manifest.json` (`tests/advancedSearchAndExport.test.ts`).
+- **Pitch Mode Pro & Obsidian JSON Canvas (`.canvas`) codec**: added progressive item reveal (`P`, including full-subtree spotlight dimming), speaker timer HUD (`T`), non-blocking laser pointer (`L`), per-branch pitch hiding (`toggleTopicPitchHidden`), and a zero-dependency Obsidian JSON Canvas 1.0 bidirectional importer/exporter (`jsonCanvasIO.ts`) across Electron, Web, and Server (`tests/pitchAndJsonCanvas.test.ts`).
+
+### Changed
+- Upgraded GitHub Actions CI & release workflows (`.github/workflows/ci.yml`, `.github/workflows/build-release.yml`) to native Node 24 (`docker/build-push-action@v7`, `node-version: 24`), eliminating `Node.js 20 is deprecated` warnings (`tests/ciAndSplitOutline.test.ts`).
+
+### Fixed
+- Fixed deep-hierarchy display bugs in Split Mode's left Outline pane by replacing quadratic nested indentation with strictly linear tree guide rails (`getOutlineIndentMetrics`), converting hover row actions to zero-width floating overlays, enabling bidirectional scroll (`overflow-auto`) with pinned header, and offsetting Split Mode cleanly beside an open `WorkspaceSidebar` (`computeSplitLayoutGeometry`).
+
 ## [1.0.4] - 2026-12-19
 
 ### Added
@@ -76,7 +91,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Local document encryption (`.mfenc`, AES-256-GCM + PBKDF2-SHA256), multiple views (canvas, outline, Kanban, Gantt), Pitch mode, Zen mode, custom markers, plugin system, optional AI assistance, themes, dark mode, and four locales (`en`, `zh-CN`, `zh-TW`, `ja`).
 - Apache-2.0 licensing, repository documentation, CI checks, automated GitHub Releases with `SHA256SUMS.txt`, and GHCR multi-architecture image publishing.
 
-[Unreleased]: https://github.com/ZeroVoidNull/MindFlowy/compare/v1.0.3...HEAD
+[Unreleased]: https://github.com/ZeroVoidNull/MindFlowy/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/ZeroVoidNull/MindFlowy/compare/v1.0.4...v1.1.0
+[1.0.4]: https://github.com/ZeroVoidNull/MindFlowy/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/ZeroVoidNull/MindFlowy/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/ZeroVoidNull/MindFlowy/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/ZeroVoidNull/MindFlowy/compare/v1.0.0...v1.0.1
