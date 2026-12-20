@@ -3,6 +3,7 @@ import { makeId } from '../model/factory';
 import type {
   Boundary,
   CustomMarkerGroup,
+  LayoutDensity,
   LineStyle,
   NodeShape,
   Relationship,
@@ -32,7 +33,10 @@ export const XMIND_TO_STRUCTURE: Record<string, StructureType> = {
   'org.xmind.ui.timeline.vertical': 'timeline-vertical',
   'org.xmind.ui.brace.right': 'brace-right',
   'org.xmind.ui.treetable.toptitle': 'tree-table',
-  'org.xmind.ui.matrix.row': 'tree-table'
+  'org.xmind.ui.matrix.row': 'matrix',
+  'org.xmind.ui.matrix.column': 'matrix',
+  'org.xmind.ui.quadrant': 'quadrant',
+  'mindflowy.ui.quadrant': 'quadrant'
 };
 
 export const STRUCTURE_TO_XMIND: Record<StructureType, string> = {
@@ -47,7 +51,9 @@ export const STRUCTURE_TO_XMIND: Record<StructureType, string> = {
   'timeline-horizontal': 'org.xmind.ui.timeline.horizontal',
   'timeline-vertical': 'org.xmind.ui.timeline.vertical',
   'brace-right': 'org.xmind.ui.brace.right',
-  'tree-table': 'org.xmind.ui.treetable.toptitle'
+  'tree-table': 'org.xmind.ui.treetable.toptitle',
+  'quadrant': 'org.xmind.ui.quadrant',
+  'matrix': 'org.xmind.ui.matrix.row'
 };
 
 export function parseXMindRange(rangeStr: string | undefined): [number, number] | null {
@@ -93,6 +99,12 @@ function parseStyleProps(rawStyle: Record<string, unknown> | undefined): TopicSt
   if (props['fo:text-decoration'] === 'line-through') style.textDecoration = 'line-through';
   if (props['line-color']) style.lineColor = props['line-color'];
   if (props['line-width']) style.lineWidth = parseFloat(props['line-width']) || undefined;
+  if (props['mindflowy:max-width']) {
+    const mw = parseFloat(props['mindflowy:max-width']);
+    if (Number.isFinite(mw) && mw >= 80 && mw <= 1200) {
+      style.maxWidth = Math.round(mw);
+    }
+  }
   const shape = mapShapeClass(props['shape-class']);
   if (shape) style.shape = shape;
   return Object.keys(style).length > 0 ? style : undefined;
@@ -128,7 +140,13 @@ export async function parseXMindZenZip(zip: JSZip, filePath?: string): Promise<W
   let embeddedCustomMarkers: CustomMarkerGroup[] = [];
   let sheetExtras: Record<
     string,
-    { themeId?: string; lineStyle?: LineStyle; rainbowBranches?: boolean; taperedLines?: boolean }
+    {
+      themeId?: string;
+      lineStyle?: LineStyle;
+      rainbowBranches?: boolean;
+      taperedLines?: boolean;
+      layoutDensity?: LayoutDensity;
+    }
   > = {};
   const metadataFile = zip.file('metadata.json');
   if (metadataFile) {
@@ -138,7 +156,13 @@ export async function parseXMindZenZip(zip: JSZip, filePath?: string): Promise<W
           customMarkers?: CustomMarkerGroup[];
           sheetOptions?: Record<
             string,
-            { themeId?: string; lineStyle?: LineStyle; rainbowBranches?: boolean; taperedLines?: boolean }
+            {
+              themeId?: string;
+              lineStyle?: LineStyle;
+              rainbowBranches?: boolean;
+              taperedLines?: boolean;
+              layoutDensity?: LayoutDensity;
+            }
           >;
         };
       };
@@ -323,6 +347,12 @@ export async function parseXMindZenZip(zip: JSZip, filePath?: string): Promise<W
       });
 
     const extra = sheetExtras[id] || {};
+    const parsedDensity: LayoutDensity | undefined =
+      extra.layoutDensity === 'compact' ||
+      extra.layoutDensity === 'normal' ||
+      extra.layoutDensity === 'relaxed'
+        ? extra.layoutDensity
+        : undefined;
     return {
       id,
       title: String(rawSheet.title || `画布 ${idx + 1}`),
@@ -330,6 +360,7 @@ export async function parseXMindZenZip(zip: JSZip, filePath?: string): Promise<W
       relationships,
       themeId: extra.themeId || 'sky-minimal',
       ...(extra.lineStyle ? { lineStyle: extra.lineStyle } : {}),
+      ...(parsedDensity ? { layoutDensity: parsedDensity } : {}),
       rainbowBranches: extra.rainbowBranches ?? true,
       taperedLines: extra.taperedLines ?? true
     };

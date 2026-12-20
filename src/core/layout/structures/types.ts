@@ -1,6 +1,7 @@
 import type {
   CustomMarkerDef,
   LayoutBoundary,
+  LayoutDensity,
   LayoutEdge,
   LayoutNode,
   LayoutSummary,
@@ -14,6 +15,13 @@ export interface LayoutBuildContext {
   sheet: Sheet;
   customMarkerMap: Map<string, CustomMarkerDef>;
   badgeProviders: PluginBadgeProvider[];
+  measureBox: (
+    topic: Topic,
+    depth: number,
+    branchIndex: number,
+    effectiveStructure: StructureType,
+    opts?: { isDetached?: boolean; isSummary?: boolean }
+  ) => MeasuredTopicBox;
   measureSubtree: (
     topic: Topic,
     depth: number,
@@ -32,6 +40,27 @@ export interface LayoutCommitContext {
   boundaries: LayoutBoundary[];
   summaries: LayoutSummary[];
   nodeMap: Record<string, LayoutNode>;
+}
+
+export interface DensityFactors {
+  hScale: number;
+  vScale: number;
+}
+
+export const LAYOUT_DENSITY_FACTORS: Record<LayoutDensity, DensityFactors> = {
+  compact: { hScale: 0.72, vScale: 0.68 },
+  normal: { hScale: 1, vScale: 1 },
+  relaxed: { hScale: 1.32, vScale: 1.36 }
+};
+
+export function resolveDensityFactors(density?: LayoutDensity): DensityFactors {
+  if (density === 'compact') return LAYOUT_DENSITY_FACTORS.compact;
+  if (density === 'relaxed') return LAYOUT_DENSITY_FACTORS.relaxed;
+  return LAYOUT_DENSITY_FACTORS.normal;
+}
+
+export function scaleGap(basePx: number, factor: number, minPx = 4): number {
+  return Math.max(minPx, Math.round(basePx * factor));
 }
 
 export interface AbsBounds {

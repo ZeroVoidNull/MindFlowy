@@ -1,5 +1,13 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
+  AlignCenterHorizontal,
+  AlignCenterVertical,
+  AlignEndHorizontal,
+  AlignEndVertical,
+  AlignHorizontalSpaceAround,
+  AlignStartHorizontal,
+  AlignStartVertical,
+  AlignVerticalSpaceAround,
   ArrowDown,
   ArrowLeftRight,
   ArrowUp,
@@ -17,6 +25,7 @@ import {
   CornerLeftUp,
   Download,
   Eye,
+  EyeOff,
   FileText,
   Focus,
   GitBranch,
@@ -54,6 +63,7 @@ import {
 import { useI18n } from '../../core/i18n';
 import { copyLayoutAsPNGToClipboard } from '../../core/io/imageExporter';
 import { computeSheetLayout } from '../../core/layout/engine';
+import type { FloatingAlignMode } from '../../core/layout/floatingAlign';
 import { mergeMarkerGroups } from '../../core/markers/customMarkerStore';
 import { findTopicWithParent } from '../../core/model/treeUtils';
 import { formatShortcutLabel } from '../../hooks/useKeyboardShortcuts';
@@ -86,6 +96,7 @@ type SubmenuId =
   | 'branch'
   | 'style'
   | 'plugins'
+  | 'align-floating'
   | 'canvas-view'
   | 'canvas-export';
 
@@ -192,12 +203,15 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
   const addRelationship = useWorkbookStore((s) => s.addRelationship);
   const updateRelationship = useWorkbookStore((s) => s.updateRelationship);
   const toggleFold = useWorkbookStore((s) => s.toggleFold);
+  const toggleTopicPitchHidden = useWorkbookStore((s) => s.toggleTopicPitchHidden);
   const setFoldOnTopics = useWorkbookStore((s) => s.setFoldOnTopics);
   const foldAll = useWorkbookStore((s) => s.foldAll);
+  const foldToLevel = useWorkbookStore((s) => s.foldToLevel);
   const copySelected = useWorkbookStore((s) => s.copySelected);
   const cutSelected = useWorkbookStore((s) => s.cutSelected);
   const pasteToSelected = useWorkbookStore((s) => s.pasteToSelected);
   const detachToFloating = useWorkbookStore((s) => s.detachToFloating);
+  const alignFloatingTopics = useWorkbookStore((s) => s.alignFloatingTopics);
   const resetTopicStyle = useWorkbookStore((s) => s.resetTopicStyle);
   const copiedTopicStyle = useWorkbookStore((s) => s.copiedTopicStyle);
   const copyTopicStyle = useWorkbookStore((s) => s.copyTopicStyle);
@@ -572,12 +586,14 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
       </>
     );
 
-    const hasBranchActions =
+    const isPitchHidden = found.topic.extensions?.pitchHidden === true;
+    const hasOtherBranchActions =
       isRoot ||
       canMoveUp ||
       canMoveDown ||
       found.topic.children.attached.length > 0 ||
       (!isRoot && isAttached);
+    const hasBranchActions = hasOtherBranchActions || !isRoot;
 
     if (hasBranchActions) {
       submenuContents.branch = (
@@ -648,6 +664,27 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
                 icon={<Unlink size={15} />}
                 label={t('contextMenu.detachFloating')}
                 onClick={() => run(() => detachToFloating(targetId, detachPos))}
+              />
+            </>
+          )}
+          {!isRoot && (
+            <>
+              {hasOtherBranchActions && <MenuDivider />}
+              <MenuRow
+                icon={isPitchHidden ? <Eye size={15} /> : <EyeOff size={15} />}
+                label={
+                  isPitchHidden
+                    ? t('contextMenu.showInPitch')
+                    : t('contextMenu.hideInPitch')
+                }
+                onClick={() =>
+                  run(() => {
+                    const hidden = toggleTopicPitchHidden(targetId);
+                    showToast(
+                      hidden ? t('toasts.pitchBranchHidden') : t('toasts.pitchBranchShown')
+                    );
+                  })
+                }
               />
             </>
           )}
@@ -838,32 +875,109 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
     const foldableIds = nonRootIds.filter(
       (id) => (findTopicWithParent(sheet.rootTopic, id)?.topic.children.attached.length || 0) > 0
     );
+    const detachedIds = validIds.filter(
+      (id) => findTopicWithParent(sheet.rootTopic, id)?.container === 'detached'
+    );
+
+    const runAlign = (mode: FloatingAlignMode) => {
+      run(() => {
+        const count = alignFloatingTopics(detachedIds, mode, layout);
+        if (count > 0) {
+          showToast(t('toasts.floatingAligned', { count }));
+        }
+      });
+    };
+
+    if (detachedIds.length >= 2) {
+      submenuContents['align-floating'] = (
+        <>
+          <MenuRow
+            icon={<AlignStartVertical size={15} />}
+            label={t('contextMenu.alignLeft')}
+            onClick={() => runAlign('left')}
+          />
+          <MenuRow
+            icon={<AlignCenterVertical size={15} />}
+            label={t('contextMenu.alignCenterX')}
+            onClick={() => runAlign('center-x')}
+          />
+          <MenuRow
+            icon={<AlignEndVertical size={15} />}
+            label={t('contextMenu.alignRight')}
+            onClick={() => runAlign('right')}
+          />
+          <MenuDivider />
+          <MenuRow
+            icon={<AlignStartHorizontal size={15} />}
+            label={t('contextMenu.alignTop')}
+            onClick={() => runAlign('top')}
+          />
+          <MenuRow
+            icon={<AlignCenterHorizontal size={15} />}
+            label={t('contextMenu.alignCenterY')}
+            onClick={() => runAlign('center-y')}
+          />
+          <MenuRow
+            icon={<AlignEndHorizontal size={15} />}
+            label={t('contextMenu.alignBottom')}
+            onClick={() => runAlign('bottom')}
+          />
+          <MenuDivider />
+          <MenuRow
+            icon={<AlignHorizontalSpaceAround size={15} />}
+            label={t('contextMenu.distributeH')}
+            disabled={detachedIds.length < 3}
+            onClick={() => runAlign('distribute-h')}
+          />
+          <MenuRow
+            icon={<AlignVerticalSpaceAround size={15} />}
+            label={t('contextMenu.distributeV')}
+            disabled={detachedIds.length < 3}
+            onClick={() => runAlign('distribute-v')}
+          />
+        </>
+      );
+    }
 
     menuBody = (
       <>
         <div
           className="px-2.5 py-1.5 text-xs font-semibold flex items-center justify-between gap-2"
           style={{ color: 'var(--wb-accent)' }}
+          onMouseEnter={closeSubmenu}
         >
           <span className="truncate">{t('contextMenu.multiHeader', { count: validIds.length })}</span>
         </div>
         <MenuDivider />
+        {detachedIds.length >= 2 && (
+          <>
+            {renderSubmenuTrigger(
+              'align-floating',
+              <AlignStartVertical size={15} />,
+              t('contextMenu.groupAlignFloating')
+            )}
+            <MenuDivider />
+          </>
+        )}
         <MenuRow
           icon={<BoxSelect size={15} />}
           label={t('contextMenu.toggleBoundary')}
           shortcut={fmtKey('Mod+B')}
+          onMouseEnter={closeSubmenu}
           onClick={() => run(toggleBoundaryOnSelected)}
         />
         <MenuRow
           icon={<Braces size={15} />}
           label={t('contextMenu.toggleSummary')}
           shortcut={fmtKey('Mod+]')}
+          onMouseEnter={closeSubmenu}
           onClick={() => run(toggleSummaryOnSelected)}
         />
         {validIds.length === 2 && (
           <MenuRow
             icon={<ArrowUpRight size={15} />}
             label={t('contextMenu.connectSelected')}
+            onMouseEnter={closeSubmenu}
             onClick={() =>
               run(() => {
                 addRelationship(validIds[0], validIds[1]);
@@ -877,11 +991,13 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
             <MenuRow
               icon={<ChevronsDownUp size={15} />}
               label={t('contextMenu.foldSelected')}
+              onMouseEnter={closeSubmenu}
               onClick={() => run(() => setFoldOnTopics(foldableIds, true))}
             />
             <MenuRow
               icon={<ChevronsUpDown size={15} />}
               label={t('contextMenu.unfoldSelected')}
+              onMouseEnter={closeSubmenu}
               onClick={() => run(() => setFoldOnTopics(foldableIds, false))}
             />
           </>
@@ -890,6 +1006,7 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
           <MenuRow
             icon={<Paintbrush size={15} />}
             label={t('contextMenu.pasteStyle')}
+            onMouseEnter={closeSubmenu}
             onClick={() =>
               run(() => {
                 if (pasteTopicStyle(validIds)) showToast(t('toasts.stylePasted'));
@@ -900,6 +1017,7 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
         <MenuRow
           icon={<RotateCcw size={15} />}
           label={t('contextMenu.resetStyle')}
+          onMouseEnter={closeSubmenu}
           onClick={() => run(() => resetTopicStyle(validIds))}
         />
         <MenuDivider />
@@ -907,6 +1025,7 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
           icon={<Copy size={15} />}
           label={t('contextMenu.copySelected')}
           shortcut={fmtKey('Mod+C')}
+          onMouseEnter={closeSubmenu}
           onClick={() => run(copySelected)}
         />
         {nonRootIds.length > 0 && (
@@ -915,6 +1034,7 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
               icon={<Scissors size={15} />}
               label={t('contextMenu.cutSelected')}
               shortcut={fmtKey('Mod+X')}
+              onMouseEnter={closeSubmenu}
               onClick={() => run(cutSelected)}
             />
             <MenuRow
@@ -922,6 +1042,7 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
               label={t('contextMenu.deleteSelected')}
               shortcut={fmtKey('Del')}
               danger
+              onMouseEnter={closeSubmenu}
               onClick={() => run(deleteSelected)}
             />
           </>
@@ -931,6 +1052,7 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
           icon={<X size={15} />}
           label={t('contextMenu.clearSelection')}
           shortcut={fmtKey('Esc')}
+          onMouseEnter={closeSubmenu}
           onClick={() => run(clearSelection)}
         />
       </>
@@ -961,6 +1083,21 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
           label={t('contextMenu.foldAll')}
           onClick={() => run(() => foldAll(true))}
         />
+        <MenuDivider />
+        {([1, 2, 3, 4, 5] as const).map((level) => (
+          <MenuRow
+            key={`fold-level-${level}`}
+            icon={<Layers size={15} />}
+            label={t('contextMenu.foldToLevel', { level })}
+            shortcut={fmtKey(`Mod+Alt+${level}`)}
+            onClick={() =>
+              run(() => {
+                foldToLevel(level);
+                showToast(t('toasts.foldedToLevel', { level }));
+              })
+            }
+          />
+        ))}
         <MenuDivider />
         <MenuRow
           icon={<Grid3X3 size={15} />}

@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-const ALLOWED_EXTS = ['.mm', '.xmind', '.mmap', '.opml', '.md', '.mmd', '.mermaid', '.mfenc'];
+const ALLOWED_EXTS = ['.mm', '.xmind', '.mmap', '.opml', '.canvas', '.md', '.mmd', '.mermaid', '.mfenc'];
 
 export interface ElectronWorkspaceEntry {
   path: string;
@@ -86,9 +86,10 @@ export function registerFileHandlers(getWin: () => BrowserWindow | null): void {
       defaultPath,
       properties: ['openFile'],
       filters: [
-        { name: '支持的思维导图', extensions: ['mm', 'xmind', 'mmap', 'opml', 'md', 'mmd', 'mermaid', 'mfenc'] },
+        { name: '支持的思维导图', extensions: ['mm', 'xmind', 'mmap', 'opml', 'canvas', 'md', 'mmd', 'mermaid', 'mfenc'] },
         { name: 'FreeMind / MindFlowy (.mm, .mfenc)', extensions: ['mm', 'mfenc'] },
         { name: 'XMind / MindManager (.xmind, .mmap)', extensions: ['xmind', 'mmap'] },
+        { name: 'Obsidian JSON Canvas (.canvas)', extensions: ['canvas'] },
         { name: 'OPML / Markdown / Mermaid', extensions: ['opml', 'md', 'mmd', 'mermaid'] }
       ]
     };
@@ -258,23 +259,59 @@ export function registerFileHandlers(getWin: () => BrowserWindow | null): void {
   });
 
   ipcMain.handle('workspace:rename', async (_evt, targetPath: string, newName: string) => {
-    const { absPath } = await resolveTargetInWorkspace(targetPath);
+    const { root, absPath } = await resolveTargetInWorkspace(targetPath);
     const st = await stat(absPath);
     const isDir = st.isDirectory();
-    const cleanName = newName.trim().replace(/[/\\:*?"<>|]/g, '_');
-    if (!cleanName) return null;
+    const rawInput = newName.trim().replace(/\\/g, '/');
+    if (!rawInput) return null;
 
-    let finalName = cleanName;
-    if (!isDir) {
-      const oldExt = path.extname(absPath);
-      const hasAllowedExt = ALLOWED_EXTS.some((e) => finalName.toLowerCase().endsWith(e));
-      if (!hasAllowedExt && oldExt) {
-        finalName = `${finalName}${oldExt}`;
+    let finalName = '';
+    let newAbsPath = '';
+    const resolvedRoot = path.resolve(root);
+
+    if (rawInput.includes('/')) {
+      const stripped = rawInput.replace(/^\/+/, '');
+      const segs = stripped
+        .split('/')
+        .map((s) => s.trim().replace(/[:*?"<>|]/g, '_'))
+        .filter(Boolean);
+      if (segs.length === 0 || segs.some((s) => s === '.' || s === '..')) return null;
+
+      finalName = segs[segs.length - 1];
+      if (!isDir) {
+        const oldExt = path.extname(absPath);
+        const hasAllowedExt = ALLOWED_EXTS.some((e) => finalName.toLowerCase().endsWith(e));
+        if (!hasAllowedExt && oldExt) {
+          finalName = `${finalName}${oldExt}`;
+        }
       }
+      segs[segs.length - 1] = finalName;
+      newAbsPath = path.resolve(resolvedRoot, ...segs);
+    } else {
+      const cleanName = rawInput.replace(/[/\\:*?"<>|]/g, '_');
+      if (!cleanName || cleanName === '.' || cleanName === '..') return null;
+
+      finalName = cleanName;
+      if (!isDir) {
+        const oldExt = path.extname(absPath);
+        const hasAllowedExt = ALLOWED_EXTS.some((e) => finalName.toLowerCase().endsWith(e));
+        if (!hasAllowedExt && oldExt) {
+          finalName = `${finalName}${oldExt}`;
+        }
+      }
+      newAbsPath = path.resolve(path.dirname(absPath), finalName);
     }
 
-    const newAbsPath = path.join(path.dirname(absPath), finalName);
+    if (!newAbsPath.startsWith(resolvedRoot + path.sep)) return null;
+    if (isDir && newAbsPath.startsWith(absPath + path.sep)) {
+      return null;
+    }
+    if (newAbsPath !== absPath && existsSync(newAbsPath)) {
+      return null;
+    }
+
     if (newAbsPath !== absPath) {
+      await mkdir(path.dirname(newAbsPath), { recursive: true });
       await rename(absPath, newAbsPath);
     }
 

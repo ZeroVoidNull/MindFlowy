@@ -10,9 +10,13 @@ export type StructureType =
   | 'timeline-horizontal'
   | 'timeline-vertical'
   | 'brace-right'
-  | 'tree-table';
+  | 'tree-table'
+  | 'quadrant'
+  | 'matrix';
 
 export type NumberingFormat = 'none' | 'decimal' | 'roman' | 'alpha';
+
+export type LayoutDensity = 'compact' | 'normal' | 'relaxed';
 
 export interface TopicCallout {
   id: string;
@@ -139,6 +143,7 @@ export interface TopicStyle {
   lineWidth?: number;
   paddingX?: number;
   paddingY?: number;
+  maxWidth?: number;
 }
 
 export interface TopicImage {
@@ -300,6 +305,7 @@ export interface Sheet {
   taperedLines?: boolean;
   sketchMode?: boolean;
   autoNumbering?: NumberingFormat;
+  layoutDensity?: LayoutDensity;
   backgroundColor?: string;
 }
 
@@ -311,7 +317,7 @@ export interface ResourceEntry {
 export interface Workbook {
   id: string;
   filePath?: string;
-  sourceFormat?: 'mm' | 'xmind' | 'opml' | 'md';
+  sourceFormat?: 'mm' | 'xmind' | 'opml' | 'md' | 'canvas';
   activeSheetId: string;
   sheets: Sheet[];
   resources: Record<string, ResourceEntry>;
@@ -336,6 +342,7 @@ export interface ResolvedNodeStyle {
   lineWidth: number;
   paddingX: number;
   paddingY: number;
+  maxWidth?: number;
   branchColor: string;
 }
 
@@ -393,6 +400,7 @@ export interface LayoutBoundary {
   parentId: string;
   range: [number, number];
   title?: string;
+  decorative?: boolean;
   x: number;
   y: number;
   width: number;

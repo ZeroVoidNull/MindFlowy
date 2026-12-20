@@ -4,6 +4,12 @@ import { CommandManager } from '../core/history/commandManager';
 import { codecRegistry } from '../core/io/codecRegistry';
 import { isEncryptedMindFlowyEnvelope } from '../core/io/cryptoIO';
 import { exportToFreeMindMM, importFromFreeMindMM } from '../core/io/freemindIO';
+import { computeSheetLayout } from '../core/layout/engine';
+import {
+  computeFloatingAlignment,
+  type FloatingAlignItem,
+  type FloatingAlignMode
+} from '../core/layout/floatingAlign';
 import { diffWorkbooks, type WorkbookDiffSummary } from '../core/model/workbookDiff';
 import {
   cycleMarkerOnTopic,
@@ -29,6 +35,7 @@ import {
 import type {
   Boundary,
   CustomMarkerGroup,
+  LayoutResult,
   Relationship,
   ResourceEntry,
   Sheet,
@@ -183,6 +190,58 @@ function findAncestorChain(root: Topic, targetId: string, chain: Topic[] = []): 
   return null;
 }
 
+function applyTaskPatchToTopic(topic: Topic, patch: Partial<TopicTask> | null): void {
+  if (patch === null) {
+    if (topic.task !== undefined) {
+      delete topic.task;
+    }
+    return;
+  }
+  const prev = topic.task;
+  const next: TopicTask = { ...(prev || {}), ...patch };
+  for (const [key, val] of Object.entries(patch)) {
+    if (val === undefined) {
+      delete next[key as keyof TopicTask];
+    }
+  }
+  // Normalize progress & status consistency
+  if (patch.progress !== undefined) {
+    const clamped = Math.max(0, Math.min(100, Math.round(patch.progress)));
+    next.progress = clamped;
+    if (patch.status === undefined) {
+      if (clamped >= 100) next.status = 'done';
+      else if (
+        clamped > 0 &&
+        (!next.status || next.status === 'todo' || next.status === 'done')
+      ) {
+        next.status = 'in-progress';
+      } else if (clamped === 0 && next.status === 'done') {
+        next.status = 'todo';
+      }
+    }
+  } else if (patch.status !== undefined) {
+    if (patch.status === 'done') next.progress = 100;
+    else if (patch.status === 'todo' && (next.progress === undefined || next.progress === 100)) {
+      next.progress = 0;
+    } else if (patch.status === 'in-progress' && (!next.progress || next.progress === 100)) {
+      next.progress = 50;
+    }
+  }
+  if (!next.status) next.status = 'todo';
+
+  if (prev) {
+    const prevKeys = Object.keys(prev) as Array<keyof TopicTask>;
+    const nextKeys = Object.keys(next) as Array<keyof TopicTask>;
+    if (
+      prevKeys.length === nextKeys.length &&
+      nextKeys.every((k) => prev[k] === next[k])
+    ) {
+      return;
+    }
+  }
+  topic.task = next;
+}
+
 export interface DocOriginInfo {
   scope: 'local' | 'remote';
   serverId?: string;
@@ -248,8 +307,10 @@ interface WorkbookState {
   updateTopicTitle: (id: string, title: string, opts?: { allowEmpty?: boolean }) => void;
   deleteSelected: () => void;
   toggleFold: (id: string) => void;
+  toggleTopicPitchHidden: (topicId: string) => boolean;
   setFoldOnTopics: (ids: string[], folded: boolean) => void;
   foldAll: (folded: boolean) => void;
+  foldToLevel: (maxExpandedDepth: number) => void;
   moveNode: (
     sourceId: string,
     targetId: string,
@@ -268,6 +329,11 @@ interface WorkbookState {
   detachToFloating: (id: string, position: { x: number; y: number }) => void;
   detachNodesToFloating: (items: Array<{ id: string; position: { x: number; y: number } }>) => void;
   updateFloatingPosition: (id: string, position: { x: number; y: number }) => void;
+  alignFloatingTopics: (
+    topicIds: string[],
+    mode: FloatingAlignMode,
+    layout?: LayoutResult
+  ) => number;
 
   toggleBoundaryOnSelected: () => void;
   updateBoundary: (parentId: string, id: string, patch: Partial<Boundary>) => void;
@@ -299,6 +365,7 @@ interface WorkbookState {
   addAttachment: (topicId: string, attachment: TopicAttachment, resource: ResourceEntry) => void;
   removeAttachment: (topicId: string, attachmentId: string) => void;
   setTopicTask: (topicId: string, patch: Partial<TopicTask> | null) => void;
+  setTopicsTask: (topicIds: string[], patch: Partial<TopicTask> | null) => void;
   batchSetTaskStatus: (topicIds: string[], status: TaskStatus) => void;
   addTopicComment: (topicId: string, content: string, author?: string) => void;
   toggleResolveComment: (topicId: string, commentId: string) => void;
@@ -314,6 +381,7 @@ interface WorkbookState {
   renameSheet: (sheetId: string, title: string) => void;
   duplicateSheet: (sheetId: string) => void;
   deleteSheet: (sheetId: string) => void;
+  reorderSheet: (fromIndex: number, toIndex: number) => boolean;
   setSheetConfig: (
     patch: Partial<
       Pick<
@@ -324,6 +392,7 @@ interface WorkbookState {
         | 'taperedLines'
         | 'sketchMode'
         | 'autoNumbering'
+        | 'layoutDensity'
         | 'backgroundColor'
       >
     >
@@ -798,6 +867,34 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
     });
   },
 
+  toggleTopicPitchHidden: (topicId) => {
+    const activeSheet = getActiveSheetFromWorkbook(get().workbook);
+    if (topicId === activeSheet.rootTopic.id) return false;
+    const current = findTopicWithParent(activeSheet.rootTopic, topicId);
+    if (!current) return false;
+
+    const nextHidden = current.topic.extensions?.pitchHidden !== true;
+    get().mutate(
+      nextHidden ? t('mutations.hideInPitch') : t('mutations.showInPitch'),
+      (draft) => {
+        const ds = getActiveSheetFromWorkbook(draft);
+        const found = findTopicWithParent(ds.rootTopic, topicId);
+        if (!found) return;
+        if (nextHidden) {
+          found.topic.extensions = {
+            ...(found.topic.extensions || {}),
+            pitchHidden: true
+          };
+        } else if (found.topic.extensions) {
+          const rest = { ...found.topic.extensions };
+          delete rest.pitchHidden;
+          found.topic.extensions = Object.keys(rest).length > 0 ? rest : undefined;
+        }
+      }
+    );
+    return nextHidden;
+  },
+
   setFoldOnTopics: (ids, folded) => {
     if (ids.length === 0) return;
     get().mutate(t('mutations.toggleFold'), (draft) => {
@@ -818,6 +915,24 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
       walkTopics(ds.rootTopic, (tp, depth) => {
         if (depth >= 1 && tp.children.attached.length > 0) {
           tp.folded = folded;
+        }
+      });
+    });
+  },
+
+  foldToLevel: (maxExpandedDepth) => {
+    const targetDepth = Number.isFinite(maxExpandedDepth)
+      ? Math.max(1, Math.floor(maxExpandedDepth))
+      : 1;
+    get().mutate(t('mutations.foldToLevel', { level: targetDepth }), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      walkTopics(ds.rootTopic, (tp, depth) => {
+        if (depth < targetDepth) {
+          if (tp.folded) {
+            tp.folded = false;
+          }
+        } else if (depth === targetDepth && tp.children.attached.length > 0) {
+          tp.folded = true;
         }
       });
     });
@@ -993,6 +1108,47 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
       const found = findTopicWithParent(ds.rootTopic, id);
       if (found) found.topic.position = position;
     });
+  },
+
+  alignFloatingTopics: (topicIds, mode, layout) => {
+    const wb = get().workbook;
+    const sheet = getActiveSheetFromWorkbook(wb);
+    const detachedList = sheet.rootTopic.children?.detached || [];
+    const wantedIds = new Set(topicIds);
+    const targetTopics = detachedList.filter((dt) => wantedIds.has(dt.id));
+    const minRequired = mode === 'distribute-h' || mode === 'distribute-v' ? 3 : 2;
+    if (targetTopics.length < minRequired) return 0;
+
+    const effectiveLayout = layout || computeSheetLayout(sheet);
+    const items: FloatingAlignItem[] = targetTopics.map((dt) => {
+      const idx = detachedList.indexOf(dt);
+      const fallbackPos = dt.position || { x: -260, y: 200 + idx * 80 };
+      const layoutNode = effectiveLayout.nodeMap[dt.id];
+      return {
+        id: dt.id,
+        x: layoutNode ? layoutNode.x : fallbackPos.x,
+        y: layoutNode ? layoutNode.y : fallbackPos.y,
+        width: layoutNode ? layoutNode.width : 120,
+        height: layoutNode ? layoutNode.height : 36
+      };
+    });
+
+    const nextPositions = computeFloatingAlignment(items, mode);
+    let updatedCount = 0;
+
+    get().mutate(t('mutations.alignFloating'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      for (const dt of ds.rootTopic.children?.detached || []) {
+        const nextPos = nextPositions[dt.id];
+        if (!nextPos) continue;
+        if (!dt.position || dt.position.x !== nextPos.x || dt.position.y !== nextPos.y) {
+          dt.position = { x: nextPos.x, y: nextPos.y };
+          updatedCount += 1;
+        }
+      }
+    });
+
+    return updatedCount > 0 ? targetTopics.length : 0;
   },
 
   toggleBoundaryOnSelected: () => {
@@ -1512,37 +1668,19 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
   },
 
   setTopicTask: (topicId, patch) => {
+    get().setTopicsTask([topicId], patch);
+  },
+
+  setTopicsTask: (topicIds, patch) => {
+    const uniqueIds = Array.from(new Set(topicIds));
+    if (uniqueIds.length === 0) return;
     get().mutate(t('mutations.editTask'), (draft) => {
       const ds = getActiveSheetFromWorkbook(draft);
-      const found = findTopicWithParent(ds.rootTopic, topicId);
-      if (!found) return;
-      if (patch === null) {
-        delete found.topic.task;
-        return;
+      for (const id of uniqueIds) {
+        const found = findTopicWithParent(ds.rootTopic, id);
+        if (!found) continue;
+        applyTaskPatchToTopic(found.topic, patch);
       }
-      const next: TopicTask = { ...(found.topic.task || {}), ...patch };
-      // Normalize progress & status consistency
-      if (patch.progress !== undefined) {
-        const clamped = Math.max(0, Math.min(100, Math.round(patch.progress)));
-        next.progress = clamped;
-        if (patch.status === undefined) {
-          if (clamped >= 100) next.status = 'done';
-          else if (clamped > 0 && (!next.status || next.status === 'todo' || next.status === 'done')) {
-            next.status = 'in-progress';
-          } else if (clamped === 0 && next.status === 'done') {
-            next.status = 'todo';
-          }
-        }
-      } else if (patch.status !== undefined) {
-        if (patch.status === 'done') next.progress = 100;
-        else if (patch.status === 'todo' && (next.progress === undefined || next.progress === 100)) {
-          next.progress = 0;
-        } else if (patch.status === 'in-progress' && (!next.progress || next.progress === 100)) {
-          next.progress = 50;
-        }
-      }
-      if (!next.status) next.status = 'todo';
-      found.topic.task = next;
     });
   },
 
@@ -1738,6 +1876,30 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
       set({ selectedTopicIds: [nextRootId] });
       emitWorkbookEvent('sheetChange');
     }
+  },
+
+  reorderSheet: (fromIndex, toIndex) => {
+    const len = get().workbook.sheets.length;
+    if (
+      len < 2 ||
+      !Number.isInteger(fromIndex) ||
+      !Number.isInteger(toIndex) ||
+      fromIndex < 0 ||
+      toIndex < 0 ||
+      fromIndex >= len ||
+      toIndex >= len ||
+      fromIndex === toIndex
+    ) {
+      return false;
+    }
+    get().mutate(t('mutations.reorderSheet'), (draft) => {
+      const [moved] = draft.sheets.splice(fromIndex, 1);
+      if (moved) {
+        draft.sheets.splice(toIndex, 0, moved);
+      }
+    });
+    emitWorkbookEvent('sheetChange');
+    return true;
   },
 
   setSheetConfig: (patch) => {

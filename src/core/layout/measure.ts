@@ -83,11 +83,20 @@ export function estimateTextWidth(text: string, fontSize: number, fontWeight: 'n
   return width;
 }
 
+export const DEFAULT_NODE_MAX_WIDTH = 220;
+export const MIN_NODE_MAX_WIDTH = 120;
+export const MAX_NODE_MAX_WIDTH = 640;
+
+export function clampNodeMaxWidth(raw?: number): number {
+  if (raw === undefined || !Number.isFinite(raw)) return DEFAULT_NODE_MAX_WIDTH;
+  return Math.round(Math.max(MIN_NODE_MAX_WIDTH, Math.min(MAX_NODE_MAX_WIDTH, raw)));
+}
+
 export function wrapTextLines(
   text: string,
   fontSize: number,
   fontWeight: 'normal' | 'bold',
-  maxWidth = 220
+  maxWidth = DEFAULT_NODE_MAX_WIDTH
 ): { lines: string[]; textWidth: number; textHeight: number } {
   const raw = text || '未命名主题';
   const paragraphs = raw.split(/\r?\n/);
@@ -167,7 +176,13 @@ export function measureTopicBox(
 
   const numberPrefix = opts.numberPrefix;
   const displayTitle = numberPrefix ? `${numberPrefix} ${topic.title}` : topic.title;
-  const { lines, textWidth, textHeight } = wrapTextLines(displayTitle, style.fontSize, style.fontWeight);
+  const effectiveMaxWidth = clampNodeMaxWidth(style.maxWidth);
+  const { lines, textWidth, textHeight } = wrapTextLines(
+    displayTitle,
+    style.fontSize,
+    style.fontWeight,
+    effectiveMaxWidth
+  );
 
   const markerIds = topic.markers || [];
   let markersWidth = 0;

@@ -32,7 +32,7 @@ export function triggerBrowserFileOpen(): Promise<OpenedFileResult | null> {
   return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = '.mm,.xmind,.mmap,.opml,.md,.mmd,.mermaid,.mfenc,.xml,.txt';
+    input.accept = '.mm,.xmind,.mmap,.opml,.canvas,.md,.mmd,.mermaid,.mfenc,.xml,.txt';
     input.onchange = async () => {
       const file = input.files?.[0];
       if (!file) {
@@ -209,19 +209,45 @@ export class BrowserLocalPlatformAdapter implements PlatformAdapter {
     const target = entries.find((e) => e.relPath === targetPath || e.path === targetPath);
     if (!target) return null;
 
-    const cleanName = newName.trim().replace(/[/\\:*?"<>|]/g, '_');
-    if (!cleanName) return null;
+    const rawInput = newName.trim().replace(/\\/g, '/');
+    if (!rawInput) return null;
 
-    const parts = target.relPath.split('/');
-    const parent = parts.slice(0, -1).join('/');
-    const finalName =
-      target.kind === 'file' && !cleanName.includes('.')
-        ? `${cleanName}${target.ext || '.mm'}`
-        : cleanName;
-    const newRelPath = parent ? `${parent}/${finalName}` : finalName;
+    let newRelPath = '';
+    let finalName = '';
+    if (rawInput.includes('/')) {
+      const stripped = rawInput.replace(/^\/+/, '');
+      const segs = stripped
+        .split('/')
+        .map((s) => s.trim().replace(/[:*?"<>|]/g, '_'))
+        .filter(Boolean);
+      if (segs.length === 0 || segs.some((s) => s === '.' || s === '..')) return null;
+      const leaf = segs[segs.length - 1];
+      finalName =
+        target.kind === 'file' && !leaf.includes('.')
+          ? `${leaf}${target.ext || '.mm'}`
+          : leaf;
+      segs[segs.length - 1] = finalName;
+      newRelPath = segs.join('/');
+    } else {
+      const cleanName = rawInput.replace(/[/\\:*?"<>|]/g, '_');
+      if (!cleanName || cleanName === '.' || cleanName === '..') return null;
+      const parts = target.relPath.split('/');
+      const parent = parts.slice(0, -1).join('/');
+      finalName =
+        target.kind === 'file' && !cleanName.includes('.')
+          ? `${cleanName}${target.ext || '.mm'}`
+          : cleanName;
+      newRelPath = parent ? `${parent}/${finalName}` : finalName;
+    }
 
     if (newRelPath === target.relPath) {
       return { newPath: target.relPath, newName: finalName };
+    }
+    if (target.kind === 'directory' && newRelPath.startsWith(`${target.relPath}/`)) {
+      return null;
+    }
+    if (entries.some((e) => e !== target && e.relPath === newRelPath)) {
+      return null;
     }
 
     if (target.kind === 'file') {

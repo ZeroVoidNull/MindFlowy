@@ -64,7 +64,8 @@ export const TEMPLATE_LIST: TemplateInfo[] = [
   { id: 'project-timeline', name: '项目里程碑时间轴', description: '沿水平时间轴按阶段排列关键交付节点', structure: 'timeline-horizontal', themeId: 'cyber-indigo', badge: '时间轴' },
   { id: 'org-chart', name: '组织架构图', description: '自顶向下展示部门职责与汇报层级关系', structure: 'org-down', themeId: 'classic-blue', badge: '架构' },
   { id: 'fishbone-rca', name: '鱼骨根因分析图', description: '按维度逐层拆解问题成因，用于复盘与质量分析', structure: 'fishbone-left', themeId: 'warm-amber', badge: '鱼骨图' },
-  { id: 'swot-matrix', name: 'SWOT 战略分析', description: '优势、劣势、机会与威胁四象限结构梳理', structure: 'logic-right', themeId: 'morandi-mist', badge: '逻辑图' },
+  { id: 'swot-matrix', name: 'SWOT 战略分析', description: '优势、劣势、机会与威胁四象限结构梳理', structure: 'quadrant', themeId: 'morandi-mist', badge: '四象限' },
+  { id: 'comparison-matrix', name: '方案对比矩阵', description: '按维度逐行对比多个候选方案的特性、成本与风险', structure: 'matrix', themeId: 'classic-blue', badge: '矩阵' },
   { id: 'weekly-meeting', name: '工作例会纪要', description: '记录阶段进展、风险事项、决议与后续行动计划', structure: 'tree-right', themeId: 'forest-mint', badge: '树形图' },
   { id: 'book-notes', name: '阅读笔记', description: '梳理章节脉络、核心观点、原文摘录与思考总结', structure: 'mind-map', themeId: 'vintage-craft', badge: '笔记' }
 ];
@@ -271,16 +272,62 @@ export function createWorkbookFromTemplate(templateId: string): Workbook {
       title: 'SWOT 战略矩阵',
       themeId: 'morandi-mist',
       rainbowBranches: true,
-      taperedLines: true,
+      taperedLines: false,
       relationships: [],
       rootTopic: createTopic('SWOT 战略分析', {
-        structure: 'logic-right',
+        structure: 'quadrant',
         children: {
           attached: [
             createTopic('S 内部优势', { markers: ['symbol-plus'], children: { attached: [createTopic('技术方案自主可控'), createTopic('开放标准文档格式')] } }),
             createTopic('W 内部劣势', { markers: ['symbol-minus'], children: { attached: [createTopic('生态扩展处于起步期')] } }),
             createTopic('O 外部机会', { markers: ['star-orange'], children: { attached: [createTopic('团队私有化部署需求增长')] } }),
             createTopic('T 外部威胁', { markers: ['symbol-exclam'], children: { attached: [createTopic('同类产品竞争加剧')] } })
+          ]
+        }
+      })
+    };
+    return { id: makeId('wb'), sourceFormat: 'mm', activeSheetId: sheet.id, sheets: [sheet], resources: {}, embeddedCustomMarkers: [] };
+  }
+
+  if (templateId === 'comparison-matrix') {
+    const sheet: Sheet = {
+      id: makeId('sheet'),
+      title: '方案对比矩阵',
+      themeId: 'classic-blue',
+      rainbowBranches: true,
+      taperedLines: false,
+      relationships: [],
+      rootTopic: createTopic('技术方案对比矩阵', {
+        structure: 'matrix',
+        children: {
+          attached: [
+            createTopic('核心能力', {
+              children: {
+                attached: [
+                  createTopic('方案 A：完整本地引擎'),
+                  createTopic('方案 B：云端协同优先'),
+                  createTopic('方案 C：混合离线架构')
+                ]
+              }
+            }),
+            createTopic('实施成本', {
+              children: {
+                attached: [
+                  createTopic('低（复用现有栈）'),
+                  createTopic('高（需运维集群）'),
+                  createTopic('中（分阶段演进）')
+                ]
+              }
+            }),
+            createTopic('安全与合规', {
+              children: {
+                attached: [
+                  createTopic('数据完全本地可控'),
+                  createTopic('依赖托管隔离策略'),
+                  createTopic('支持私有化按需部署')
+                ]
+              }
+            })
           ]
         }
       })

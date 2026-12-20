@@ -50,8 +50,10 @@ import {
   parseWebQueryOpenParams,
   parseWebSsoTicket
 } from './core/sync/deepLink';
+import { computeSplitLayoutGeometry } from './core/ui/panelLayout';
 import type { RemoteSyncEvent } from './platform/remoteServerClient';
 import { useGlobalKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
+import { useWindowWidth } from './hooks/useWindowWidth';
 import { initPlatformAdapter } from './platform';
 import { useAIStore } from './store/useAIStore';
 import { useMarkerStore } from './store/useMarkerStore';
@@ -74,8 +76,20 @@ export const App: React.FC = () => {
   const resolvedLocale = useUIStore((s) => s.resolvedLocale);
   const viewMode = useUIStore((s) => s.viewMode);
   const zenMode = useUIStore((s) => s.zenMode);
+  const workspaceSidebarOpen = useUIStore((s) => s.workspaceSidebarOpen);
+  const workspaceSidebarWidth = useUIStore((s) => s.workspaceSidebarWidth);
   const splitOutlineWidth = useUIStore((s) => s.splitOutlineWidth);
   const setSplitOutlineWidth = useUIStore((s) => s.setSplitOutlineWidth);
+  const windowWidth = useWindowWidth();
+  const splitGeom = computeSplitLayoutGeometry(
+    {
+      workspaceSidebarOpen,
+      workspaceSidebarWidth,
+      splitOutlineWidth,
+      zenMode
+    },
+    windowWidth
+  );
   const toast = useUIStore((s) => s.toast);
   const openModalWindows = useUIStore((s) => s.openModalWindows);
   const platformKind = useUIStore((s) => s.platformKind);
@@ -846,12 +860,20 @@ export const App: React.FC = () => {
                 </div>
               )}
               {!zenMode && viewMode === 'split' && (
-                <div key="split" className="absolute inset-0 flex overflow-hidden mf-view-enter">
+                <div
+                  key="split"
+                  className="absolute inset-0 flex overflow-hidden mf-view-enter transition-[padding] duration-200 ease-[var(--ease-out)]"
+                  style={{ paddingLeft: `${splitGeom.leftOffset}px` }}
+                >
                   <div
                     className="relative h-full shrink-0 overflow-hidden"
-                    style={{ width: `${splitOutlineWidth}px` }}
+                    style={{ width: `${splitGeom.outlineWidth}px` }}
                   >
-                    <OutlineView embedded />
+                    <OutlineView
+                      embedded
+                      paneWidth={splitGeom.outlineWidth}
+                      hasLeftBorder={splitGeom.leftOffset > 0}
+                    />
                     <div
                       role="separator"
                       aria-orientation="vertical"
@@ -859,7 +881,7 @@ export const App: React.FC = () => {
                         if (e.button !== 0) return;
                         e.preventDefault();
                         e.currentTarget.setPointerCapture(e.pointerId);
-                        splitDragRef.current = { startX: e.clientX, startW: splitOutlineWidth };
+                        splitDragRef.current = { startX: e.clientX, startW: splitGeom.outlineWidth };
                       }}
                       onPointerMove={(e) => {
                         const st = splitDragRef.current;
@@ -879,7 +901,7 @@ export const App: React.FC = () => {
                       }}
                       onDoubleClick={() => setSplitOutlineWidth(340)}
                       className="group/split absolute top-0 bottom-0 right-0 w-[7px] z-30 cursor-ew-resize flex items-center justify-center touch-none"
-                      title="拖动调整分栏宽度 · 双击恢复默认"
+                      title={t('outline.splitResizeHint')}
                     >
                       <span
                         className="w-[2.5px] h-12 rounded-full opacity-0 group-hover/split:opacity-85 transition-opacity"

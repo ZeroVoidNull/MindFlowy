@@ -1,6 +1,14 @@
 import type { StructureType, Topic } from '../../model/types';
 import type { MeasuredTopicBox } from '../measure';
-import { createLayoutNode, type AbsBounds, type LayoutBuildContext, type LayoutCommitContext, type SubtreeLayout } from './types';
+import {
+  createLayoutNode,
+  resolveDensityFactors,
+  scaleGap,
+  type AbsBounds,
+  type LayoutBuildContext,
+  type LayoutCommitContext,
+  type SubtreeLayout
+} from './types';
 
 /**
  * Fishbone layout:
@@ -41,9 +49,10 @@ export function layoutFishboneSubtree(
     maxY: number;
   }
 
+  const { hScale, vScale } = resolveDensityFactors(ctx.sheet.layoutDensity);
   const ribPlans: RibPlan[] = [];
-  let topCursorX = spineDir * (box.width / 2 + 56);
-  let botCursorX = spineDir * (box.width / 2 + 104);
+  let topCursorX = spineDir * (box.width / 2 + scaleGap(56, hScale));
+  let botCursorX = spineDir * (box.width / 2 + scaleGap(104, hScale));
 
   for (let i = 0; i < children.length; i++) {
     const child = children[i];
@@ -56,9 +65,9 @@ export function layoutFishboneSubtree(
       ctx.measureSubtree(gc, depth + 2, bIdx, subLogicStructure, spineDir)
     );
 
-    const subGap = 14;
+    const subGap = scaleGap(14, vScale);
     const totalSubsH = subTrees.reduce((sum, st, idx) => sum + (st.maxRelY - st.minRelY) + (idx > 0 ? subGap : 0), 0);
-    const ribLenY = Math.max(104, totalSubsH + mainTree.box.height + 44);
+    const ribLenY = Math.max(scaleGap(104, vScale, 68), totalSubsH + mainTree.box.height + scaleGap(44, vScale));
     const slopeDx = ribLenY * 0.46;
 
     // Max horizontal footprint along spineDir
@@ -86,7 +95,11 @@ export function layoutFishboneSubtree(
       curY += dirY * ((st.maxRelY - st.minRelY) + subGap);
     }
 
-    const stepAlongSpine = Math.max(135, slopeDx + maxSubExtent * 0.85, mainTree.box.width + 44);
+    const stepAlongSpine = Math.max(
+      scaleGap(135, hScale, 90),
+      slopeDx + maxSubExtent * 0.85,
+      mainTree.box.width + scaleGap(44, hScale)
+    );
     if (dirY < 0) {
       topCursorX += spineDir * stepAlongSpine;
     } else {

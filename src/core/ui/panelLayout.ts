@@ -84,6 +84,72 @@ export const DOCK_EDGE_GAP = 8;
 export const DOCK_TOOLBAR_GAP = 8;
 export const WIDE_LAYOUT_BREAKPOINT = 920;
 
+export interface OutlineIndentMetrics {
+  /** Margin-left for the nested children rail (aligns 1px guide line under parent disclosure icon). */
+  guideMarginLeft: number;
+  /** Padding-left inside the nested children rail before child rows begin. */
+  childrenPaddingLeft: number;
+  /** Effective linear horizontal indentation added per nesting level (guideMarginLeft + 1px border + childrenPaddingLeft). */
+  stepPx: number;
+}
+
+export const OUTLINE_INDENT_METRICS: Record<'embedded' | 'full', OutlineIndentMetrics> = {
+  embedded: {
+    guideMarginLeft: 13,
+    childrenPaddingLeft: 2,
+    stepPx: 16
+  },
+  full: {
+    guideMarginLeft: 17,
+    childrenPaddingLeft: 4,
+    stepPx: 22
+  }
+};
+
+export function getOutlineIndentMetrics(embedded: boolean): OutlineIndentMetrics {
+  return embedded ? OUTLINE_INDENT_METRICS.embedded : OUTLINE_INDENT_METRICS.full;
+}
+
+/**
+ * Computes total horizontal indentation for an outline topic at a given tree depth.
+ * Strictly linear O(depth) per level (never quadratic nested accumulation).
+ */
+export function computeOutlineCumulativeIndentPx(depth: number, embedded: boolean): number {
+  const safeDepth = Number.isFinite(depth) ? Math.max(0, Math.floor(depth)) : 0;
+  return safeDepth * getOutlineIndentMetrics(embedded).stepPx;
+}
+
+export interface SplitLayoutGeometry {
+  /** Left offset reserved so the split outline pane does not sit behind a docked WorkspaceSidebar on wide viewports. */
+  leftOffset: number;
+  /** Clamped split outline pane width ensuring the mind-map canvas retains usable room. */
+  outlineWidth: number;
+}
+
+export function computeSplitLayoutGeometry(
+  state: {
+    workspaceSidebarOpen: boolean;
+    workspaceSidebarWidth: number;
+    splitOutlineWidth: number;
+    zenMode?: boolean;
+  },
+  viewportWidth: number
+): SplitLayoutGeometry {
+  const vw = Number.isFinite(viewportWidth) && viewportWidth > 0 ? viewportWidth : 1280;
+  const leftOffset =
+    !state.zenMode && state.workspaceSidebarOpen && vw > WIDE_LAYOUT_BREAKPOINT
+      ? clampPanelWidth('workspaceSidebar', state.workspaceSidebarWidth, vw) +
+        DOCK_EDGE_GAP +
+        DOCK_TOOLBAR_GAP
+      : 0;
+  const available = Math.max(360, vw - leftOffset);
+  const minCanvasRoom = available >= 760 ? 360 : Math.floor(available * 0.45);
+  const maxOutline = Math.max(220, Math.min(640, available - minCanvasRoom));
+  const rawOutline = Number.isFinite(state.splitOutlineWidth) ? state.splitOutlineWidth : 340;
+  const outlineWidth = Math.round(Math.max(220, Math.min(maxOutline, rawOutline)));
+  return { leftOffset, outlineWidth };
+}
+
 export function clampPanelWidth(
   panel: ResizablePanelId,
   width: number,

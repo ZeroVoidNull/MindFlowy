@@ -5,6 +5,11 @@ import { exportToDocx } from './docxExporter';
 import { exportToFreeMindMM, importFromFreeMindMM } from './freemindIO';
 import { exportToInteractiveHTML } from './htmlExporter';
 import { exportLayoutToSVG, exportSVGToPNGBytes } from './imageExporter';
+import {
+  exportToJsonCanvas,
+  importFromJsonCanvas,
+  isJsonCanvasText
+} from './jsonCanvasIO';
 import { exportToMarkdown, importFromMarkdown } from './markdownIO';
 import { importFromMermaidMindmap, isMermaidMindmapText } from './mermaidImporter';
 import { importFromMindManager } from './mmapImporter';
@@ -78,6 +83,21 @@ export const BUILTIN_EXPORTERS: RegisteredExporter[] = [
     mimeType: 'application/xml;charset=utf-8',
     isBinary: false,
     export: (wb, sheet) => exportToOPML(wb, sheet)
+  },
+  {
+    id: 'canvas',
+    name: 'Obsidian Canvas (.canvas)',
+    ext: '.canvas',
+    badge: 'JSON 1.0',
+    category: 'mindmap',
+    description: '标准 JSON Canvas 1.0 无限画布格式，兼容 Obsidian Canvas 并保留节点位置、分组与连线。',
+    mimeType: 'application/json;charset=utf-8',
+    isBinary: false,
+    export: (wb, sheet, ctx) =>
+      exportToJsonCanvas(wb, sheet, {
+        customMarkers: ctx.customMarkers,
+        adaptDarkCanvas: Boolean(ctx.options?.adaptDarkCanvas)
+      })
   },
   {
     id: 'png',
@@ -305,6 +325,9 @@ class CodecRegistry {
     if (ext === '.opml') {
       return importFromOPML(text, fileName);
     }
+    if (ext === '.canvas') {
+      return importFromJsonCanvas(text, fileName);
+    }
     if (ext === '.md' || ext === '.markdown' || ext === '.txt') {
       return importFromMarkdown(text, fileName);
     }
@@ -316,6 +339,9 @@ class CodecRegistry {
       } catch {
         return importFromMindManager(data, fileName);
       }
+    }
+    if (isJsonCanvasText(text)) {
+      return importFromJsonCanvas(text, fileName);
     }
     if (text.trimStart().startsWith('<map')) {
       return importFromFreeMindMM(text, fileName);

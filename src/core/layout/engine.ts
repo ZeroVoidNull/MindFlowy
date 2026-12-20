@@ -19,8 +19,10 @@ import { buildRelationshipLayout } from './relationshipRouter';
 import { layoutBraceMapSubtree } from './structures/braceMap';
 import { layoutFishboneSubtree } from './structures/fishbone';
 import { layoutHorizontalSubtree } from './structures/logicChart';
+import { layoutMatrixSubtree } from './structures/matrix';
 import { layoutMindMapRoot } from './structures/mindMap';
 import { layoutOrgChartSubtree } from './structures/orgChart';
+import { layoutQuadrantSubtree } from './structures/quadrant';
 import { layoutTimelineSubtree } from './structures/timeline';
 import { layoutTreeChartSubtree } from './structures/treeChart';
 import { layoutTreeTableSubtree } from './structures/treeTable';
@@ -47,6 +49,23 @@ export function computeSheetLayout(sheet: Sheet, options: ComputeLayoutOptions =
     sheet,
     customMarkerMap,
     badgeProviders,
+    measureBox(
+      topic: Topic,
+      depth: number,
+      branchIndex: number,
+      effectiveStructure: StructureType,
+      opts = {}
+    ) {
+      return measureTopicBox(topic, depth, branchIndex, sheet, effectiveStructure, {
+        isDetached: opts.isDetached,
+        isSummary: opts.isSummary,
+        adaptDarkCanvas,
+        customMarkerMap,
+        badgeProviders,
+        numberPrefix: opts.isDetached || opts.isSummary ? undefined : numberingMap.get(topic.id),
+        taskInfo: taskRollupMap.get(topic.id)
+      });
+    },
     measureSubtree(
       topic: Topic,
       depth: number,
@@ -56,15 +75,7 @@ export function computeSheetLayout(sheet: Sheet, options: ComputeLayoutOptions =
       opts = {}
     ): SubtreeLayout {
       const effectiveStructure = topic.structure ?? inheritedStructure ?? 'mind-map';
-      const box = measureTopicBox(topic, depth, branchIndex, sheet, effectiveStructure, {
-        isDetached: opts.isDetached,
-        isSummary: opts.isSummary,
-        adaptDarkCanvas,
-        customMarkerMap,
-        badgeProviders,
-        numberPrefix: opts.isDetached || opts.isSummary ? undefined : numberingMap.get(topic.id),
-        taskInfo: taskRollupMap.get(topic.id)
-      });
+      const box = buildCtx.measureBox(topic, depth, branchIndex, effectiveStructure, opts);
 
       if (effectiveStructure === 'mind-map') {
         if (depth === 0 || (topic.structure === 'mind-map' && depth > 0 && opts.isDetached)) {
@@ -110,6 +121,12 @@ export function computeSheetLayout(sheet: Sheet, options: ComputeLayoutOptions =
       }
       if (effectiveStructure === 'tree-table') {
         return layoutTreeTableSubtree(topic, box, depth, branchIndex, buildCtx);
+      }
+      if (effectiveStructure === 'quadrant') {
+        return layoutQuadrantSubtree(topic, box, depth, branchIndex, buildCtx);
+      }
+      if (effectiveStructure === 'matrix') {
+        return layoutMatrixSubtree(topic, box, depth, branchIndex, buildCtx);
       }
 
       return layoutHorizontalSubtree(topic, box, depth, branchIndex, preferredHorizDir, effectiveStructure, buildCtx);

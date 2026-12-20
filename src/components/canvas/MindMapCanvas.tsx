@@ -100,6 +100,7 @@ export const MindMapCanvas: React.FC = () => {
   const updateFloatingPosition = useWorkbookStore((s) => s.updateFloatingPosition);
   const openWorkbookFromBytes = useWorkbookStore((s) => s.openWorkbookFromBytes);
   const setImage = useWorkbookStore((s) => s.setImage);
+  const setTopicStyle = useWorkbookStore((s) => s.setTopicStyle);
   const setCallout = useWorkbookStore((s) => s.setCallout);
   const navigateToTopicLink = useWorkbookStore((s) => s.navigateToTopicLink);
 
@@ -1054,6 +1055,13 @@ export const MindMapCanvas: React.FC = () => {
     [setImage, sheet.rootTopic]
   );
 
+  const handleResizeNodeMaxWidth = useCallback(
+    (topicId: string, maxWidth: number | undefined) => {
+      setTopicStyle([topicId], { maxWidth });
+    },
+    [setTopicStyle]
+  );
+
   const marqueeHitIds = useMemo(() => {
     if (!marquee) return [];
     return findNodesInMarquee(layout.nodes, marquee);
@@ -1405,6 +1413,7 @@ export const MindMapCanvas: React.FC = () => {
                   }}
                   onFileDropOnNode={(e, id) => void handleFileDropOnNode(e, id)}
                   onResizeImage={handleResizeNodeImage}
+                  onResizeMaxWidth={handleResizeNodeMaxWidth}
                 />
               );
             })}
