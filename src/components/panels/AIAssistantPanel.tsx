@@ -6,6 +6,7 @@ import {
   Copy,
   FileText,
   GitBranchPlus,
+  GitCompare,
   Languages,
   LayoutTemplate,
   Loader2,
@@ -273,7 +274,7 @@ export const AIAssistantPanel: React.FC = () => {
           </button>
         </div>
 
-        {/* Translate Row + Generate Full Map Button */}
+        {/* Translate Row + Generate / Reorganize Studio Buttons */}
         <div className="flex items-center gap-1.5">
           <div
             className="flex-1 h-8 flex items-center rounded-ctl border overflow-hidden"
@@ -304,13 +305,28 @@ export const AIAssistantPanel: React.FC = () => {
               options={LOCALE_OPTIONS.map((opt) => ({ value: opt.id, label: opt.nativeName }))}
             />
           </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            onClick={() => openModal('aiReorganize')}
+            className="wb-btn h-8 px-2.5 rounded-ctl border text-[12px] font-medium flex items-center justify-center gap-1.5"
+            style={{
+              borderColor: 'var(--wb-accent-border)',
+              background: 'var(--wb-accent-soft)',
+              color: 'var(--wb-accent)'
+            }}
+          >
+            <GitCompare size={14} className="shrink-0" />
+            <span className="truncate">{t('ai.actReorganize')}</span>
+          </button>
 
           <button
             onClick={() => openModal('aiGenerate')}
-            className="wb-primary-btn h-8 px-3 rounded-ctl text-[12px] font-medium flex items-center gap-1.5 shrink-0"
+            className="wb-primary-btn h-8 px-2.5 rounded-ctl text-[12px] font-medium flex items-center justify-center gap-1.5"
           >
-            <LayoutTemplate size={14} />
-            <span>{t('ai.actGenerateMap')}</span>
+            <LayoutTemplate size={14} className="shrink-0" />
+            <span className="truncate">{t('ai.actGenerateMap')}</span>
           </button>
         </div>
       </div>

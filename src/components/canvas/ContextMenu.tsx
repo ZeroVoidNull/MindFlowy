@@ -30,6 +30,7 @@ import {
   Focus,
   GitBranch,
   GitBranchPlus,
+  GitCompare,
   Grid3X3,
   Image as ImageIcon,
   ImageDown,
@@ -577,6 +578,12 @@ export const ContextMenu: React.FC<Props> = ({ layout, onFitCanvas }) => {
           onClick={() => run(() => void ai.runTranslate(targetId, 'branch', translateTarget))}
         />
         <MenuDivider />
+        <MenuRow
+          icon={<GitCompare size={15} />}
+          label={t('contextMenu.aiReorganize')}
+          accent
+          onClick={() => run(() => openModal('aiReorganize'))}
+        />
         <MenuRow
           icon={<Sparkles size={15} />}
           label={t('contextMenu.aiOpenCopilot')}

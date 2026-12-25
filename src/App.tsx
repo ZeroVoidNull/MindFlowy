@@ -12,6 +12,7 @@ import { OutlineView } from './components/outline/OutlineView';
 import { PitchOverlay } from './components/pitch/PitchOverlay';
 import { AIAssistantPanel } from './components/panels/AIAssistantPanel';
 import { AIGenerateModal } from './components/panels/AIGenerateModal';
+import { AIReorganizeModal } from './components/panels/AIReorganizeModal';
 import { CommentPopover } from './components/panels/CommentPopover';
 import { CustomMarkerModal } from './components/panels/CustomMarkerModal';
 import { DecryptModal } from './components/panels/DecryptModal';
@@ -950,6 +951,7 @@ export const App: React.FC = () => {
         {/* Modals */}
         <HomeDashboardModal />
         <AIGenerateModal />
+        <AIReorganizeModal />
         <EquationModal />
         <ThemeEditorModal />
         <SettingsModal />

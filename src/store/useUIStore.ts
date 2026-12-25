@@ -47,6 +47,7 @@ export type ModalKind =
   | 'versionHistory'
   | 'unsavedGuard'
   | 'aiGenerate'
+  | 'aiReorganize'
   | 'equationModal'
   | 'themeEditor'
   | 'shareModal'

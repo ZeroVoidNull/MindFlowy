@@ -20,6 +20,14 @@ import {
 } from '../core/ai/prompts';
 import { AI_PROVIDER_PRESETS, DEFAULT_AI_CONFIG, getProviderPreset } from '../core/ai/providers';
 import {
+  applyProposalsToSheetInPlace,
+  buildReorganizeMessages,
+  parseReorganizeProposals,
+  previewProposalsDiff,
+  type AIReorganizeMode,
+  type AIReorganizeProposal
+} from '../core/ai/reorganize';
+import {
   convertAINodesToTopics,
   countAINodes,
   parseAIGeneratedMap,
@@ -204,6 +212,15 @@ interface AIStoreState {
   genLoading: boolean;
   genError: string | null;
 
+  reorgMode: AIReorganizeMode;
+  reorgProposals: AIReorganizeProposal[];
+  reorgSelectedIds: string[];
+  reorgSheetId: string | null;
+  reorgLoading: boolean;
+  reorgRaw: string;
+  reorgError: string | null;
+  reorgHasAnalyzed: boolean;
+
   updateConfig: (patch: Partial<AIConfig>) => void;
   selectProvider: (providerId: AIProviderId) => void;
   applySyncedConfig: (
@@ -244,6 +261,14 @@ interface AIStoreState {
     nodes: AIGeneratedTopicNode[],
     structure?: StructureType
   ) => void;
+
+  setReorgMode: (mode: AIReorganizeMode) => void;
+  toggleReorgProposal: (id: string) => void;
+  selectAllReorgProposals: () => void;
+  deselectAllReorgProposals: () => void;
+  clearReorgProposals: () => void;
+  runReorganizeSheet: (mode?: AIReorganizeMode) => Promise<AIReorganizeProposal[]>;
+  applySelectedReorganizeProposals: (selectedIds?: readonly string[]) => number;
 }
 
 function getActiveContext(topicId?: string) {
@@ -278,6 +303,15 @@ export const useAIStore = create<AIStoreState>((set, get) => ({
   genDraftParsed: null,
   genLoading: false,
   genError: null,
+
+  reorgMode: 'reorganize-floating',
+  reorgProposals: [],
+  reorgSelectedIds: [],
+  reorgSheetId: null,
+  reorgLoading: false,
+  reorgRaw: '',
+  reorgError: null,
+  reorgHasAnalyzed: false,
 
   updateConfig: (patch) => {
     const prev = get().config;
@@ -396,7 +430,13 @@ export const useAIStore = create<AIStoreState>((set, get) => ({
       activeController.abort();
       activeController = null;
     }
-    set({ isGenerating: false, genLoading: false, activeAction: null, streamingContent: '' });
+    set({
+      isGenerating: false,
+      genLoading: false,
+      reorgLoading: false,
+      activeAction: null,
+      streamingContent: ''
+    });
   },
 
   clearMessages: () => set({ messages: [], error: null, streamingContent: '' }),
@@ -901,6 +941,136 @@ export const useAIStore = create<AIStoreState>((set, get) => ({
     useWorkbookStore.setState({ selectedTopicIds: [sheet.rootTopic.id] });
     useUIStore.getState().requestFocusNode(sheet.rootTopic.id);
     useUIStore.getState().showToast(t('toasts.aiSheetCreated'));
+  },
+
+  setReorgMode: (mode) => set({ reorgMode: mode, reorgError: null }),
+
+  toggleReorgProposal: (id) =>
+    set((s) => {
+      const exists = s.reorgSelectedIds.includes(id);
+      return {
+        reorgSelectedIds: exists
+          ? s.reorgSelectedIds.filter((x) => x !== id)
+          : [...s.reorgSelectedIds, id]
+      };
+    }),
+
+  selectAllReorgProposals: () =>
+    set((s) => ({
+      reorgSelectedIds: s.reorgProposals.map((p) => p.id)
+    })),
+
+  deselectAllReorgProposals: () => set({ reorgSelectedIds: [] }),
+
+  clearReorgProposals: () =>
+    set({
+      reorgProposals: [],
+      reorgSelectedIds: [],
+      reorgSheetId: null,
+      reorgRaw: '',
+      reorgError: null,
+      reorgHasAnalyzed: false
+    }),
+
+  runReorganizeSheet: async (mode) => {
+    const effectiveMode = mode ?? get().reorgMode;
+    const { config } = get();
+    const wbState = useWorkbookStore.getState();
+    const sheet = getActiveSheetFromWorkbook(wbState.workbook);
+
+    get().abortActiveRequest();
+    const controller = new AbortController();
+    activeController = controller;
+
+    set({
+      reorgMode: effectiveMode,
+      reorgLoading: true,
+      reorgError: null,
+      reorgRaw: '',
+      reorgProposals: [],
+      reorgSelectedIds: [],
+      reorgSheetId: sheet.id,
+      reorgHasAnalyzed: false,
+      activeAction: 'reorganize'
+    });
+
+    try {
+      const msgs = buildReorganizeMessages(sheet, effectiveMode, config.outputLanguage);
+      const raw = await streamAIChat(
+        config,
+        msgs,
+        {
+          onDelta: (_chunk, acc) => {
+            set({ reorgRaw: acc });
+          }
+        },
+        controller.signal
+      );
+
+      const latestSheet =
+        useWorkbookStore.getState().workbook.sheets.find((s) => s.id === sheet.id) ||
+        getActiveSheetFromWorkbook(useWorkbookStore.getState().workbook);
+      const proposals = parseReorganizeProposals(raw, latestSheet);
+
+      set({
+        reorgRaw: raw,
+        reorgProposals: proposals,
+        reorgSelectedIds: proposals.map((p) => p.id),
+        reorgSheetId: latestSheet.id,
+        reorgHasAnalyzed: true
+      });
+      return proposals;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg !== t('ai.errAborted')) {
+        set({ reorgError: msg });
+      }
+      return [];
+    } finally {
+      if (activeController === controller) activeController = null;
+      set({ reorgLoading: false, activeAction: null });
+    }
+  },
+
+  applySelectedReorganizeProposals: (selectedIds) => {
+    const state = get();
+    const effectiveIds = selectedIds ? Array.from(selectedIds) : state.reorgSelectedIds;
+    if (effectiveIds.length === 0 || state.reorgProposals.length === 0) return 0;
+
+    const wbState = useWorkbookStore.getState();
+    const targetSheet =
+      wbState.workbook.sheets.find((s) => s.id === state.reorgSheetId) ||
+      getActiveSheetFromWorkbook(wbState.workbook);
+
+    const preview = previewProposalsDiff(
+      wbState.workbook,
+      targetSheet.id,
+      state.reorgProposals,
+      effectiveIds
+    );
+    if (preview.appliedCount === 0) return 0;
+
+    let appliedCount = 0;
+    useWorkbookStore.getState().mutate(t('mutations.aiReorganize'), (draft) => {
+      const ds =
+        draft.sheets.find((s) => s.id === targetSheet.id) ||
+        getActiveSheetFromWorkbook(draft);
+      appliedCount = applyProposalsToSheetInPlace(ds, state.reorgProposals, effectiveIds);
+    });
+
+    if (appliedCount > 0) {
+      set({
+        reorgProposals: [],
+        reorgSelectedIds: [],
+        reorgRaw: '',
+        reorgError: null,
+        reorgHasAnalyzed: false
+      });
+      useUIStore.getState().closeAllModals();
+      useUIStore.getState().showToast(t('toasts.aiReorgApplied', { count: appliedCount }));
+    }
+
+    return appliedCount;
   }
 }));
 

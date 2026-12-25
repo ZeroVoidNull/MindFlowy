@@ -3,7 +3,7 @@ import type { StructureType } from '../model/types';
 import type { TopicContextBundle, TranslatableTopicItem } from './contextSerializer';
 import type { AIOutputLanguage as OutLang } from './types';
 
-function resolveTargetLanguageInstruction(
+export function resolveTargetLanguageInstruction(
   outputLanguage: OutLang,
   uiLocale = getCurrentLocale()
 ): string {
