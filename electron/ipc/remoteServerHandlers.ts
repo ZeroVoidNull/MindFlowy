@@ -826,7 +826,15 @@ export function registerRemoteServerHandlers(getWin: () => BrowserWindow | null)
       payload: {
         serverId: string;
         config: Record<string, unknown>;
-        messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
+        messages: Array<{
+          role: 'system' | 'user' | 'assistant';
+          content:
+            | string
+            | Array<
+                | { type: 'text'; text: string }
+                | { type: 'image'; mimeType: string; base64: string }
+              >;
+        }>;
         protocol: 'openai' | 'anthropic';
       }
     ) => {

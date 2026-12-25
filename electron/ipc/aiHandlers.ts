@@ -2,11 +2,76 @@ import { ipcMain, type BrowserWindow } from 'electron';
 
 type AIProtocol = 'openai' | 'anthropic';
 
+const MAX_AI_BODY_BYTES = 16 * 1024 * 1024; // 16 MB total serialized request body
+const MAX_AI_IMAGE_BYTES = 8 * 1024 * 1024; // 8 MB decoded image limit
+const ALLOWED_IMAGE_MIME_TYPES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/gif'
+]);
+
 interface AIStreamPayload {
   url: string;
   headers: Record<string, string>;
   body: Record<string, unknown>;
   protocol: AIProtocol;
+}
+
+function estimateBase64Bytes(b64: string): number {
+  const clean = b64.replace(/\s+/g, '');
+  if (!clean) return 0;
+  let padding = 0;
+  if (clean.endsWith('==')) padding = 2;
+  else if (clean.endsWith('=')) padding = 1;
+  return Math.max(0, Math.floor((clean.length * 3) / 4) - padding);
+}
+
+function validateStreamPayload(payload: AIStreamPayload): string {
+  const serialized = JSON.stringify(payload.body);
+  if (Buffer.byteLength(serialized, 'utf8') > MAX_AI_BODY_BYTES) {
+    throw new Error('AI request payload exceeds maximum allowed size (16 MB)');
+  }
+
+  const messages = payload.body?.messages;
+  if (Array.isArray(messages)) {
+    for (const msg of messages) {
+      if (!msg || typeof msg !== 'object') continue;
+      const content = (msg as { content?: unknown }).content;
+      if (!Array.isArray(content)) continue;
+      for (const part of content) {
+        if (!part || typeof part !== 'object') continue;
+        const p = part as Record<string, unknown>;
+        if (p.type === 'image_url' && p.image_url && typeof p.image_url === 'object') {
+          const url = String((p.image_url as { url?: unknown }).url || '');
+          const match = /^data:([^;]+);base64,(.+)$/i.exec(url);
+          if (match) {
+            const mime = match[1].trim().toLowerCase();
+            if (!ALLOWED_IMAGE_MIME_TYPES.has(mime)) {
+              throw new Error(`Unsupported image MIME type: ${mime}`);
+            }
+            if (estimateBase64Bytes(match[2]) > MAX_AI_IMAGE_BYTES) {
+              throw new Error('Image attachment exceeds maximum allowed size (8 MB)');
+            }
+          }
+        } else if (p.type === 'image' && p.source && typeof p.source === 'object') {
+          const src = p.source as { type?: unknown; media_type?: unknown; data?: unknown };
+          if (src.type === 'base64') {
+            const mime = String(src.media_type || '').trim().toLowerCase();
+            if (!ALLOWED_IMAGE_MIME_TYPES.has(mime)) {
+              throw new Error(`Unsupported image MIME type: ${mime}`);
+            }
+            const data = String(src.data || '');
+            if (estimateBase64Bytes(data) > MAX_AI_IMAGE_BYTES) {
+              throw new Error('Image attachment exceeds maximum allowed size (8 MB)');
+            }
+          }
+        }
+      }
+    }
+  }
+
+  return serialized;
 }
 
 interface AIModelsPayload {
@@ -177,10 +242,11 @@ export function registerAIHandlers(getWin: () => BrowserWindow | null): void {
 
     try {
       assertHttpUrl(payload.url);
+      const serializedBody = validateStreamPayload(payload);
       const res = await fetch(payload.url, {
         method: 'POST',
         headers: payload.headers,
-        body: JSON.stringify(payload.body),
+        body: serializedBody,
         signal: controller.signal
       });
 
@@ -267,10 +333,11 @@ export function registerAIHandlers(getWin: () => BrowserWindow | null): void {
     const start = Date.now();
     try {
       assertHttpUrl(payload.url);
+      const serializedBody = validateStreamPayload(payload);
       const res = await fetch(payload.url, {
         method: 'POST',
         headers: payload.headers,
-        body: JSON.stringify(payload.body)
+        body: serializedBody
       });
       const latencyMs = Date.now() - start;
       if (!res.ok) {
