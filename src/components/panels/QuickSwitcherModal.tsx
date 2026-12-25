@@ -748,15 +748,13 @@ export const QuickSwitcherModal: React.FC = () => {
           return;
         }
 
-        requestWithDirtyGuard(
-          dirty,
-          t('unsaved.actionOpenFile', { name: hit.docTitle }),
-          async () => {
-            const opened = await openWorkspaceFile(hit.filePath);
-            if (!opened) return;
-            focusTarget();
-          }
-        );
+        // In multi-document tab mode, opening another workspace file opens/focuses its tab
+        // without discarding unsaved changes in the active tab.
+        closeModal();
+        void openWorkspaceFile(hit.filePath).then((opened) => {
+          if (!opened) return;
+          focusTarget();
+        });
       };
 
       for (const hit of hits) {

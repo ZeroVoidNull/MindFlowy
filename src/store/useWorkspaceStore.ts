@@ -678,6 +678,21 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => ({
       res = await adapter.restoreTrashEntry(id);
     }
     if (res) {
+      invalidateSearchIndexState(res.restoredPath);
+      set((s) => {
+        const nextSearchIndex: Record<string, WorkspaceDocIndexEntry> = {};
+        for (const [key, item] of Object.entries(s.docSearchIndex)) {
+          if (
+            item.filePath !== res!.restoredPath &&
+            item.relPath !== res!.restoredPath &&
+            !item.filePath.startsWith(`${res!.restoredPath}/`) &&
+            !item.relPath.startsWith(`${res!.restoredPath}/`)
+          ) {
+            nextSearchIndex[key] = item;
+          }
+        }
+        return { docSearchIndex: nextSearchIndex };
+      });
       await get().refreshWorkspace();
       broadcastWindowSync({ domain: 'workspace-refresh' });
     }

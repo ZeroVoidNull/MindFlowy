@@ -102,6 +102,7 @@ export const App: React.FC = () => {
   const platformKind = useUIStore((s) => s.platformKind);
   const accountFeaturesEnabled = useUIStore((s) => s.accountFeaturesEnabled);
   const tabs = useWorkbookStore((s) => s.tabs);
+  const activeTabId = useWorkbookStore((s) => s.activeTabId);
   const autoSnapshotIntervalMin = useUIStore((s) => s.autoSnapshotIntervalMin);
   const docTitle = useWorkbookStore((s) => s.docTitle);
   const hasOpenDocument = useWorkbookStore((s) => s.hasOpenDocument);
@@ -240,11 +241,13 @@ export const App: React.FC = () => {
   useEffect(() => {
     if (!hasOpenDocument || autoSnapshotIntervalMin <= 0) return;
 
-    const docKey = workbookFilePath || docTitle;
+    const docKey = workbookFilePath || `${activeTabId || 'tab'}:${docTitle}`;
     if (autoSnapshotStateRef.current.docKey !== docKey) {
       const existingSnaps = useWorkspaceStore.getState().snapshots;
       const latestForDoc = existingSnaps.find(
-        (s) => s.filePath === docKey || s.filePath === `${docTitle}.mm`
+        (s) =>
+          (workbookFilePath && s.filePath === workbookFilePath) ||
+          (!workbookFilePath && s.filePath === `${docTitle}.mm`)
       );
       autoSnapshotStateRef.current = {
         docKey,
@@ -296,7 +299,7 @@ export const App: React.FC = () => {
     }, tickMs);
 
     return () => window.clearInterval(timer);
-  }, [hasOpenDocument, autoSnapshotIntervalMin, workbookFilePath, docTitle]);
+  }, [hasOpenDocument, autoSnapshotIntervalMin, activeTabId, workbookFilePath, docTitle]);
 
   // Keep independent Home window footer synced with current document title & dirty status
   useEffect(() => {
