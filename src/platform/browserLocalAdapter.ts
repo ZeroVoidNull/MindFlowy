@@ -54,13 +54,13 @@ function readBrowserTrash(): StoredBrowserTrashRecord[] {
   }
 }
 
-function writeBrowserTrash(records: StoredBrowserTrashRecord[]): void {
+function writeBrowserTrash(records: StoredBrowserTrashRecord[]): boolean {
   try {
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(BROWSER_TRASH_KEY, JSON.stringify(records));
-    }
+    if (typeof localStorage === 'undefined') return false;
+    localStorage.setItem(BROWSER_TRASH_KEY, JSON.stringify(records));
+    return true;
   } catch {
-    // ignore storage quota errors
+    return false;
   }
 }
 
@@ -399,16 +399,10 @@ export class BrowserLocalPlatformAdapter implements PlatformAdapter {
         const content = await idbRead(item.relPath);
         items.push({ entry: { ...item }, content: content ?? undefined });
         totalSize += item.size || (content ? new Blob([content]).size : 0);
-        await idbDelete(item.relPath);
       } else {
         items.push({ entry: { ...item } });
       }
     }
-
-    const next = entries.filter(
-      (e) => e.relPath !== targetEntry.relPath && !e.relPath.startsWith(`${targetEntry.relPath}/`)
-    );
-    writeVfsIndex(next);
 
     const record: StoredBrowserTrashRecord = {
       id: `tr_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`,
@@ -420,7 +414,21 @@ export class BrowserLocalPlatformAdapter implements PlatformAdapter {
       items
     };
     const trash = readBrowserTrash();
-    writeBrowserTrash([record, ...trash]);
+    // Persist trash BEFORE deleting live payloads/index so quota errors never lose user data
+    if (!writeBrowserTrash([record, ...trash])) {
+      return false;
+    }
+
+    for (const item of toRemove) {
+      if (item.kind === 'file') {
+        await idbDelete(item.relPath);
+      }
+    }
+
+    const next = entries.filter(
+      (e) => e.relPath !== targetEntry.relPath && !e.relPath.startsWith(`${targetEntry.relPath}/`)
+    );
+    writeVfsIndex(next);
 
     await this.removeRecentFile(targetEntry.relPath);
     return true;
@@ -454,15 +462,28 @@ export class BrowserLocalPlatformAdapter implements PlatformAdapter {
       entries.some(
         (e) => e.relPath === candidateRel || e.relPath.startsWith(`${candidateRel}/`)
       );
+    const hasAncestorFileConflict = (candidateRel: string): boolean => {
+      const segs = candidateRel.split('/').slice(0, -1);
+      let prefix = '';
+      for (const seg of segs) {
+        prefix = prefix ? `${prefix}/${seg}` : seg;
+        if (entries.some((e) => e.relPath === prefix && e.kind === 'file')) {
+          return true;
+        }
+      }
+      return false;
+    };
 
     let finalRelPath = safeOrigRel;
     let renamed = false;
-    if (hasCollision(finalRelPath)) {
+    const ancestorBlocked = hasAncestorFileConflict(finalRelPath);
+    if (ancestorBlocked || hasCollision(finalRelPath)) {
       renamed = true;
       const stamp = formatRestoreTimestamp();
       const parts = safeOrigRel.split('/');
       const origBase = parts[parts.length - 1];
-      const parentRel = parts.slice(0, -1).join('/');
+      // If an ancestor folder path is now occupied by a file, fall back safely to workspace root
+      const parentRel = ancestorBlocked ? '' : parts.slice(0, -1).join('/');
       const dotIdx = record.kind === 'directory' ? -1 : origBase.lastIndexOf('.');
       const ext = dotIdx > 0 ? origBase.slice(dotIdx) : '';
       const stem = dotIdx > 0 ? origBase.slice(0, dotIdx) : origBase;
@@ -470,7 +491,7 @@ export class BrowserLocalPlatformAdapter implements PlatformAdapter {
       let candidateLeaf = `${stem}-restored-${stamp}${ext}`;
       let candidateRel = parentRel ? `${parentRel}/${candidateLeaf}` : candidateLeaf;
       let counter = 2;
-      while (hasCollision(candidateRel)) {
+      while (hasCollision(candidateRel) || hasAncestorFileConflict(candidateRel)) {
         candidateLeaf = `${stem}-restored-${stamp}-${counter}${ext}`;
         candidateRel = parentRel ? `${parentRel}/${candidateLeaf}` : candidateLeaf;
         counter += 1;

@@ -567,11 +567,18 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => ({
   setActiveFolderRelPath: (activeFolderRelPath) => set({ activeFolderRelPath }),
 
   recordSnapshot: (wb, docTitle, xmlContent, options) => {
+    const source: 'manual' | 'auto' = options?.source === 'auto' ? 'auto' : 'manual';
+    const prev = get().snapshots;
+
+    // Never downgrade an existing manual (or identical) snapshot when an auto snapshot matches its XML
+    if (source === 'auto' && prev.some((x) => x.xmlContent === xmlContent)) {
+      return;
+    }
+
     let topicCount = 0;
     for (const s of wb.sheets) {
       topicCount += countTopics(s.rootTopic, true);
     }
-    const source: 'manual' | 'auto' = options?.source === 'auto' ? 'auto' : 'manual';
     const snap: VersionSnapshot = {
       id: makeId('snap'),
       filePath: wb.filePath || `${docTitle}.mm`,
@@ -583,14 +590,15 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => ({
       source
     };
     const maxCount = useUIStore.getState().autoSnapshotMaxCount || 30;
-    const prev = get().snapshots;
     const deduped = [snap, ...prev.filter((x) => x.xmlContent !== xmlContent)];
     const next = pruneVersionSnapshots(deduped, maxCount);
     const keptIds = new Set(next.map((x) => x.id));
-    const dropped = deduped.filter((x) => !keptIds.has(x.id));
+    const dropped = prev.filter((x) => !keptIds.has(x.id));
     writeSnapshots(next);
     set({ snapshots: next });
-    void useRemoteServerStore.getState().persistSnapshotAsset(snap);
+    if (keptIds.has(snap.id)) {
+      void useRemoteServerStore.getState().persistSnapshotAsset(snap);
+    }
     for (const old of dropped) {
       void useRemoteServerStore.getState().deleteSnapshotAsset(old.id);
     }

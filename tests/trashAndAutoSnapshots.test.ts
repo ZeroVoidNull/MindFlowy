@@ -3,17 +3,20 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { queryAuditLogs } from '../server/audit';
 import { createMindFlowyHandler } from '../server/index';
 import { InvalidPathError, restoreTrashEntry } from '../server/storage';
+import { createEmptyWorkbook } from '../src/core/model/factory';
 import {
   computeSimpleContentHash,
   pruneVersionSnapshots,
   shouldTakeAutoSnapshot
 } from '../src/core/model/snapshotPolicy';
 import { BrowserLocalPlatformAdapter } from '../src/platform/browserLocalAdapter';
+import { useRemoteServerStore } from '../src/store/useRemoteServerStore';
 import { useUIStore } from '../src/store/useUIStore';
+import { useWorkspaceStore } from '../src/store/useWorkspaceStore';
 
 interface MockResponse {
   status: number;
@@ -465,6 +468,56 @@ describe('Browser-Local Workspace Trash (mf_browser_trash_v1)', () => {
     expect(emptiedCount).toBe(1);
     expect(await adapter.listTrashEntries()).toHaveLength(0);
   });
+
+  it('aborts soft-delete without losing data when localStorage trash persistence fails, and avoids restoring beneath an ancestor file', async () => {
+    const adapter = new BrowserLocalPlatformAdapter();
+
+    await adapter.createWorkspaceFolder('dirA');
+    await adapter.saveFile('nested.mm', '<map version="1.0.1"><node TEXT="Nested Safe"/></map>', {
+      targetFolderRelPath: 'dirA'
+    });
+
+    // Simulate QuotaExceededError when writing mf_browser_trash_v1
+    const origSetItem = localStorage.setItem.bind(localStorage);
+    const setItemSpy = vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+      if (key === 'mf_browser_trash_v1') {
+        throw new Error('QuotaExceededError');
+      }
+      origSetItem(key, value);
+    });
+    expect(await adapter.deleteWorkspaceEntry('dirA/nested.mm')).toBe(false);
+    setItemSpy.mockRestore();
+
+    // Live file and content must still be intact
+    const stillThere = await adapter.readWorkspaceFile('dirA/nested.mm');
+    expect(new TextDecoder().decode(stillThere.data)).toContain('Nested Safe');
+
+    // Now soft-delete nested.mm, delete dirA, and create a FILE named "dirA" at that ancestor path
+    expect(await adapter.deleteWorkspaceEntry('dirA/nested.mm')).toBe(true);
+    const [trashedNested] = await adapter.listTrashEntries();
+    expect(await adapter.deleteWorkspaceEntry('dirA')).toBe(true);
+
+    // Put a file entry directly at relPath "dirA" in VFS index to simulate ancestor-file conflict
+    const curIndex = JSON.parse(localStorage.getItem('mf_vfs_index_v1') || '[]') as Array<Record<string, unknown>>;
+    curIndex.push({
+      path: 'dirA',
+      relPath: 'dirA',
+      name: 'dirA',
+      kind: 'file',
+      ext: '.mm',
+      size: 16,
+      updatedAt: new Date().toISOString()
+    });
+    localStorage.setItem('mf_vfs_index_v1', JSON.stringify(curIndex));
+
+    const restored = await adapter.restoreTrashEntry(trashedNested.id);
+    expect(restored).not.toBeNull();
+    expect(restored!.renamed).toBe(true);
+    expect(restored!.restoredPath).not.toContain('dirA/');
+    expect(restored!.restoredPath).toMatch(/^nested-restored-\d{8}-\d{6}\.mm$/);
+    const restoredContent = await adapter.readWorkspaceFile(restored!.restoredPath);
+    expect(new TextDecoder().decode(restoredContent.data)).toContain('Nested Safe');
+  });
 });
 
 describe('Scheduled Auto-Snapshot Policy', () => {
@@ -590,5 +643,66 @@ describe('Scheduled Auto-Snapshot Policy', () => {
     store.resetPreferences();
     expect(useUIStore.getState().autoSnapshotIntervalMin).toBe(10);
     expect(useUIStore.getState().autoSnapshotMaxCount).toBe(30);
+  });
+
+  it('does not downgrade existing manual snapshots on duplicate auto-snapshot XML and skips persisting immediately-pruned auto snapshots', () => {
+    const wb = createEmptyWorkbook('Guard Test');
+    const xmlSame = '<map version="1.0.1"><node TEXT="Same Content"/></map>';
+    const persistSpy = vi
+      .spyOn(useRemoteServerStore.getState(), 'persistSnapshotAsset')
+      .mockResolvedValue();
+    const deleteSpy = vi
+      .spyOn(useRemoteServerStore.getState(), 'deleteSnapshotAsset')
+      .mockResolvedValue();
+
+    try {
+      useUIStore.getState().setAutoSnapshotMaxCount(15);
+      useWorkspaceStore.setState({ snapshots: [] });
+
+      // Record a manual snapshot
+      useWorkspaceStore.getState().recordSnapshot(wb, 'Guard', xmlSame, { source: 'manual' });
+      expect(useWorkspaceStore.getState().snapshots).toHaveLength(1);
+      expect(useWorkspaceStore.getState().snapshots[0].source).toBe('manual');
+      const manualId = useWorkspaceStore.getState().snapshots[0].id;
+
+      // Auto-snapshot with identical XML must NOT downgrade manual -> auto
+      persistSpy.mockClear();
+      deleteSpy.mockClear();
+      useWorkspaceStore.getState().recordSnapshot(wb, 'Guard', xmlSame, { source: 'auto' });
+      expect(useWorkspaceStore.getState().snapshots).toHaveLength(1);
+      expect(useWorkspaceStore.getState().snapshots[0].id).toBe(manualId);
+      expect(useWorkspaceStore.getState().snapshots[0].source).toBe('manual');
+      expect(persistSpy).not.toHaveBeenCalled();
+
+      // Fill cap with 15 manual snapshots; a new auto snapshot must be pruned without persist/delete race
+      const manualBatch = Array.from({ length: 15 }, (_, idx) => ({
+        id: `manual_${idx}`,
+        filePath: 'guard.mm',
+        docTitle: 'Guard',
+        createdAt: new Date(Date.UTC(2026, 11, 25, 10, idx, 0)).toISOString(),
+        topicCount: 1,
+        size: 64,
+        xmlContent: `<map version="1.0.1"><node TEXT="Manual ${idx}"/></map>`,
+        source: 'manual' as const
+      }));
+      useWorkspaceStore.setState({ snapshots: manualBatch });
+      persistSpy.mockClear();
+      deleteSpy.mockClear();
+
+      useWorkspaceStore
+        .getState()
+        .recordSnapshot(wb, 'Guard', '<map version="1.0.1"><node TEXT="New Auto"/></map>', {
+          source: 'auto'
+        });
+      expect(useWorkspaceStore.getState().snapshots).toHaveLength(15);
+      expect(useWorkspaceStore.getState().snapshots.every((s) => s.source === 'manual')).toBe(true);
+      expect(persistSpy).not.toHaveBeenCalled();
+      expect(deleteSpy).not.toHaveBeenCalled();
+    } finally {
+      persistSpy.mockRestore();
+      deleteSpy.mockRestore();
+      useWorkspaceStore.setState({ snapshots: [] });
+      useUIStore.getState().resetPreferences();
+    }
   });
 });
