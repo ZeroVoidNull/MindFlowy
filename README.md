@@ -148,6 +148,7 @@ See the [Architecture Overview](docs/architecture.md) for component details.
 ## Documentation
 
 - [Self-hosting Guide](docs/self-hosting.md)
+- [MCP Server & CLI](docs/mcp-server.md)
 - [Plugin Development](docs/plugin-development.md)
 - [Architecture Overview](docs/architecture.md)
 - [File Formats](docs/file-formats.md)

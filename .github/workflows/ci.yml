@@ -36,7 +36,7 @@ jobs:
       - run: pnpm test
 
   build:
-    name: Build (Electron + Web + Server)
+    name: Build (Electron + Web + Server + MCP)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -51,6 +51,7 @@ jobs:
       - run: pnpm build
       - run: pnpm build:web
       - run: pnpm build:server
+      - run: pnpm build:mcp
 
   check:
     name: check

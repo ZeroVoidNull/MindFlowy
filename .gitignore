@@ -2,6 +2,7 @@ node_modules
 out
 dist-web
 dist-server
+dist-mcp
 dist-electron
 data
 .DS_Store
