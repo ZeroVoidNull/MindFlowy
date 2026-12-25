@@ -238,9 +238,10 @@ export const GanttView: React.FC = () => {
   return (
     <section
       id="gantt-view"
-      className="absolute inset-0 pt-[60px] pb-4 flex flex-col overflow-hidden transition-[padding] duration-200"
+      className="absolute inset-0 pb-4 flex flex-col overflow-hidden transition-[padding] duration-200"
       style={{
         backgroundColor: 'var(--wb-canvas)',
+        paddingTop: 'calc(60px + var(--wb-doc-tabs-offset, 0px))',
         paddingLeft: `${Math.max(12, insets.outlinePaddingLeft - 8)}px`,
         paddingRight: `${Math.max(12, insets.outlinePaddingRight - 8)}px`
       }}

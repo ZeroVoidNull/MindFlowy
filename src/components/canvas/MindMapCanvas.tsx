@@ -68,11 +68,13 @@ export const MindMapCanvas: React.FC = () => {
   const [dragState, setDragState] = useState<DragNodeState | null>(null);
   const [inlineLabelDraft, setInlineLabelDraft] = useState('');
   const hasFittedRef = useRef(false);
+  const lastFittedTabIdRef = useRef<string | null>(null);
   const stageCleanupRef = useRef<(() => void) | null>(null);
   const suppressNextClickRef = useRef(false);
 
+  const activeTabId = useWorkbookStore((s) => s.activeTabId);
+  const activeTabViewportPreserved = useWorkbookStore((s) => s.activeTabViewportPreserved);
   const workbook = useWorkbookStore((s) => s.workbook);
-  const dirty = useWorkbookStore((s) => s.dirty);
   const selectedTopicIds = useWorkbookStore((s) => s.selectedTopicIds);
   const selectedBoundary = useWorkbookStore((s) => s.selectedBoundary);
   const selectedSummary = useWorkbookStore((s) => s.selectedSummary);
@@ -140,7 +142,6 @@ export const MindMapCanvas: React.FC = () => {
   const editingCalloutTopicId = useUIStore((s) => s.editingCalloutTopicId);
   const setEditingCalloutTopicId = useUIStore((s) => s.setEditingCalloutTopicId);
   const focusNodeRequest = useUIStore((s) => s.focusNodeRequest);
-  const requestWithDirtyGuard = useUIStore((s) => s.requestWithDirtyGuard);
   const setContextMenu = useUIStore((s) => s.setContextMenu);
   const showToast = useUIStore((s) => s.showToast);
   const osPlatform = useUIStore((s) => s.osPlatform);
@@ -283,8 +284,13 @@ export const MindMapCanvas: React.FC = () => {
   }, [containerSize.width, fitCanvas]);
 
   useEffect(() => {
+    if (lastFittedTabIdRef.current !== activeTabId) {
+      lastFittedTabIdRef.current = activeTabId;
+      hasFittedRef.current = activeTabViewportPreserved;
+      return;
+    }
     hasFittedRef.current = false;
-  }, [workbook.activeSheetId, sheet.rootTopic.structure, drillRootTopicId]);
+  }, [activeTabId, activeTabViewportPreserved, workbook.activeSheetId, sheet.rootTopic.structure, drillRootTopicId]);
 
   useKeyboardShortcuts(
     useCallback(() => layoutRef.current, []),
@@ -1021,9 +1027,7 @@ export const MindMapCanvas: React.FC = () => {
     if (!file) return;
     if (/\.(mm|xmind|opml|md|xml)$/i.test(file.name)) {
       const buf = new Uint8Array(await file.arrayBuffer());
-      requestWithDirtyGuard(dirty, t('unsaved.actionOpenFile', { name: file.name }), async () => {
-        await openWorkbookFromBytes(buf, file.name);
-      });
+      await openWorkbookFromBytes(buf, file.name);
     }
   };
 
@@ -1109,7 +1113,8 @@ export const MindMapCanvas: React.FC = () => {
       {/* Relation Mode Banner */}
       {relationDraftFromId && (
         <div
-          className="wb-island absolute top-[134px] left-1/2 -translate-x-1/2 z-30 px-3.5 py-1.5 rounded-full text-[13px] font-medium flex items-center gap-2 mf-island-in"
+          className="wb-island absolute left-1/2 -translate-x-1/2 z-30 px-3.5 py-1.5 rounded-full text-[13px] font-medium flex items-center gap-2 mf-island-in"
+          style={{ top: 'calc(134px + var(--wb-doc-tabs-offset, 0px))' }}
         >
           <span
             className="w-1.5 h-1.5 rounded-full shrink-0"
@@ -1128,7 +1133,8 @@ export const MindMapCanvas: React.FC = () => {
       {/* Marquee Selection Banner */}
       {!relationDraftFromId && marquee && (
         <div
-          className="wb-island pointer-events-none absolute top-[134px] left-1/2 -translate-x-1/2 z-30 px-3.5 py-1.5 rounded-full text-[13px] font-medium flex items-center gap-2 mf-island-in"
+          className="wb-island pointer-events-none absolute left-1/2 -translate-x-1/2 z-30 px-3.5 py-1.5 rounded-full text-[13px] font-medium flex items-center gap-2 mf-island-in"
+          style={{ top: 'calc(134px + var(--wb-doc-tabs-offset, 0px))' }}
         >
           <span
             className="w-1.5 h-1.5 rounded-full shrink-0"

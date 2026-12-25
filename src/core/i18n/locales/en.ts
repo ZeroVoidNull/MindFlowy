@@ -1828,5 +1828,20 @@ export const en: Record<TranslationKey, string> = {
   'export.scopeBranchTarget': 'Branch root: "{title}"',
   'export.scopeAllSheetsZip': 'All Sheets (.zip · {count})',
   'export.previewBatchZip': '[All Sheets Batch ZIP Preview]\nSheets: {count} (Format: {ext})\n- manifest.json\n{files}',
-  'export.zipFilterName': 'ZIP Archive (.zip)'
+  'export.zipFilterName': 'ZIP Archive (.zip)',
+
+  // Multi-Document Tabs
+  'docTabs.newTab': 'New Blank Tab',
+  'docTabs.closeTab': 'Close Tab',
+  'docTabs.closeOthers': 'Close Other Tabs',
+  'docTabs.closeRight': 'Close Tabs to the Right',
+  'docTabs.dragReorderHint': 'Click to switch, middle-click to close, drag to reorder',
+  'docTabs.tabBarAria': 'Open Document Tabs',
+  'shortcuts.switchDocTab': 'Previous / Next Document Tab',
+  'unsaved.actionCloseTab': 'Close Tab "{title}"',
+  'unsaved.actionCloseOtherTabs': 'Close Other Tabs',
+  'unsaved.actionCloseRightTabs': 'Close Tabs to the Right',
+  'unsaved.multiTabsHeading': '{count} open document tabs have unsaved changes.',
+  'unsaved.multiTabsCloseBody': 'Save all {count} modified documents before closing? Choosing "Discard & Close" will lose all unsaved changes.',
+  'unsaved.saveAllAndClose': 'Save All & Close'
 };

@@ -1828,5 +1828,20 @@ export const zhTW: Record<TranslationKey, string> = {
   'export.scopeBranchTarget': '分支根節點：「{title}」',
   'export.scopeAllSheetsZip': '全部畫布 (.zip · {count})',
   'export.previewBatchZip': '[全部畫布批次 ZIP 套件預覽]\n畫布數量：{count} 個（格式：{ext}）\n- manifest.json\n{files}',
-  'export.zipFilterName': 'ZIP 壓縮檔 (.zip)'
+  'export.zipFilterName': 'ZIP 壓縮檔 (.zip)',
+
+  // Multi-Document Tabs
+  'docTabs.newTab': '新增空白分頁',
+  'docTabs.closeTab': '關閉分頁',
+  'docTabs.closeOthers': '關閉其他分頁',
+  'docTabs.closeRight': '關閉右側分頁',
+  'docTabs.dragReorderHint': '點擊切換，中鍵關閉，拖曳調整順序',
+  'docTabs.tabBarAria': '已開啟的文件分頁列',
+  'shortcuts.switchDocTab': '切換上一個 / 下一個文件分頁',
+  'unsaved.actionCloseTab': '關閉分頁「{title}」',
+  'unsaved.actionCloseOtherTabs': '關閉其他分頁',
+  'unsaved.actionCloseRightTabs': '關閉右側分頁',
+  'unsaved.multiTabsHeading': '有 {count} 個文件分頁存在未儲存的變更。',
+  'unsaved.multiTabsCloseBody': '關閉前是否依序儲存這 {count} 個未儲存的文件？選擇「不儲存直接關閉」將遺失所有未儲存的變更。',
+  'unsaved.saveAllAndClose': '全部儲存並關閉'
 };

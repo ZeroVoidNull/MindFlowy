@@ -71,7 +71,7 @@ export const TitleBar: React.FC = () => {
   const saveWorkbook = useWorkbookStore((s) => s.saveWorkbook);
   const openWorkbookFromPicker = useWorkbookStore((s) => s.openWorkbookFromPicker);
   const openWorkspaceFile = useWorkbookStore((s) => s.openWorkspaceFile);
-  const loadWorkbook = useWorkbookStore((s) => s.loadWorkbook);
+  const openTabFromWorkbook = useWorkbookStore((s) => s.openTabFromWorkbook);
   const closeCurrentDocument = useWorkbookStore((s) => s.closeCurrentDocument);
 
   const recentFiles = useWorkspaceStore((s) => s.recentFiles);
@@ -358,13 +358,13 @@ export const TitleBar: React.FC = () => {
                 <button
                   onClick={() => {
                     setFileMenuOpen(false);
-                    requestWithDirtyGuard(dirty, t('unsaved.actionNewBlank'), () => {
-                      loadWorkbook(
-                        createEmptyWorkbook(t('defaults.centralTopic')),
-                        t('defaults.untitledMap')
-                      );
-                      closeAllModals();
-                    });
+                    openTabFromWorkbook(
+                      createEmptyWorkbook(t('defaults.centralTopic')),
+                      t('defaults.untitledMap'),
+                      undefined,
+                      { forceNew: true }
+                    );
+                    closeAllModals();
                   }}
                   className={menuItemClass}
                 >
@@ -403,8 +403,7 @@ export const TitleBar: React.FC = () => {
                 <button
                   onClick={() => {
                     setFileMenuOpen(false);
-                    requestWithDirtyGuard(dirty, t('unsaved.actionOpenLocal'), async () => {
-                      const ok = await openWorkbookFromPicker();
+                    void openWorkbookFromPicker().then((ok) => {
                       if (ok) closeAllModals();
                     });
                   }}
@@ -550,9 +549,7 @@ export const TitleBar: React.FC = () => {
                           key={rf}
                           onClick={() => {
                             setFileMenuOpen(false);
-                            requestWithDirtyGuard(dirty, t('unsaved.actionOpenFile', { name }), async () => {
-                              await openWorkspaceFile(rf);
-                            });
+                            void openWorkspaceFile(rf);
                           }}
                           className="wb-btn w-full px-2.5 py-1.5 rounded-ctl text-[12.5px] flex items-center gap-2 text-left truncate"
                           title={rf}

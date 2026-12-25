@@ -3,6 +3,7 @@ import type { LayoutResult } from '../core/model/types';
 import { computeHorizontalUiOffset, computeLayoutInsets } from '../core/ui/panelLayout';
 import { clampViewportPan } from '../core/viewport/wheelController';
 import { useUIStore } from '../store/useUIStore';
+import { useWorkbookStore } from '../store/useWorkbookStore';
 
 interface AnimTarget {
   panX: number;
@@ -85,10 +86,11 @@ export function useViewport(
     if (rect.width === 0 || rect.height === 0) return;
 
     const ui = useUIStore.getState();
-    const insets = computeLayoutInsets(ui, rect.width);
+    const documentTabBarVisible = !ui.zenMode && useWorkbookStore.getState().tabs.length >= 2;
+    const insets = computeLayoutInsets({ ...ui, documentTabBarVisible }, rect.width);
     const sideDeduction = insets.fitLeftDeduction + insets.fitRightDeduction;
     const availW = Math.max(240, rect.width - sideDeduction);
-    const availH = Math.max(200, rect.height - 186);
+    const availH = Math.max(200, rect.height - insets.fitTopDeduction);
     const { minX, minY, maxX, maxY } = layout.bounds;
     const bw = Math.max(80, maxX - minX);
     const bh = Math.max(60, maxY - minY);
@@ -126,10 +128,11 @@ export function useViewport(
       const halfW = (node.width * vp.scale) / 2;
       const halfH = (node.height * vp.scale) / 2;
 
-      const insets = computeLayoutInsets(ui, rect.width);
+      const documentTabBarVisible = !ui.zenMode && useWorkbookStore.getState().tabs.length >= 2;
+      const insets = computeLayoutInsets({ ...ui, documentTabBarVisible }, rect.width);
       const safeLeft = insets.safeLeft + halfW;
       const safeRight = rect.width - insets.safeRight - halfW;
-      const safeTop = 134 + halfH;
+      const safeTop = insets.safeTop + halfH;
       const safeBottom = rect.height - 68 - halfH;
 
       let nextPanX = vp.panX;

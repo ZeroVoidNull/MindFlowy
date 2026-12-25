@@ -126,7 +126,6 @@ export const WorkspaceSidebar: React.FC = () => {
   const windowWidth = useWindowWidth();
   const openModal = useUIStore((s) => s.openModal);
   const openSettingsSection = useUIStore((s) => s.openSettingsSection);
-  const requestWithDirtyGuard = useUIStore((s) => s.requestWithDirtyGuard);
   const showToast = useUIStore((s) => s.showToast);
   const platformKind = useUIStore((s) => s.platformKind);
   const osPlatform = useUIStore((s) => s.osPlatform);
@@ -160,10 +159,10 @@ export const WorkspaceSidebar: React.FC = () => {
     storageConfig.rules.mindmaps.policy === 'sync';
 
   const workbook = useWorkbookStore((s) => s.workbook);
-  const dirty = useWorkbookStore((s) => s.dirty);
-  const loadWorkbook = useWorkbookStore((s) => s.loadWorkbook);
+  const openTabFromWorkbook = useWorkbookStore((s) => s.openTabFromWorkbook);
   const saveWorkbook = useWorkbookStore((s) => s.saveWorkbook);
   const openWorkspaceFile = useWorkbookStore((s) => s.openWorkspaceFile);
+  const syncRenamedDocumentPath = useWorkbookStore((s) => s.syncRenamedDocumentPath);
 
   const workspaceInfo = useWorkspaceStore((s) => s.workspaceInfo);
   const entries = useWorkspaceStore((s) => s.entries);
@@ -224,23 +223,18 @@ export const WorkspaceSidebar: React.FC = () => {
   const modSymbol = getModPrefix(osPlatform);
   const currentFilePath = workbook.filePath || '';
 
-  const handleOpenFile = (targetPath: string, displayName: string) => {
-    if (targetPath === currentFilePath) return;
-    requestWithDirtyGuard(dirty, t('unsaved.actionOpenFile', { name: displayName }), async () => {
-      await openWorkspaceFile(targetPath);
-    });
+  const handleOpenFile = (targetPath: string) => {
+    void openWorkspaceFile(targetPath);
   };
 
   const handleCreateNewFileInFolder = (folderRel: string) => {
     setActiveFolderRelPath(folderRel);
-    requestWithDirtyGuard(dirty, t('unsaved.actionNewBlank'), async () => {
-      const baseTitle = t('defaults.untitledMap');
-      const wb = createEmptyWorkbook(t('defaults.centralTopic'));
-      loadWorkbook(wb, baseTitle);
-      await saveWorkbook(false, {
-        silent: false,
-        targetFolderRelPath: folderRel
-      });
+    const baseTitle = t('defaults.untitledMap');
+    const wb = createEmptyWorkbook(t('defaults.centralTopic'));
+    openTabFromWorkbook(wb, baseTitle, undefined, { forceNew: true });
+    void saveWorkbook(false, {
+      silent: false,
+      targetFolderRelPath: folderRel
     });
   };
 
@@ -268,15 +262,10 @@ export const WorkspaceSidebar: React.FC = () => {
     const res = await renameEntry(entry.path, clean);
     if (res) {
       showToast(t('toasts.renamedTo', { name: res.newName }));
-      // If the currently open workbook is this file, update its filePath & docTitle
-      if (
-        currentFilePath === entry.path ||
-        currentFilePath === entry.relPath
-      ) {
-        useWorkbookStore.setState((s) => ({
-          docTitle: res.newName.replace(/\.[^.]+$/, ''),
-          workbook: { ...s.workbook, filePath: res.newPath }
-        }));
+      const nextTitle = entry.kind === 'file' ? res.newName.replace(/\.[^.]+$/, '') : undefined;
+      syncRenamedDocumentPath(entry.path, res.newPath, nextTitle);
+      if (entry.relPath && entry.relPath !== entry.path) {
+        syncRenamedDocumentPath(entry.relPath, res.newPath, nextTitle);
       }
     }
   };
@@ -327,29 +316,10 @@ export const WorkspaceSidebar: React.FC = () => {
       toggleFolderExpanded(normTarget);
     }
 
-    // Keep open document filePath in sync when the open file or its ancestor folder moved
-    if (source.kind === 'file') {
-      if (currentFilePath === source.path || currentFilePath === source.relPath) {
-        useWorkbookStore.setState((s) => ({
-          workbook: { ...s.workbook, filePath: res.newPath }
-        }));
-      }
-    } else {
-      const normalizedCur = currentFilePath.replace(/\\/g, '/');
-      const normalizedOldPath = source.path.replace(/\\/g, '/');
-      const normalizedOldRel = source.relPath.replace(/\\/g, '/');
-      const normalizedNewPath = res.newPath.replace(/\\/g, '/');
-      if (normalizedCur.startsWith(`${normalizedOldPath}/`)) {
-        const suffix = normalizedCur.slice(normalizedOldPath.length);
-        useWorkbookStore.setState((s) => ({
-          workbook: { ...s.workbook, filePath: `${normalizedNewPath}${suffix}` }
-        }));
-      } else if (normalizedCur.startsWith(`${normalizedOldRel}/`)) {
-        const suffix = normalizedCur.slice(normalizedOldRel.length);
-        useWorkbookStore.setState((s) => ({
-          workbook: { ...s.workbook, filePath: `${normalizedNewPath}${suffix}` }
-        }));
-      }
+    // Keep open document tab paths in sync when an open file or its ancestor folder moved
+    syncRenamedDocumentPath(source.path, res.newPath);
+    if (source.relPath && source.relPath !== source.path) {
+      syncRenamedDocumentPath(source.relPath, res.newPath);
     }
   };
 
@@ -435,7 +405,7 @@ export const WorkspaceSidebar: React.FC = () => {
               );
               toggleFolderExpanded(entry.relPath);
             } else {
-              handleOpenFile(entry.path, entry.name);
+              handleOpenFile(entry.path);
             }
           }}
         >
@@ -726,8 +696,11 @@ export const WorkspaceSidebar: React.FC = () => {
   return (
     <aside
       id="workspace-sidebar"
-      className="absolute top-[60px] left-[8px] bottom-[8px] z-20 wb-glass-drawer rounded-panel flex flex-col overflow-hidden mf-animate-in"
-      style={{ width: `${effectiveWidth}px` }}
+      className="absolute left-[8px] bottom-[8px] z-20 wb-glass-drawer rounded-panel flex flex-col overflow-hidden mf-animate-in transition-[top] duration-150"
+      style={{
+        width: `${effectiveWidth}px`,
+        top: 'calc(60px + var(--wb-doc-tabs-offset, 0px))'
+      }}
     >
       <ResizeHandle
         panel="workspaceSidebar"
@@ -1001,7 +974,7 @@ export const WorkspaceSidebar: React.FC = () => {
               return (
                 <div
                   key={`fav-${fav.path}`}
-                  onClick={() => handleOpenFile(fav.path, fav.name)}
+                  onClick={() => handleOpenFile(fav.path)}
                   className="group wb-row flex items-center justify-between gap-2 px-2.5 py-2 rounded-ctl text-[13.5px] cursor-pointer"
                   style={{
                     background: active ? 'var(--wb-accent-soft)' : undefined,
@@ -1160,7 +1133,7 @@ export const WorkspaceSidebar: React.FC = () => {
                 return (
                   <div
                     key={`rec-${rf}`}
-                    onClick={() => handleOpenFile(rf, fileName)}
+                    onClick={() => handleOpenFile(rf)}
                     className="wb-btn group w-full px-2.5 py-2 rounded-ctl text-left text-[13.5px] flex items-center justify-between gap-2 cursor-pointer"
                     style={{
                       color: active ? 'var(--wb-accent)' : 'var(--wb-text-secondary)'

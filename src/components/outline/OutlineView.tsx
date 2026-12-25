@@ -709,12 +709,13 @@ export const OutlineView: React.FC<OutlineViewProps> = ({
     return (
       <section
         data-outline-section="true"
-        className={`h-full w-full flex flex-col pt-[58px] overflow-hidden border-r ${
+        className={`h-full w-full flex flex-col overflow-hidden border-r ${
           hasLeftBorder ? 'border-l' : ''
         }`}
         style={{
           backgroundColor: 'var(--wb-surface)',
-          borderColor: 'var(--wb-border)'
+          borderColor: 'var(--wb-border)',
+          paddingTop: 'calc(58px + var(--wb-doc-tabs-offset, 0px))'
         }}
       >
         <div
@@ -798,9 +799,10 @@ export const OutlineView: React.FC<OutlineViewProps> = ({
   return (
     <section
       data-outline-section="true"
-      className="absolute inset-0 overflow-y-auto pt-[68px] pb-10 transition-[padding] duration-200 ease-[var(--ease-out)]"
+      className="absolute inset-0 overflow-y-auto pb-10 transition-[padding] duration-200 ease-[var(--ease-out)]"
       style={{
         backgroundColor: 'var(--wb-canvas)',
+        paddingTop: 'calc(68px + var(--wb-doc-tabs-offset, 0px))',
         paddingLeft: `${insets.outlinePaddingLeft}px`,
         paddingRight: `${insets.outlinePaddingRight}px`
       }}

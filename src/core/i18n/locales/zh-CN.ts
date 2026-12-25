@@ -1829,7 +1829,22 @@ export const zhCN = {
   'export.scopeBranchTarget': '分支根节点：「{title}」',
   'export.scopeAllSheetsZip': '全部画布 (.zip · {count})',
   'export.previewBatchZip': '[全部画布批量 ZIP 包预览]\n画布数量：{count} 个（格式：{ext}）\n- manifest.json\n{files}',
-  'export.zipFilterName': 'ZIP 压缩包 (.zip)'
+  'export.zipFilterName': 'ZIP 压缩包 (.zip)',
+
+  // Multi-Document Tabs
+  'docTabs.newTab': '新建空白标签页',
+  'docTabs.closeTab': '关闭标签页',
+  'docTabs.closeOthers': '关闭其他标签页',
+  'docTabs.closeRight': '关闭右侧标签页',
+  'docTabs.dragReorderHint': '点击切换，中键关闭，拖拽调整顺序',
+  'docTabs.tabBarAria': '打开的文档标签栏',
+  'shortcuts.switchDocTab': '切换上一个 / 下一个文档标签',
+  'unsaved.actionCloseTab': '关闭标签页「{title}」',
+  'unsaved.actionCloseOtherTabs': '关闭其他标签页',
+  'unsaved.actionCloseRightTabs': '关闭右侧标签页',
+  'unsaved.multiTabsHeading': '有 {count} 个文档标签存在未保存的更改。',
+  'unsaved.multiTabsCloseBody': '关闭前是否依次保存这 {count} 个未保存的文档？选择“不保存直接关闭”将丢失所有未保存的修改。',
+  'unsaved.saveAllAndClose': '全部保存并关闭'
 } as const;
 
 export type TranslationKey = keyof typeof zhCN;

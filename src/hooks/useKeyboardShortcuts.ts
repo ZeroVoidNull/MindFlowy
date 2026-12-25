@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { t } from '../core/i18n';
+import { getAdjacentDocumentTabId } from '../core/model/documentTabs';
 import { createEmptyWorkbook } from '../core/model/factory';
 import { findNearestNodeInDirection } from '../core/model/treeUtils';
 import type { LayoutResult } from '../core/model/types';
@@ -276,6 +277,28 @@ export function useGlobalKeyboardShortcuts(): void {
         return;
       }
 
+      if (
+        e.shiftKey &&
+        (matchesShortcutKey(e, '[', 'BracketLeft') || e.key === '{')
+      ) {
+        if (wb.tabs.length >= 2) {
+          e.preventDefault();
+          const prevId = getAdjacentDocumentTabId(wb.tabs, wb.activeTabId, -1);
+          if (prevId) wb.switchDocumentTab(prevId);
+        }
+        return;
+      }
+      if (
+        e.shiftKey &&
+        (matchesShortcutKey(e, ']', 'BracketRight') || e.key === '}')
+      ) {
+        if (wb.tabs.length >= 2) {
+          e.preventDefault();
+          const nextId = getAdjacentDocumentTabId(wb.tabs, wb.activeTabId, 1);
+          if (nextId) wb.switchDocumentTab(nextId);
+        }
+        return;
+      }
       if (matchesShortcutKey(e, 's', 'KeyS')) {
         if (!wb.hasOpenDocument) return;
         e.preventDefault();
@@ -302,8 +325,7 @@ export function useGlobalKeyboardShortcuts(): void {
       }
       if (matchesShortcutKey(e, 'o', 'KeyO') && !e.shiftKey) {
         e.preventDefault();
-        ui.requestWithDirtyGuard(wb.dirty, t('unsaved.actionOpenPicker'), async () => {
-          const ok = await wb.openWorkbookFromPicker();
+        void wb.openWorkbookFromPicker().then((ok) => {
           if (ok) ui.closeAllModals();
         });
         return;
@@ -335,13 +357,13 @@ export function useGlobalKeyboardShortcuts(): void {
       }
       if (matchesShortcutKey(e, 'n', 'KeyN') && !e.shiftKey) {
         e.preventDefault();
-        ui.requestWithDirtyGuard(wb.dirty, t('unsaved.actionNewBlank'), () => {
-          wb.loadWorkbook(
-            createEmptyWorkbook(t('defaults.centralTopic')),
-            t('defaults.untitledMap')
-          );
-          ui.closeAllModals();
-        });
+        wb.openTabFromWorkbook(
+          createEmptyWorkbook(t('defaults.centralTopic')),
+          t('defaults.untitledMap'),
+          undefined,
+          { forceNew: true }
+        );
+        ui.closeAllModals();
         return;
       }
       if (matchesShortcutKey(e, 'e', 'KeyE') && !e.shiftKey) {

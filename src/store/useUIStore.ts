@@ -234,6 +234,9 @@ interface UIState {
     onProceed: () => void | Promise<void>;
     variant?: 'default' | 'close';
     onCancel?: () => void;
+    docTitle?: string;
+    dirtyCount?: number;
+    onSave?: () => Promise<boolean>;
   } | null;
   focusNodeRequest: { nodeId: string; seq: number } | null;
   toast: string | null;
@@ -326,7 +329,13 @@ interface UIState {
     isDirty: boolean,
     title: string,
     onProceed: () => void | Promise<void>,
-    options?: { variant?: 'default' | 'close'; onCancel?: () => void }
+    options?: {
+      variant?: 'default' | 'close';
+      onCancel?: () => void;
+      docTitle?: string;
+      dirtyCount?: number;
+      onSave?: () => Promise<boolean>;
+    }
   ) => void;
   clearPendingDirtyAction: (options?: { skipCancel?: boolean }) => void;
   requestFocusNode: (nodeId: string) => void;
@@ -1115,7 +1124,10 @@ export const useUIStore = create<UIState>((set, get) => ({
           title,
           onProceed,
           variant: options?.variant,
-          onCancel: options?.onCancel
+          onCancel: options?.onCancel,
+          docTitle: options?.docTitle,
+          dirtyCount: options?.dirtyCount,
+          onSave: options?.onSave
         },
         contextMenu: null
       };

@@ -120,7 +120,7 @@ export const QuickSwitcherModal: React.FC = () => {
   const selectedTopicIds = useWorkbookStore((s) => s.selectedTopicIds);
   const dirty = useWorkbookStore((s) => s.dirty);
   const copiedTopicStyle = useWorkbookStore((s) => s.copiedTopicStyle);
-  const loadWorkbook = useWorkbookStore((s) => s.loadWorkbook);
+  const openTabFromWorkbook = useWorkbookStore((s) => s.openTabFromWorkbook);
   const closeCurrentDocument = useWorkbookStore((s) => s.closeCurrentDocument);
   const openWorkspaceFile = useWorkbookStore((s) => s.openWorkspaceFile);
   const foldAll = useWorkbookStore((s) => s.foldAll);
@@ -538,9 +538,7 @@ export const QuickSwitcherModal: React.FC = () => {
           kind: 'file',
           isFavorite: isFav,
           onSelect: () => {
-            requestWithDirtyGuard(dirty, t('unsaved.actionOpenFile', { name: e.name }), async () => {
-              await openWorkspaceFile(e.path);
-            });
+            void openWorkspaceFile(e.path);
           }
         });
       }
@@ -555,9 +553,7 @@ export const QuickSwitcherModal: React.FC = () => {
           badge: t('quickSwitcher.recentBadge'),
           kind: 'recent',
           onSelect: () => {
-            requestWithDirtyGuard(dirty, t('unsaved.actionOpenFile', { name }), async () => {
-              await openWorkspaceFile(rf);
-            });
+            void openWorkspaceFile(rf);
           }
         });
       }
@@ -571,12 +567,10 @@ export const QuickSwitcherModal: React.FC = () => {
           badge: t('quickSwitcher.tplBadge', { badge: meta.badge }),
           kind: 'template',
           onSelect: () => {
-            requestWithDirtyGuard(dirty, t('unsaved.actionFromTemplate', { name: meta.name }), () => {
-              const wb = createWorkbookFromTemplate(tpl.id);
-              loadWorkbook(wb, meta.name);
-              closeAllModals();
-              showToast(t('toasts.createdFromTemplate', { name: meta.name }));
-            });
+            const wb = createWorkbookFromTemplate(tpl.id);
+            openTabFromWorkbook(wb, meta.name);
+            closeAllModals();
+            showToast(t('toasts.createdFromTemplate', { name: meta.name }));
           }
         });
       }
@@ -649,7 +643,7 @@ export const QuickSwitcherModal: React.FC = () => {
     foldAll,
     foldToLevel,
     hasOpenDocument,
-    loadWorkbook,
+    openTabFromWorkbook,
     locale,
     osPlatform,
     openModal,
