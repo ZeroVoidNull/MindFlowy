@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { useI18n } from '../../core/i18n';
 import { makeId } from '../../core/model/factory';
-import { findTopicBacklinks } from '../../core/model/numbering';
+import { collectTopicBacklinks, parseTopicLinkRef } from '../../core/model/backlinks';
 import { findTopicWithParent, walkTopics } from '../../core/model/treeUtils';
 import { computeLayoutInsets } from '../../core/ui/panelLayout';
 import { useWindowWidth } from '../../hooks/useWindowWidth';
@@ -86,8 +86,8 @@ export const LinkPopover: React.FC = () => {
   }, [workbook.sheets, topicId, topicQuery]);
 
   const backlinks = useMemo(
-    () => (topicId ? findTopicBacklinks(workbook, topicId) : []),
-    [workbook, topicId]
+    () => (topicId ? collectTopicBacklinks(workbook, topicId, sheet.id) : []),
+    [workbook, topicId, sheet.id]
   );
 
   if (!topicId || !found) return null;
@@ -151,11 +151,13 @@ export const LinkPopover: React.FC = () => {
   );
 
   const attachments = found.topic.attachments || [];
-  const currentLinkedTopic = found.topic.topicLinkId
+  const parsedTopicLink = parseTopicLinkRef(found.topic.topicLinkId);
+  const currentLinkedTopic = parsedTopicLink
     ? allTopics.find(
         (x) =>
-          `${x.sheetId}#${x.topicId}` === found.topic.topicLinkId ||
-          x.topicId === found.topic.topicLinkId
+          (parsedTopicLink.sheetId
+            ? x.sheetId === parsedTopicLink.sheetId && x.topicId === parsedTopicLink.topicId
+            : false) || x.topicId === parsedTopicLink.topicId
       )
     : null;
 
@@ -193,7 +195,14 @@ export const LinkPopover: React.FC = () => {
         {(
           [
             { id: 'url', icon: <ExternalLink size={12.5} />, label: t('linkPopover.tabUrl') },
-            { id: 'topic', icon: <GitFork size={12.5} />, label: t('linkPopover.tabTopic') },
+            {
+              id: 'topic',
+              icon: <GitFork size={12.5} />,
+              label:
+                backlinks.length > 0
+                  ? `${t('linkPopover.tabTopic')} (${backlinks.length})`
+                  : t('linkPopover.tabTopic')
+            },
             {
               id: 'attachment',
               icon: <Paperclip size={12.5} />,
@@ -374,20 +383,28 @@ export const LinkPopover: React.FC = () => {
                 {t('linkPopover.backlinks', { count: backlinks.length })}
               </div>
               <div className="max-h-24 overflow-y-auto space-y-0.5">
-                {backlinks.map((bl) => (
-                  <button
-                    key={`${bl.sheetId}-${bl.topicId}`}
-                    type="button"
-                    onClick={() => {
-                      navigateToTopicLink(`${bl.sheetId}#${bl.topicId}`);
-                      setTopicId(null);
-                    }}
-                    className="wb-btn w-full px-2 py-1 rounded-ctl text-left text-[11.5px] flex items-center justify-between gap-2"
-                  >
-                    <span className="truncate">← {bl.topicTitle}</span>
-                    <span className="text-[10px] opacity-60 shrink-0">{bl.sheetTitle}</span>
-                  </button>
-                ))}
+                {backlinks.map((bl) => {
+                  const pathInfo =
+                    bl.breadcrumb.length > 0
+                      ? `${bl.sourceSheetTitle} › ${bl.breadcrumb.join(' › ')}`
+                      : bl.sourceSheetTitle;
+                  return (
+                    <button
+                      key={`${bl.sourceSheetId}-${bl.sourceTopicId}`}
+                      type="button"
+                      onClick={() => {
+                        navigateToTopicLink(`${bl.sourceSheetId}#${bl.sourceTopicId}`);
+                        setTopicId(null);
+                      }}
+                      className="wb-btn w-full px-2 py-1 rounded-ctl text-left text-[11.5px] flex items-center justify-between gap-2"
+                    >
+                      <span className="truncate">← {bl.sourceTitle}</span>
+                      <span className="text-[10px] opacity-60 truncate max-w-[130px] shrink-0">
+                        {pathInfo}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}

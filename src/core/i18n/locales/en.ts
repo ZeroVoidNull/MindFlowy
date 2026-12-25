@@ -1843,5 +1843,17 @@ export const en: Record<TranslationKey, string> = {
   'unsaved.actionCloseRightTabs': 'Close Tabs to the Right',
   'unsaved.multiTabsHeading': '{count} open document tabs have unsaved changes.',
   'unsaved.multiTabsCloseBody': 'Save all {count} modified documents before closing? Choosing "Discard & Close" will lose all unsaved changes.',
-  'unsaved.saveAllAndClose': 'Save All & Close'
+  'unsaved.saveAllAndClose': 'Save All & Close',
+
+  // Workspace Full-Text Search & Backlinks
+  'palette.tabContent': 'Full-Text',
+  'quickSwitcher.indexingContent': 'Indexing workspace content…',
+  'quickSwitcher.contentPrompt': 'Type keywords to search topic titles, labels, callouts & notes ({count} docs indexed)',
+  'quickSwitcher.contentEmpty': 'No matching topic content found across workspace',
+  'quickSwitcher.matchTitle': 'Title',
+  'quickSwitcher.matchLabel': 'Label',
+  'quickSwitcher.matchCallout': 'Callout',
+  'quickSwitcher.matchNotes': 'Notes',
+  'styleTab.backlinksSection': 'Backlinks ({count})',
+  'styleTab.backlinksJumpHint': 'Click to jump to referencing topic'
 };

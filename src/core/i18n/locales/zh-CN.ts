@@ -1844,7 +1844,19 @@ export const zhCN = {
   'unsaved.actionCloseRightTabs': '关闭右侧标签页',
   'unsaved.multiTabsHeading': '有 {count} 个文档标签存在未保存的更改。',
   'unsaved.multiTabsCloseBody': '关闭前是否依次保存这 {count} 个未保存的文档？选择“不保存直接关闭”将丢失所有未保存的修改。',
-  'unsaved.saveAllAndClose': '全部保存并关闭'
+  'unsaved.saveAllAndClose': '全部保存并关闭',
+
+  // Workspace Full-Text Search & Backlinks
+  'palette.tabContent': '全文内容',
+  'quickSwitcher.indexingContent': '正在索引工作区全文…',
+  'quickSwitcher.contentPrompt': '输入关键词搜索跨文档主题标题、标签、标注与备注（已索引 {count} 篇文档）',
+  'quickSwitcher.contentEmpty': '未在工作区文档内容中找到匹配主题',
+  'quickSwitcher.matchTitle': '标题',
+  'quickSwitcher.matchLabel': '标签',
+  'quickSwitcher.matchCallout': '标注',
+  'quickSwitcher.matchNotes': '备注',
+  'styleTab.backlinksSection': '反向链接 ({count})',
+  'styleTab.backlinksJumpHint': '点击跳转至引用来源主题'
 } as const;
 
 export type TranslationKey = keyof typeof zhCN;

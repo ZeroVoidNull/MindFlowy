@@ -1843,5 +1843,17 @@ export const zhTW: Record<TranslationKey, string> = {
   'unsaved.actionCloseRightTabs': '關閉右側分頁',
   'unsaved.multiTabsHeading': '有 {count} 個文件分頁存在未儲存的變更。',
   'unsaved.multiTabsCloseBody': '關閉前是否依序儲存這 {count} 個未儲存的文件？選擇「不儲存直接關閉」將遺失所有未儲存的變更。',
-  'unsaved.saveAllAndClose': '全部儲存並關閉'
+  'unsaved.saveAllAndClose': '全部儲存並關閉',
+
+  // Workspace Full-Text Search & Backlinks
+  'palette.tabContent': '全文內容',
+  'quickSwitcher.indexingContent': '正在索引工作區全文…',
+  'quickSwitcher.contentPrompt': '輸入關鍵字搜尋跨文件主題標題、標籤、標註與備註（已索引 {count} 份文件）',
+  'quickSwitcher.contentEmpty': '未在工作區文件內容中找到符合的主題',
+  'quickSwitcher.matchTitle': '標題',
+  'quickSwitcher.matchLabel': '標籤',
+  'quickSwitcher.matchCallout': '標註',
+  'quickSwitcher.matchNotes': '備註',
+  'styleTab.backlinksSection': '反向連結 ({count})',
+  'styleTab.backlinksJumpHint': '點擊跳轉至引用來源主題'
 };

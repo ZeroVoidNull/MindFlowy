@@ -1843,5 +1843,17 @@ export const ja: Record<TranslationKey, string> = {
   'unsaved.actionCloseRightTabs': '右側のタブを閉じる',
   'unsaved.multiTabsHeading': '{count} 件のドキュメントタブに未保存の変更があります。',
   'unsaved.multiTabsCloseBody': '閉じる前に {count} 件の未保存ドキュメントを順番に保存しますか？「保存せず閉じる」を選ぶと未保存の変更はすべて失われます。',
-  'unsaved.saveAllAndClose': 'すべて保存して閉じる'
+  'unsaved.saveAllAndClose': 'すべて保存して閉じる',
+
+  // Workspace Full-Text Search & Backlinks
+  'palette.tabContent': '全文検索',
+  'quickSwitcher.indexingContent': 'ワークスペースの全文をインデックス中…',
+  'quickSwitcher.contentPrompt': 'キーワードを入力してトピック・ラベル・吹き出し・メモを横断検索（{count} 件をインデックス済み）',
+  'quickSwitcher.contentEmpty': 'ワークスペース内のコンテンツに一致するトピックが見つかりません',
+  'quickSwitcher.matchTitle': 'タイトル',
+  'quickSwitcher.matchLabel': 'ラベル',
+  'quickSwitcher.matchCallout': '吹き出し',
+  'quickSwitcher.matchNotes': 'メモ',
+  'styleTab.backlinksSection': 'バックリンク ({count})',
+  'styleTab.backlinksJumpHint': 'クリックして参照元トピックへ移動'
 };
