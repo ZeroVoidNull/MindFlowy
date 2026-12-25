@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { MindMapCanvas } from './components/canvas/MindMapCanvas';
+import { DocumentTabBar } from './components/layout/DocumentTabBar';
 import { EmptyDocumentState } from './components/layout/EmptyDocumentState';
 import { ErrorBoundary } from './components/layout/ErrorBoundary';
 import { LiveSyncBanner } from './components/layout/LiveSyncBanner';
@@ -50,7 +51,7 @@ import {
   parseWebQueryOpenParams,
   parseWebSsoTicket
 } from './core/sync/deepLink';
-import { computeSplitLayoutGeometry } from './core/ui/panelLayout';
+import { computeSplitLayoutGeometry, computeTopChromeOffset } from './core/ui/panelLayout';
 import type { RemoteSyncEvent } from './platform/remoteServerClient';
 import { useGlobalKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { useWindowWidth } from './hooks/useWindowWidth';
@@ -94,11 +95,13 @@ export const App: React.FC = () => {
   const openModalWindows = useUIStore((s) => s.openModalWindows);
   const platformKind = useUIStore((s) => s.platformKind);
   const accountFeaturesEnabled = useUIStore((s) => s.accountFeaturesEnabled);
+  const tabs = useWorkbookStore((s) => s.tabs);
   const docTitle = useWorkbookStore((s) => s.docTitle);
   const hasOpenDocument = useWorkbookStore((s) => s.hasOpenDocument);
   const dirty = useWorkbookStore((s) => s.dirty);
   const workbookFilePath = useWorkbookStore((s) => s.workbook.filePath);
   const docOrigin = useWorkbookStore((s) => s.docOrigin);
+  const docTabBarOffset = computeTopChromeOffset(tabs.length >= 2, zenMode);
   const connectionStatus = useRemoteServerStore((s) => s.connectionStatus);
   const activeServerId = useRemoteServerStore((s) => s.activeServerId);
   const appRef = useRef<HTMLDivElement | null>(null);
@@ -271,7 +274,7 @@ export const App: React.FC = () => {
 
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       if (window.electronAPI) return; // Handled by Electron app:before-close + in-app UnsavedGuardModal
-      if (useWorkbookStore.getState().dirty) {
+      if (useWorkbookStore.getState().hasAnyDirtyTabs()) {
         e.preventDefault();
         e.returnValue = '';
       }
@@ -469,54 +472,44 @@ export const App: React.FC = () => {
 
                   switch (action.type) {
                     case 'doc:open-workspace-file':
-                      ui.requestWithDirtyGuard(
-                        wb.dirty,
-                        t('unsaved.actionOpenFile', { name: action.name }),
-                        async () => {
-                          await useWorkbookStore.getState().openWorkspaceFile(action.targetPath);
+                      void useWorkbookStore
+                        .getState()
+                        .openWorkspaceFile(action.targetPath)
+                        .then(() => {
                           if (action.closeHome) void api.closeModalWindow?.('home');
-                        }
-                      );
+                        });
                       break;
-                    case 'doc:create-structure':
-                      ui.requestWithDirtyGuard(
-                        wb.dirty,
-                        t('unsaved.actionCreateStructure', { name: action.label }),
-                        () => {
-                          const newWb = createEmptyWorkbook(t('defaults.centralTopic'));
-                          newWb.sheets[0] = createDefaultSheet(action.label, action.structure);
-                          useWorkbookStore
-                            .getState()
-                            .loadWorkbook(newWb, t('home.untitledStructure', { label: action.label }));
-                          ui.closeAllModals();
-                          ui.showToast(t('toasts.createdQuickStructure', { name: action.label }));
-                          if (action.closeHome) void api.closeModalWindow?.('home');
-                        }
-                      );
+                    case 'doc:create-structure': {
+                      const newWb = createEmptyWorkbook(t('defaults.centralTopic'));
+                      newWb.sheets[0] = createDefaultSheet(action.label, action.structure);
+                      useWorkbookStore
+                        .getState()
+                        .openTabFromWorkbook(newWb, t('home.untitledStructure', { label: action.label }));
+                      ui.closeAllModals();
+                      ui.showToast(t('toasts.createdQuickStructure', { name: action.label }));
+                      if (action.closeHome) void api.closeModalWindow?.('home');
                       break;
-                    case 'doc:create-template':
-                      ui.requestWithDirtyGuard(
-                        wb.dirty,
-                        t('unsaved.actionFromTemplate', { name: action.templateName }),
-                        () => {
-                          const newWb = createWorkbookFromTemplate(action.templateId);
-                          useWorkbookStore.getState().loadWorkbook(newWb, action.templateName);
-                          ui.closeAllModals();
-                          ui.showToast(
-                            t('toasts.createdFromTemplate', { name: action.templateName })
-                          );
-                          if (action.closeHome) void api.closeModalWindow?.('home');
-                        }
+                    }
+                    case 'doc:create-template': {
+                      const newWb = createWorkbookFromTemplate(action.templateId);
+                      useWorkbookStore.getState().openTabFromWorkbook(newWb, action.templateName);
+                      ui.closeAllModals();
+                      ui.showToast(
+                        t('toasts.createdFromTemplate', { name: action.templateName })
                       );
+                      if (action.closeHome) void api.closeModalWindow?.('home');
                       break;
+                    }
                     case 'doc:open-picker':
-                      ui.requestWithDirtyGuard(wb.dirty, t('unsaved.actionOpenPicker'), async () => {
-                        const ok = await useWorkbookStore.getState().openWorkbookFromPicker();
-                        if (ok) {
-                          ui.closeAllModals();
-                          if (action.closeHome) void api.closeModalWindow?.('home');
-                        }
-                      });
+                      void useWorkbookStore
+                        .getState()
+                        .openWorkbookFromPicker()
+                        .then((ok) => {
+                          if (ok) {
+                            ui.closeAllModals();
+                            if (action.closeHome) void api.closeModalWindow?.('home');
+                          }
+                        });
                       break;
                     case 'marker:apply-to-selected':
                       void useMarkerStore
@@ -543,7 +536,7 @@ export const App: React.FC = () => {
             : []),
           api.onBeforeClose(() => {
             const wb = useWorkbookStore.getState();
-            if (!wb.dirty) {
+            if (!wb.hasAnyDirtyTabs()) {
               void api.forceClose();
               return;
             }
@@ -555,6 +548,8 @@ export const App: React.FC = () => {
             if (ui.activeModal === 'unsavedGuard' && ui.pendingDirtyAction?.variant === 'close') {
               return;
             }
+            const dirtyTabs = wb.getDirtyTabs();
+            const dirtyTabIds = dirtyTabs.map((tab) => tab.tabId);
             ui.requestWithDirtyGuard(
               true,
               t('unsaved.actionCloseApp'),
@@ -563,6 +558,12 @@ export const App: React.FC = () => {
               },
               {
                 variant: 'close',
+                docTitle: dirtyTabs.length === 1 ? dirtyTabs[0].docTitle : undefined,
+                dirtyCount: Math.max(1, dirtyTabs.length),
+                onSave: () =>
+                  dirtyTabIds.length > 0
+                    ? useWorkbookStore.getState().saveDocumentTabs(dirtyTabIds)
+                    : useWorkbookStore.getState().saveWorkbook(false),
                 onCancel: () => {
                   void api.cancelClose?.();
                 }
@@ -571,17 +572,15 @@ export const App: React.FC = () => {
           }),
           api.onOpenFile((filePath) => {
             openedFromExternal = true;
-            const wb = useWorkbookStore.getState();
-            const ui = useUIStore.getState();
             const name = filePath.split(/[/\\]/).pop() || 'document.mm';
-            ui.requestWithDirtyGuard(wb.dirty, t('unsaved.actionOpenFile', { name }), async () => {
+            void (async () => {
               const res = await api.readFile(filePath);
               await useWorkbookStore
                 .getState()
                 .openWorkbookFromBytes(res.data, name, res.filePath);
               await api.addRecentFile(res.filePath);
               void useWorkspaceStore.getState().refreshWorkspace();
-            });
+            })();
           }),
           api.onMenuAction((action) => {
             const wb = useWorkbookStore.getState();
@@ -606,20 +605,19 @@ export const App: React.FC = () => {
                 ui.openModal('versionHistory');
                 break;
               case 'file:new':
-                ui.requestWithDirtyGuard(wb.dirty, t('unsaved.actionNewBlank'), () => {
-                  wb.loadWorkbook(
-                    createEmptyWorkbook(t('defaults.centralTopic')),
-                    t('defaults.untitledMap')
-                  );
-                  ui.closeAllModals();
-                });
+                wb.openTabFromWorkbook(
+                  createEmptyWorkbook(t('defaults.centralTopic')),
+                  t('defaults.untitledMap'),
+                  undefined,
+                  { forceNew: true }
+                );
+                ui.closeAllModals();
                 break;
               case 'file:templates':
                 ui.openModal('templates');
                 break;
               case 'file:open':
-                ui.requestWithDirtyGuard(wb.dirty, t('unsaved.actionOpenPicker'), async () => {
-                  const ok = await wb.openWorkbookFromPicker();
+                void wb.openWorkbookFromPicker().then((ok) => {
                   if (ok) ui.closeAllModals();
                 });
                 break;
@@ -837,7 +835,13 @@ export const App: React.FC = () => {
         data-workbench={workbench}
         data-glass={glassStyle}
         className="h-screen w-screen overflow-hidden relative select-none"
-        style={{ background: 'var(--wb-bg)', color: 'var(--wb-text)' }}
+        style={
+          {
+            background: 'var(--wb-bg)',
+            color: 'var(--wb-text)',
+            '--wb-doc-tabs-offset': `${docTabBarOffset}px`
+          } as React.CSSProperties
+        }
       >
         <main className="absolute inset-0 overflow-hidden">
           {!zenMode && <WorkspaceSidebar />}
@@ -943,6 +947,7 @@ export const App: React.FC = () => {
         </main>
 
         {!zenMode && <TitleBar />}
+        {!zenMode && <DocumentTabBar />}
         <LiveSyncBanner />
         <ZenModeBar />
         <PitchOverlay />

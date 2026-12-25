@@ -12,6 +12,18 @@ import {
 } from '../core/layout/floatingAlign';
 import { diffWorkbooks, type WorkbookDiffSummary } from '../core/model/workbookDiff';
 import {
+  DEFAULT_TAB_VIEWPORT,
+  findMatchingTabId,
+  isReusableBlankTab,
+  normalizeTabFilePath,
+  reorderDocumentTabs,
+  resolveNextActiveTabIdAfterClose,
+  toDocumentTabMeta,
+  type DocumentTabMeta,
+  type DocumentTabOrigin,
+  type DocumentTabSnapshot
+} from '../core/model/documentTabs';
+import {
   cycleMarkerOnTopic,
   mergeMarkerGroups,
   toggleMarkerOnTopic
@@ -117,8 +129,79 @@ function clearUnsavedDraft(): void {
   }
 }
 
-const commandManager = new CommandManager<Workbook>(150);
+const tabCommandManagers = new Map<string, CommandManager<Workbook>>();
+const tabSnapshots = new Map<string, DocumentTabSnapshot>();
 const workbookListeners = new Map<'change' | 'selectionChange' | 'sheetChange', Set<() => void>>();
+
+function getTabCommandManager(tabId: string | null): CommandManager<Workbook> {
+  const key = tabId || '__default__';
+  let cm = tabCommandManagers.get(key);
+  if (!cm) {
+    cm = new CommandManager<Workbook>(150);
+    tabCommandManagers.set(key, cm);
+  }
+  return cm;
+}
+
+function deleteTabResources(tabId: string): void {
+  tabCommandManagers.delete(tabId);
+  tabSnapshots.delete(tabId);
+}
+
+function syncActiveTabMetaList(
+  tabs: DocumentTabMeta[],
+  activeTabId: string | null,
+  patch: Partial<Omit<DocumentTabMeta, 'tabId'>>
+): DocumentTabMeta[] {
+  if (!activeTabId) return tabs;
+  let changed = false;
+  const next = tabs.map((tab) => {
+    if (tab.tabId !== activeTabId) return tab;
+    changed = true;
+    return { ...tab, ...patch };
+  });
+  return changed ? next : tabs;
+}
+
+function captureActiveTabSnapshot(
+  s: WorkbookState,
+  opts?: { markViewportPreserved?: boolean }
+): DocumentTabMeta[] {
+  if (!s.hasOpenDocument || !s.activeTabId) return s.tabs;
+  const ui = useUIStore.getState();
+  const prev = tabSnapshots.get(s.activeTabId);
+  const snap: DocumentTabSnapshot = {
+    tabId: s.activeTabId,
+    workbook: s.workbook,
+    docTitle: s.docTitle,
+    dirty: s.dirty,
+    lastSavedAt: s.lastSavedAt,
+    docOrigin: s.docOrigin,
+    selectedTopicIds: [...s.selectedTopicIds],
+    viewport: { ...ui.viewport },
+    drillRootTopicId: ui.drillRootTopicId,
+    viewportPreserved: opts?.markViewportPreserved ? true : (prev?.viewportPreserved ?? false)
+  };
+  tabSnapshots.set(s.activeTabId, snap);
+  return syncActiveTabMetaList(s.tabs, s.activeTabId, {
+    docTitle: snap.docTitle,
+    filePath: snap.workbook.filePath,
+    dirty: snap.dirty,
+    docOrigin: snap.docOrigin,
+    lastSavedAt: snap.lastSavedAt
+  });
+}
+
+function resetTransientOverlaysForTabSwitch(): void {
+  const ui = useUIStore.getState();
+  ui.setNotePopoverTopicId(null);
+  ui.setLinkPopoverTopicId(null);
+  ui.setCommentPopoverTopicId(null);
+  ui.setContextMenu(null);
+  ui.setRelationDraftFromId(null);
+  ui.setEditingBoundary(null);
+  ui.setEditingRelationshipId(null);
+}
 
 let draftSaveTimer: ReturnType<typeof setTimeout> | null = null;
 let autoFileSaveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -242,15 +325,7 @@ function applyTaskPatchToTopic(topic: Topic, patch: Partial<TopicTask> | null): 
   topic.task = next;
 }
 
-export interface DocOriginInfo {
-  scope: 'local' | 'remote';
-  serverId?: string;
-  serverName?: string;
-  spaceId?: string | null;
-  spaceName?: string;
-  readOnly?: boolean;
-  etag?: string;
-}
+export type DocOriginInfo = DocumentTabOrigin;
 
 export interface SyncConflictInfo {
   filePath: string;
@@ -267,6 +342,9 @@ export interface SyncConflictInfo {
 }
 
 interface WorkbookState {
+  tabs: DocumentTabMeta[];
+  activeTabId: string | null;
+  activeTabViewportPreserved: boolean;
   workbook: Workbook;
   docTitle: string;
   hasOpenDocument: boolean;
@@ -398,6 +476,21 @@ interface WorkbookState {
     >
   ) => void;
 
+  openTabFromWorkbook: (
+    wb: Workbook,
+    docTitle?: string,
+    origin?: DocOriginInfo,
+    opts?: { forceNew?: boolean; replaceActive?: boolean }
+  ) => string;
+  switchDocumentTab: (tabId: string) => boolean;
+  closeDocumentTab: (tabId: string) => void;
+  closeOtherDocumentTabs: (tabId: string) => void;
+  closeRightDocumentTabs: (tabId: string) => void;
+  reorderDocumentTab: (fromIndex: number, toIndex: number) => boolean;
+  hasAnyDirtyTabs: () => boolean;
+  getDirtyTabs: () => DocumentTabMeta[];
+  saveDocumentTabs: (tabIds: string[]) => Promise<boolean>;
+  syncRenamedDocumentPath: (oldPath: string, newPath: string, newTitle?: string) => void;
   loadWorkbook: (wb: Workbook, docTitle?: string, origin?: DocOriginInfo) => void;
   closeCurrentDocument: () => void;
   saveWorkbook: (
@@ -421,19 +514,34 @@ interface WorkbookState {
   openWorkspaceFile: (
     targetPath: string,
     spaceIdOverride?: string | null,
-    opts?: { silent?: boolean; forceLocal?: boolean }
+    opts?: { silent?: boolean; forceLocal?: boolean; reload?: boolean }
   ) => Promise<boolean>;
   openWorkbookFromBytes: (
     data: Uint8Array | string,
     fileName: string,
     filePath?: string,
     origin?: DocOriginInfo,
-    opts?: { silent?: boolean }
+    opts?: { silent?: boolean; reload?: boolean }
   ) => Promise<void>;
 }
 
 const initialWorkbook = createEmptyWorkbook(t('defaults.centralTopic'));
 const initialSheet = getActiveSheetFromWorkbook(initialWorkbook);
+const initialTabId = makeId('tab');
+const initialTabSnapshot: DocumentTabSnapshot = {
+  tabId: initialTabId,
+  workbook: initialWorkbook,
+  docTitle: t('defaults.untitledMap'),
+  dirty: false,
+  lastSavedAt: null,
+  docOrigin: { scope: 'local' },
+  selectedTopicIds: [initialSheet.rootTopic.id],
+  viewport: { ...DEFAULT_TAB_VIEWPORT },
+  drillRootTopicId: null,
+  viewportPreserved: false
+};
+tabSnapshots.set(initialTabId, initialTabSnapshot);
+getTabCommandManager(initialTabId);
 
 function scheduleDraftAndAutoSave(get: () => WorkbookState): void {
   if (draftSaveTimer) clearTimeout(draftSaveTimer);
@@ -480,6 +588,9 @@ function scheduleDraftAndAutoSave(get: () => WorkbookState): void {
 }
 
 export const useWorkbookStore = create<WorkbookState>((set, get) => ({
+  tabs: [toDocumentTabMeta(initialTabSnapshot)],
+  activeTabId: initialTabId,
+  activeTabViewportPreserved: false,
   workbook: initialWorkbook,
   docTitle: t('defaults.untitledMap'),
   hasOpenDocument: true,
@@ -499,26 +610,35 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
   copiedTopicStyle: null,
 
   setDocTitle: (docTitle) => {
-    set({ docTitle, dirty: true });
+    set((s) => ({
+      docTitle,
+      dirty: true,
+      tabs: syncActiveTabMetaList(s.tabs, s.activeTabId, { docTitle, dirty: true })
+    }));
     scheduleDraftAndAutoSave(get);
   },
 
   mutate: (reason, updater) => {
-    const cur = get().workbook;
-    const next = commandManager.execute(cur, reason, updater);
+    const s = get();
+    const cm = getTabCommandManager(s.activeTabId);
+    const cur = s.workbook;
+    const next = cm.execute(cur, reason, updater);
     if (next === cur) return;
-    set({
+    set((prev) => ({
       workbook: next,
       dirty: true,
-      canUndo: commandManager.canUndo(),
-      canRedo: commandManager.canRedo()
-    });
+      canUndo: cm.canUndo(),
+      canRedo: cm.canRedo(),
+      tabs: syncActiveTabMetaList(prev.tabs, prev.activeTabId, { dirty: true })
+    }));
     emitWorkbookEvent('change');
     scheduleDraftAndAutoSave(get);
   },
 
   undo: () => {
-    const res = commandManager.undo(get().workbook);
+    const curState = get();
+    const cm = getTabCommandManager(curState.activeTabId);
+    const res = cm.undo(curState.workbook);
     if (!res.reason) return;
     const sheet = getActiveSheetFromWorkbook(res.state);
     set((s) => {
@@ -528,10 +648,11 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
       return {
         workbook: res.state,
         dirty: true,
-        canUndo: commandManager.canUndo(),
-        canRedo: commandManager.canRedo(),
+        canUndo: cm.canUndo(),
+        canRedo: cm.canRedo(),
         selectedTopicIds: validIds.length > 0 ? validIds : [sheet.rootTopic.id],
-        editingTopicId: null
+        editingTopicId: null,
+        tabs: syncActiveTabMetaList(s.tabs, s.activeTabId, { dirty: true })
       };
     });
     emitWorkbookEvent('change');
@@ -539,15 +660,18 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
   },
 
   redo: () => {
-    const res = commandManager.redo(get().workbook);
+    const curState = get();
+    const cm = getTabCommandManager(curState.activeTabId);
+    const res = cm.redo(curState.workbook);
     if (!res.reason) return;
-    set({
+    set((s) => ({
       workbook: res.state,
       dirty: true,
-      canUndo: commandManager.canUndo(),
-      canRedo: commandManager.canRedo(),
-      editingTopicId: null
-    });
+      canUndo: cm.canUndo(),
+      canRedo: cm.canRedo(),
+      editingTopicId: null,
+      tabs: syncActiveTabMetaList(s.tabs, s.activeTabId, { dirty: true })
+    }));
     emitWorkbookEvent('change');
     scheduleDraftAndAutoSave(get);
   },
@@ -1909,8 +2033,7 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
     });
   },
 
-  loadWorkbook: (wb, docTitle, origin) => {
-    commandManager.clear();
+  openTabFromWorkbook: (wb, docTitle, origin, opts) => {
     const sheet = getActiveSheetFromWorkbook(wb);
     const derivedTitle =
       docTitle ||
@@ -1931,11 +2054,75 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
         ? { scope: 'remote' }
         : { scope: 'local' });
 
+    const cur = get();
+    const syncedTabs = captureActiveTabSnapshot(cur, { markViewportPreserved: true });
+
+    // Deduplicate already-open file by filePath + scope + spaceId unless forced/replacing
+    if (!opts?.forceNew && !opts?.replaceActive && wb.filePath && wb.filePath.trim()) {
+      const existingId = findMatchingTabId(syncedTabs, {
+        filePath: wb.filePath,
+        scope: resolvedOrigin.scope,
+        spaceId: resolvedOrigin.spaceId,
+        serverId: resolvedOrigin.serverId
+      });
+      if (existingId) {
+        if (existingId !== cur.activeTabId) {
+          get().switchDocumentTab(existingId);
+        }
+        return existingId;
+      }
+    }
+
+    const canReuseOnlyBlankTab =
+      !opts?.forceNew &&
+      cur.hasOpenDocument &&
+      syncedTabs.length === 1 &&
+      Boolean(cur.activeTabId) &&
+      (() => {
+        const cm = getTabCommandManager(cur.activeTabId);
+        return isReusableBlankTab(
+          { dirty: cur.dirty, filePath: cur.workbook.filePath },
+          cm.canUndo(),
+          cm.canRedo()
+        );
+      })();
+
+    const shouldReplaceActive =
+      Boolean(cur.hasOpenDocument && cur.activeTabId) &&
+      (Boolean(opts?.replaceActive) || canReuseOnlyBlankTab);
+
+    const targetTabId = shouldReplaceActive ? cur.activeTabId! : makeId('tab');
+    const cm = getTabCommandManager(targetTabId);
+    cm.clear();
+
+    const newSnapshot: DocumentTabSnapshot = {
+      tabId: targetTabId,
+      workbook: wb,
+      docTitle: derivedTitle,
+      dirty: false,
+      lastSavedAt: null,
+      docOrigin: resolvedOrigin,
+      selectedTopicIds: [sheet.rootTopic.id],
+      viewport: { ...DEFAULT_TAB_VIEWPORT },
+      drillRootTopicId: null,
+      viewportPreserved: false
+    };
+    tabSnapshots.set(targetTabId, newSnapshot);
+
+    const newMeta = toDocumentTabMeta(newSnapshot);
+    const nextTabs = shouldReplaceActive
+      ? syncedTabs.map((tab) => (tab.tabId === targetTabId ? newMeta : tab))
+      : [...syncedTabs, newMeta];
+
     set({
+      tabs: nextTabs,
+      activeTabId: targetTabId,
+      activeTabViewportPreserved: false,
       workbook: wb,
       docTitle: derivedTitle,
       hasOpenDocument: true,
       dirty: false,
+      lastSavedAt: null,
       docOrigin: resolvedOrigin,
       pendingConflict: null,
       canUndo: false,
@@ -1946,9 +2133,14 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
       selectedRelationshipId: null,
       editingTopicId: null
     });
-    useUIStore.getState().setDrillRootTopicId(null);
+
+    const ui = useUIStore.getState();
+    ui.setDrillRootTopicId(null);
+    ui.setViewport({ ...DEFAULT_TAB_VIEWPORT });
+    resetTransientOverlaysForTabSwitch();
     emitWorkbookEvent('change');
     emitWorkbookEvent('sheetChange');
+    emitWorkbookEvent('selectionChange');
     clearUnsavedDraft();
     if (wb.filePath && wb.filePath.trim()) {
       writeLastOpenedFile({
@@ -1959,19 +2151,353 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
         updatedAt: new Date().toISOString()
       });
     }
+    return targetTabId;
+  },
+
+  switchDocumentTab: (tabId) => {
+    const s = get();
+    if (!tabId) return false;
+    if (s.activeTabId === tabId && s.hasOpenDocument) return true;
+    const exists = s.tabs.some((tab) => tab.tabId === tabId);
+    const targetSnap = tabSnapshots.get(tabId);
+    if (!exists || !targetSnap) return false;
+
+    const syncedTabs = captureActiveTabSnapshot(s, { markViewportPreserved: true });
+    const targetCm = getTabCommandManager(tabId);
+    const targetSheet = getActiveSheetFromWorkbook(targetSnap.workbook);
+    const validSelectedIds = targetSnap.selectedTopicIds.filter((id) =>
+      Boolean(findTopicWithParent(targetSheet.rootTopic, id))
+    );
+
+    set({
+      tabs: syncedTabs,
+      activeTabId: tabId,
+      activeTabViewportPreserved: Boolean(targetSnap.viewportPreserved),
+      workbook: targetSnap.workbook,
+      docTitle: targetSnap.docTitle,
+      hasOpenDocument: true,
+      dirty: targetSnap.dirty,
+      lastSavedAt: targetSnap.lastSavedAt,
+      docOrigin: targetSnap.docOrigin,
+      pendingConflict: null,
+      canUndo: targetCm.canUndo(),
+      canRedo: targetCm.canRedo(),
+      selectedTopicIds:
+        validSelectedIds.length > 0 ? validSelectedIds : [targetSheet.rootTopic.id],
+      selectedBoundary: null,
+      selectedSummary: null,
+      selectedRelationshipId: null,
+      editingTopicId: null
+    });
+
+    const ui = useUIStore.getState();
+    ui.setViewport(targetSnap.viewport);
+    ui.setDrillRootTopicId(targetSnap.drillRootTopicId);
+    resetTransientOverlaysForTabSwitch();
+
+    if (targetSnap.workbook.filePath && targetSnap.workbook.filePath.trim()) {
+      writeLastOpenedFile({
+        filePath: targetSnap.workbook.filePath,
+        scope: targetSnap.docOrigin.scope,
+        serverId: targetSnap.docOrigin.serverId,
+        spaceId: targetSnap.docOrigin.spaceId ?? null,
+        updatedAt: new Date().toISOString()
+      });
+    }
+
+    emitWorkbookEvent('change');
+    emitWorkbookEvent('sheetChange');
+    emitWorkbookEvent('selectionChange');
+    return true;
+  },
+
+  closeDocumentTab: (tabId) => {
+    const s = get();
+    if (!s.tabs.some((tab) => tab.tabId === tabId)) return;
+
+    const syncedTabs =
+      tabId === s.activeTabId
+        ? s.tabs
+        : captureActiveTabSnapshot(s, { markViewportPreserved: false });
+    const nextActiveId = resolveNextActiveTabIdAfterClose(syncedTabs, tabId, s.activeTabId);
+    const remainingTabs = syncedTabs.filter((tab) => tab.tabId !== tabId);
+
+    deleteTabResources(tabId);
+
+    if (remainingTabs.length === 0 || !nextActiveId) {
+      if (autoFileSaveTimer) {
+        clearTimeout(autoFileSaveTimer);
+        autoFileSaveTimer = null;
+      }
+      clearUnsavedDraft();
+      writeLastOpenedFile(null);
+
+      const blankWb = createEmptyWorkbook(t('defaults.centralTopic'));
+      set({
+        tabs: [],
+        activeTabId: null,
+        activeTabViewportPreserved: false,
+        workbook: blankWb,
+        docTitle: t('defaults.untitledMap'),
+        hasOpenDocument: false,
+        dirty: false,
+        lastSavedAt: null,
+        docOrigin: { scope: 'local' },
+        pendingConflict: null,
+        canUndo: false,
+        canRedo: false,
+        selectedTopicIds: [],
+        selectedBoundary: null,
+        selectedSummary: null,
+        selectedRelationshipId: null,
+        editingTopicId: null
+      });
+
+      const ui = useUIStore.getState();
+      ui.setDrillRootTopicId(null);
+      ui.setViewport({ ...DEFAULT_TAB_VIEWPORT });
+      resetTransientOverlaysForTabSwitch();
+      ui.setSearchOpen(false);
+      ui.setFilterOpen(false);
+      ui.setZenMode(false);
+      if (ui.pitchModeOpen) {
+        ui.closePitchMode();
+      }
+
+      emitWorkbookEvent('change');
+      emitWorkbookEvent('sheetChange');
+      emitWorkbookEvent('selectionChange');
+      return;
+    }
+
+    if (tabId !== s.activeTabId) {
+      set({ tabs: remainingTabs });
+      return;
+    }
+
+    const nextSnap = tabSnapshots.get(nextActiveId);
+    if (!nextSnap) {
+      set({ tabs: remainingTabs, activeTabId: nextActiveId });
+      return;
+    }
+
+    const nextCm = getTabCommandManager(nextActiveId);
+    const nextSheet = getActiveSheetFromWorkbook(nextSnap.workbook);
+    const validSelectedIds = nextSnap.selectedTopicIds.filter((id) =>
+      Boolean(findTopicWithParent(nextSheet.rootTopic, id))
+    );
+
+    set({
+      tabs: remainingTabs,
+      activeTabId: nextActiveId,
+      activeTabViewportPreserved: Boolean(nextSnap.viewportPreserved),
+      workbook: nextSnap.workbook,
+      docTitle: nextSnap.docTitle,
+      hasOpenDocument: true,
+      dirty: nextSnap.dirty,
+      lastSavedAt: nextSnap.lastSavedAt,
+      docOrigin: nextSnap.docOrigin,
+      pendingConflict: null,
+      canUndo: nextCm.canUndo(),
+      canRedo: nextCm.canRedo(),
+      selectedTopicIds:
+        validSelectedIds.length > 0 ? validSelectedIds : [nextSheet.rootTopic.id],
+      selectedBoundary: null,
+      selectedSummary: null,
+      selectedRelationshipId: null,
+      editingTopicId: null
+    });
+
+    const ui = useUIStore.getState();
+    ui.setViewport(nextSnap.viewport);
+    ui.setDrillRootTopicId(nextSnap.drillRootTopicId);
+    resetTransientOverlaysForTabSwitch();
+
+    if (nextSnap.workbook.filePath && nextSnap.workbook.filePath.trim()) {
+      writeLastOpenedFile({
+        filePath: nextSnap.workbook.filePath,
+        scope: nextSnap.docOrigin.scope,
+        serverId: nextSnap.docOrigin.serverId,
+        spaceId: nextSnap.docOrigin.spaceId ?? null,
+        updatedAt: new Date().toISOString()
+      });
+    } else {
+      writeLastOpenedFile(null);
+    }
+
+    emitWorkbookEvent('change');
+    emitWorkbookEvent('sheetChange');
+    emitWorkbookEvent('selectionChange');
+  },
+
+  closeOtherDocumentTabs: (tabId) => {
+    const s = get();
+    if (!s.tabs.some((tab) => tab.tabId === tabId)) return;
+    if (s.activeTabId !== tabId) {
+      get().switchDocumentTab(tabId);
+    }
+    const latest = get();
+    for (const tab of latest.tabs) {
+      if (tab.tabId !== tabId) {
+        deleteTabResources(tab.tabId);
+      }
+    }
+    set({
+      tabs: latest.tabs.filter((tab) => tab.tabId === tabId),
+      activeTabId: tabId
+    });
+  },
+
+  closeRightDocumentTabs: (tabId) => {
+    const s = get();
+    const idx = s.tabs.findIndex((tab) => tab.tabId === tabId);
+    if (idx === -1 || idx >= s.tabs.length - 1) return;
+    const toClose = s.tabs.slice(idx + 1);
+    const closingActive = toClose.some((tab) => tab.tabId === s.activeTabId);
+    if (closingActive) {
+      get().switchDocumentTab(tabId);
+    }
+    for (const tab of toClose) {
+      deleteTabResources(tab.tabId);
+    }
+    const latest = get();
+    set({
+      tabs: latest.tabs.slice(0, idx + 1)
+    });
+  },
+
+  reorderDocumentTab: (fromIndex, toIndex) => {
+    const tabs = get().tabs;
+    if (
+      tabs.length < 2 ||
+      !Number.isInteger(fromIndex) ||
+      !Number.isInteger(toIndex) ||
+      fromIndex < 0 ||
+      toIndex < 0 ||
+      fromIndex >= tabs.length ||
+      toIndex >= tabs.length ||
+      fromIndex === toIndex
+    ) {
+      return false;
+    }
+    const reordered = reorderDocumentTabs(tabs, fromIndex, toIndex);
+    set({ tabs: reordered });
+    return true;
+  },
+
+  hasAnyDirtyTabs: () => {
+    const s = get();
+    if (!s.hasOpenDocument && s.tabs.length === 0) return false;
+    return s.dirty || s.tabs.some((tab) => tab.tabId !== s.activeTabId && tab.dirty);
+  },
+
+  getDirtyTabs: () => {
+    const s = get();
+    return s.tabs
+      .map((tab) =>
+        tab.tabId === s.activeTabId
+          ? { ...tab, docTitle: s.docTitle, filePath: s.workbook.filePath, dirty: s.dirty }
+          : tab
+      )
+      .filter((tab) => tab.dirty);
+  },
+
+  saveDocumentTabs: async (tabIds) => {
+    const uniqueIds = Array.from(new Set(tabIds));
+    for (const tabId of uniqueIds) {
+      const s = get();
+      const tab = s.tabs.find((item) => item.tabId === tabId);
+      if (!tab) continue;
+      const isTabDirty = tab.tabId === s.activeTabId ? s.dirty : tab.dirty;
+      if (!isTabDirty) continue;
+      if (s.activeTabId !== tabId) {
+        get().switchDocumentTab(tabId);
+      }
+      const ok = await get().saveWorkbook(false);
+      if (!ok) return false;
+    }
+    return true;
+  },
+
+  syncRenamedDocumentPath: (oldPath, newPath, newTitle) => {
+    const normOld = normalizeTabFilePath(oldPath);
+    const normNew = normalizeTabFilePath(newPath);
+    if (!normOld || !normNew) return;
+
+    const remapPath = (fp?: string): { nextPath: string; exact: boolean } | null => {
+      const norm = normalizeTabFilePath(fp);
+      if (!norm) return null;
+      if (norm === normOld) return { nextPath: newPath, exact: true };
+      if (norm.startsWith(`${normOld}/`)) {
+        const suffix = norm.slice(normOld.length);
+        return { nextPath: `${normNew}${suffix}`, exact: false };
+      }
+      return null;
+    };
+
+    const s = get();
+    let activeChanged = false;
+    let nextActiveWb = s.workbook;
+    let nextActiveTitle = s.docTitle;
+
+    const nextTabs = s.tabs.map((tab) => {
+      const curPath = tab.tabId === s.activeTabId ? s.workbook.filePath : tab.filePath;
+      const remapped = remapPath(curPath);
+      if (!remapped) return tab;
+      const derivedTitle =
+        remapped.exact && newTitle ? newTitle : tab.docTitle;
+      const snap = tabSnapshots.get(tab.tabId);
+      if (snap) {
+        tabSnapshots.set(tab.tabId, {
+          ...snap,
+          docTitle: derivedTitle,
+          workbook: { ...snap.workbook, filePath: remapped.nextPath }
+        });
+      }
+      if (tab.tabId === s.activeTabId) {
+        activeChanged = true;
+        nextActiveWb = { ...s.workbook, filePath: remapped.nextPath };
+        nextActiveTitle = remapped.exact && newTitle ? newTitle : s.docTitle;
+      }
+      return {
+        ...tab,
+        filePath: remapped.nextPath,
+        docTitle: derivedTitle
+      };
+    });
+
+    if (activeChanged) {
+      set({
+        tabs: nextTabs,
+        workbook: nextActiveWb,
+        docTitle: nextActiveTitle
+      });
+    } else {
+      set({ tabs: nextTabs });
+    }
+  },
+
+  loadWorkbook: (wb, docTitle, origin) => {
+    get().openTabFromWorkbook(wb, docTitle, origin, { replaceActive: true });
   },
 
   closeCurrentDocument: () => {
-    commandManager.clear();
+    const s = get();
+    if (s.activeTabId) {
+      get().closeDocumentTab(s.activeTabId);
+      return;
+    }
     if (autoFileSaveTimer) {
       clearTimeout(autoFileSaveTimer);
       autoFileSaveTimer = null;
     }
     clearUnsavedDraft();
     writeLastOpenedFile(null);
-
     const blankWb = createEmptyWorkbook(t('defaults.centralTopic'));
     set({
+      tabs: [],
+      activeTabId: null,
+      activeTabViewportPreserved: false,
       workbook: blankWb,
       docTitle: t('defaults.untitledMap'),
       hasOpenDocument: false,
@@ -1987,30 +2513,13 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
       selectedRelationshipId: null,
       editingTopicId: null
     });
-
-    const ui = useUIStore.getState();
-    ui.setDrillRootTopicId(null);
-    ui.setNotePopoverTopicId(null);
-    ui.setLinkPopoverTopicId(null);
-    ui.setCommentPopoverTopicId(null);
-    ui.setSearchOpen(false);
-    ui.setFilterOpen(false);
-    ui.setContextMenu(null);
-    ui.setRelationDraftFromId(null);
-    ui.setEditingBoundary(null);
-    ui.setEditingRelationshipId(null);
-    ui.setZenMode(false);
-    if (ui.pitchModeOpen) {
-      ui.closePitchMode();
-    }
-
-    emitWorkbookEvent('change');
-    emitWorkbookEvent('sheetChange');
-    emitWorkbookEvent('selectionChange');
   },
 
   saveWorkbook: async (saveAs = false, opts) => {
     const s = get();
+    const savingTabId = s.activeTabId;
+    const savedWorkbookRef = s.workbook;
+    const savedDocTitleRef = s.docTitle;
     const adapter = getPlatformAdapter();
     const remoteState = useRemoteServerStore.getState();
     const availableCustomGroups = getAllCustomGroups(s.workbook);
@@ -2198,33 +2707,105 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
       if (!res) return false;
 
       const nowIso = new Date().toISOString();
-      const updatedWb: Workbook = {
-        ...s.workbook,
-        filePath: res.filePath || res.savedName,
+      const savedFilePath = res.filePath || res.savedName;
+      const nextTitle = res.savedName.replace(/\.[^.]+$/, '');
+      const savedWbForSnapshot: Workbook = {
+        ...savedWorkbookRef,
+        filePath: savedFilePath,
         sourceFormat: 'mm'
       };
-      const nextTitle = res.savedName.replace(/\.[^.]+$/, '');
 
-      set({
-        dirty: false,
-        lastSavedAt: nowIso,
-        docTitle: nextTitle,
-        docOrigin: nextOrigin,
-        pendingConflict: null,
-        workbook: updatedWb
-      });
-      clearUnsavedDraft();
-      if (updatedWb.filePath && updatedWb.filePath.trim()) {
-        writeLastOpenedFile({
-          filePath: updatedWb.filePath,
-          scope: nextOrigin.scope,
-          serverId: nextOrigin.serverId,
-          spaceId: nextOrigin.spaceId ?? null,
-          updatedAt: nowIso
-        });
+      const latest = get();
+      const tabStillExists = Boolean(
+        savingTabId && latest.tabs.some((tab) => tab.tabId === savingTabId)
+      );
+
+      if (tabStillExists && savingTabId) {
+        if (latest.activeTabId === savingTabId) {
+          const editedInFlight =
+            latest.workbook !== savedWorkbookRef || latest.docTitle !== savedDocTitleRef;
+          const mergedWb: Workbook = {
+            ...latest.workbook,
+            filePath: savedFilePath,
+            sourceFormat: 'mm'
+          };
+          const finalTitle =
+            latest.docTitle !== savedDocTitleRef ? latest.docTitle : nextTitle;
+          const finalDirty = editedInFlight;
+
+          set((prev) => ({
+            dirty: finalDirty,
+            lastSavedAt: nowIso,
+            docTitle: finalTitle,
+            docOrigin: nextOrigin,
+            pendingConflict: null,
+            workbook: mergedWb,
+            tabs: syncActiveTabMetaList(prev.tabs, savingTabId, {
+              docTitle: finalTitle,
+              filePath: savedFilePath,
+              dirty: finalDirty,
+              docOrigin: nextOrigin,
+              lastSavedAt: nowIso
+            })
+          }));
+          captureActiveTabSnapshot(get());
+          if (!finalDirty) {
+            clearUnsavedDraft();
+          }
+          if (savedFilePath && savedFilePath.trim()) {
+            writeLastOpenedFile({
+              filePath: savedFilePath,
+              scope: nextOrigin.scope,
+              serverId: nextOrigin.serverId,
+              spaceId: nextOrigin.spaceId ?? null,
+              updatedAt: nowIso
+            });
+          }
+        } else {
+          const bgSnap = tabSnapshots.get(savingTabId);
+          const bgEditedInFlight = Boolean(
+            bgSnap &&
+              (bgSnap.workbook !== savedWorkbookRef || bgSnap.docTitle !== savedDocTitleRef)
+          );
+          const bgFinalTitle =
+            bgSnap && bgSnap.docTitle !== savedDocTitleRef ? bgSnap.docTitle : nextTitle;
+          const bgMergedWb: Workbook = bgSnap
+            ? {
+                ...bgSnap.workbook,
+                filePath: savedFilePath,
+                sourceFormat: 'mm'
+              }
+            : savedWbForSnapshot;
+
+          if (bgSnap) {
+            tabSnapshots.set(savingTabId, {
+              ...bgSnap,
+              workbook: bgMergedWb,
+              docTitle: bgFinalTitle,
+              dirty: bgEditedInFlight,
+              lastSavedAt: nowIso,
+              docOrigin: nextOrigin
+            });
+          }
+
+          set((prev) => ({
+            tabs: prev.tabs.map((tab) =>
+              tab.tabId === savingTabId
+                ? {
+                    ...tab,
+                    docTitle: bgFinalTitle,
+                    filePath: savedFilePath,
+                    dirty: bgEditedInFlight,
+                    docOrigin: nextOrigin,
+                    lastSavedAt: nowIso
+                  }
+                : tab
+            )
+          }));
+        }
       }
 
-      useWorkspaceStore.getState().recordSnapshot(updatedWb, nextTitle, xml);
+      useWorkspaceStore.getState().recordSnapshot(savedWbForSnapshot, nextTitle, xml);
       void useWorkspaceStore.getState().refreshWorkspace();
 
       // If saved locally on Desktop and mindmaps bidirectional sync is enabled, sync to self-hosted
@@ -2284,10 +2865,11 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
           spaceName: conflict.spaceName,
           readOnly: false,
           etag: conflict.remoteEtag
-        }
+        },
+        { reload: true }
       );
     } else {
-      await get().openWorkspaceFile(conflict.filePath, conflict.spaceId);
+      await get().openWorkspaceFile(conflict.filePath, conflict.spaceId, { reload: true });
     }
     set({ pendingConflict: null });
     useUIStore.getState().closeModal();
@@ -2334,7 +2916,10 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
   restoreFromSnapshotXml: (xmlContent, docTitle, filePath) => {
     const wb = importFromFreeMindMM(xmlContent, filePath);
     get().loadWorkbook(wb, docTitle);
-    set({ dirty: true });
+    set((s) => ({
+      dirty: true,
+      tabs: syncActiveTabMetaList(s.tabs, s.activeTabId, { dirty: true })
+    }));
     useUIStore.getState().closeAllModals();
     useUIStore.getState().showToast(t('toasts.snapshotRestored', { title: docTitle }));
   },
@@ -2357,7 +2942,10 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
         parsed.workbook.sheets.length > 0
       ) {
         get().loadWorkbook(parsed.workbook, parsed.docTitle, parsed.docOrigin);
-        set({ dirty: true });
+        set((s) => ({
+          dirty: true,
+          tabs: syncActiveTabMetaList(s.tabs, s.activeTabId, { dirty: true })
+        }));
         return true;
       }
     } catch {
@@ -2441,6 +3029,29 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
       remoteState.activeWorkspaceScope === 'remote' &&
       remoteState.isRemoteConnected();
 
+    if (!opts?.reload) {
+      const targetScope: 'local' | 'remote' =
+        isDesktopRemote || adapter.kind === 'server' ? 'remote' : 'local';
+      const targetSpaceId =
+        targetScope === 'remote'
+          ? spaceIdOverride !== undefined
+            ? spaceIdOverride
+            : remoteState.activeRemoteSpaceId
+          : null;
+      const targetServerId = isDesktopRemote ? remoteState.getActiveProfile()?.id : undefined;
+      const matchedTabId = findMatchingTabId(get().tabs, {
+        filePath: targetPath,
+        scope: targetScope,
+        spaceId: targetSpaceId,
+        serverId: targetServerId
+      });
+      if (matchedTabId) {
+        get().switchDocumentTab(matchedTabId);
+        useUIStore.getState().closeAllModals();
+        return true;
+      }
+    }
+
     try {
       if (isDesktopRemote) {
         const client = remoteState.getConnectedClient();
@@ -2469,7 +3080,7 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
             readOnly: canWrite === false || (teamSpace ? !teamSpace.canWrite : false),
             etag
           },
-          { silent: opts?.silent }
+          { silent: opts?.silent, reload: opts?.reload }
         );
         void useWorkspaceStore.getState().refreshWorkspace();
         useUIStore.getState().closeAllModals();
@@ -2502,7 +3113,7 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
               etag: res.etag
             }
           : { scope: 'local' },
-        { silent: opts?.silent }
+        { silent: opts?.silent, reload: opts?.reload }
       );
       await adapter.addRecentFile(res.filePath || targetPath);
       void useWorkspaceStore.getState().refreshWorkspace();
@@ -2524,6 +3135,25 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
   },
 
   openWorkbookFromBytes: async (data, fileName, filePath, origin, opts) => {
+    const adapter = getPlatformAdapter();
+    const resolvedOrigin: DocOriginInfo =
+      origin ?? (adapter.kind === 'server' ? { scope: 'remote' } : { scope: 'local' });
+    const resolvedPath = filePath || fileName;
+
+    if (!opts?.reload && filePath) {
+      const matchedTabId = findMatchingTabId(get().tabs, {
+        filePath: resolvedPath,
+        scope: resolvedOrigin.scope,
+        spaceId: resolvedOrigin.spaceId,
+        serverId: resolvedOrigin.serverId
+      });
+      if (matchedTabId) {
+        get().switchDocumentTab(matchedTabId);
+        useUIStore.getState().closeAllModals();
+        return;
+      }
+    }
+
     const textProbe = typeof data === 'string' ? data : new TextDecoder().decode(data);
     if (fileName.toLowerCase().endsWith('.mfenc') || isEncryptedMindFlowyEnvelope(textProbe)) {
       let hint: string | undefined;
@@ -2542,8 +3172,10 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
       return;
     }
     const wb = await codecRegistry.importFile(data, fileName);
-    wb.filePath = filePath || fileName;
-    get().loadWorkbook(wb, fileName.replace(/\.[^.]+$/, ''), origin);
+    wb.filePath = resolvedPath;
+    get().openTabFromWorkbook(wb, fileName.replace(/\.[^.]+$/, ''), resolvedOrigin, {
+      replaceActive: opts?.reload
+    });
     const ui = useUIStore.getState();
     ui.closeAllModals();
     if (!opts?.silent) {

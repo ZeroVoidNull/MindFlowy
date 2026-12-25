@@ -60,10 +60,13 @@ export const InspectorPanel: React.FC = () => {
 
   return (
     <aside
-      className={`absolute top-[60px] right-[8px] ${
+      className={`absolute right-[8px] ${
         showMiniMap ? 'bottom-[178px]' : 'bottom-[60px]'
-      } z-20 wb-glass-drawer rounded-panel flex flex-col overflow-hidden mf-animate-in`}
-      style={{ width: `${effectiveWidth}px` }}
+      } z-20 wb-glass-drawer rounded-panel flex flex-col overflow-hidden mf-animate-in transition-[top] duration-150`}
+      style={{
+        width: `${effectiveWidth}px`,
+        top: 'calc(60px + var(--wb-doc-tabs-offset, 0px))'
+      }}
     >
       <ResizeHandle
         panel="inspector"

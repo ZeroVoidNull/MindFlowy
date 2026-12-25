@@ -1828,5 +1828,20 @@ export const ja: Record<TranslationKey, string> = {
   'export.scopeBranchTarget': 'ブランチのルート：「{title}」',
   'export.scopeAllSheetsZip': '全シート (.zip・{count})',
   'export.previewBatchZip': '[全シート一括 ZIP プレビュー]\nシート数：{count}（形式：{ext}）\n- manifest.json\n{files}',
-  'export.zipFilterName': 'ZIP アーカイブ (.zip)'
+  'export.zipFilterName': 'ZIP アーカイブ (.zip)',
+
+  // Multi-Document Tabs
+  'docTabs.newTab': '新しい空白タブ',
+  'docTabs.closeTab': 'タブを閉じる',
+  'docTabs.closeOthers': '他のタブを閉じる',
+  'docTabs.closeRight': '右側のタブを閉じる',
+  'docTabs.dragReorderHint': 'クリックで切替、中クリックで閉じる、ドラッグで並替',
+  'docTabs.tabBarAria': '開いているドキュメントのタブバー',
+  'shortcuts.switchDocTab': '前 / 次のドキュメントタブへ切替',
+  'unsaved.actionCloseTab': 'タブ「{title}」を閉じる',
+  'unsaved.actionCloseOtherTabs': '他のタブを閉じる',
+  'unsaved.actionCloseRightTabs': '右側のタブを閉じる',
+  'unsaved.multiTabsHeading': '{count} 件のドキュメントタブに未保存の変更があります。',
+  'unsaved.multiTabsCloseBody': '閉じる前に {count} 件の未保存ドキュメントを順番に保存しますか？「保存せず閉じる」を選ぶと未保存の変更はすべて失われます。',
+  'unsaved.saveAllAndClose': 'すべて保存して閉じる'
 };

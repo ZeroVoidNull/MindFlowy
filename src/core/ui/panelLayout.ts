@@ -78,11 +78,18 @@ export interface PanelLayoutSnapshot {
   aiPanelWidth: number;
   zenMode?: boolean;
   viewMode?: 'mindmap' | 'split' | 'outline' | 'gantt' | 'kanban';
+  documentTabBarVisible?: boolean;
 }
 
+export const TITLE_BAR_HEIGHT = 52;
+export const DOCUMENT_TAB_BAR_HEIGHT = 36;
 export const DOCK_EDGE_GAP = 8;
 export const DOCK_TOOLBAR_GAP = 8;
 export const WIDE_LAYOUT_BREAKPOINT = 920;
+
+export function computeTopChromeOffset(documentTabBarVisible: boolean, zenMode = false): number {
+  return !zenMode && documentTabBarVisible ? DOCUMENT_TAB_BAR_HEIGHT : 0;
+}
 
 export interface OutlineIndentMetrics {
   /** Margin-left for the nested children rail (aligns 1px guide line under parent disclosure icon). */
@@ -234,11 +241,15 @@ export function computeLayoutInsets(state: PanelLayoutSnapshot, containerWidth: 
   outlinePaddingRight: number;
   safeLeft: number;
   safeRight: number;
+  safeTop: number;
+  topOffset: number;
   fitRightDeduction: number;
   fitLeftDeduction: number;
+  fitTopDeduction: number;
 } {
   const { leftPanelWidth, rightPanelWidth } = computeEffectiveSideWidths(state, containerWidth);
   const isWide = containerWidth > WIDE_LAYOUT_BREAKPOINT;
+  const topOffset = computeTopChromeOffset(Boolean(state.documentTabBarVisible), Boolean(state.zenMode));
 
   const leftOccupied = isWide && leftPanelWidth > 0 ? leftPanelWidth + DOCK_EDGE_GAP + DOCK_TOOLBAR_GAP : DOCK_EDGE_GAP;
   const rightOccupied = isWide && rightPanelWidth > 0 ? rightPanelWidth + DOCK_EDGE_GAP + DOCK_TOOLBAR_GAP : DOCK_EDGE_GAP;
@@ -262,8 +273,11 @@ export function computeLayoutInsets(state: PanelLayoutSnapshot, containerWidth: 
     outlinePaddingRight: rightOutlineWidth,
     safeLeft: isWide && leftPanelWidth > 0 ? leftOccupied : 24,
     safeRight: isWide && rightPanelWidth > 0 ? rightOccupied : 24,
+    safeTop: 134 + topOffset,
+    topOffset,
     fitLeftDeduction: isWide && leftPanelWidth > 0 ? leftOccupied : 16,
-    fitRightDeduction: isWide && rightPanelWidth > 0 ? rightOccupied : 16
+    fitRightDeduction: isWide && rightPanelWidth > 0 ? rightOccupied : 16,
+    fitTopDeduction: 186 + topOffset
   };
 }
 

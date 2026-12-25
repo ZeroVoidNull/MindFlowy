@@ -131,8 +131,9 @@ export const Toolbar: React.FC = () => {
   return (
     <div
       id="floating-toolbar"
-      className="pointer-events-none absolute top-[60px] z-20 flex justify-center transition-[left,right] duration-200 ease-[var(--ease-out)]"
+      className="pointer-events-none absolute z-20 flex justify-center transition-[left,right,top] duration-200 ease-[var(--ease-out)]"
       style={{
+        top: 'calc(60px + var(--wb-doc-tabs-offset, 0px))',
         left: `${insets.toolbarLeft}px`,
         right: `${insets.toolbarRight}px`
       }}

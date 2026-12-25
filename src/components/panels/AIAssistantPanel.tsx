@@ -99,10 +99,13 @@ export const AIAssistantPanel: React.FC = () => {
   return (
     <aside
       id="ai-assistant-panel"
-      className={`absolute top-[60px] right-[8px] ${
+      className={`absolute right-[8px] ${
         viewMode === 'mindmap' ? (showMiniMap ? 'bottom-[178px]' : 'bottom-[60px]') : 'bottom-[8px]'
-      } max-w-[calc(100vw-16px)] z-20 wb-glass-drawer rounded-panel flex flex-col overflow-hidden mf-animate-in`}
-      style={{ width: `${effectiveWidth}px` }}
+      } max-w-[calc(100vw-16px)] z-20 wb-glass-drawer rounded-panel flex flex-col overflow-hidden mf-animate-in transition-[top] duration-150`}
+      style={{
+        width: `${effectiveWidth}px`,
+        top: 'calc(60px + var(--wb-doc-tabs-offset, 0px))'
+      }}
     >
       <ResizeHandle
         panel="aiPanel"

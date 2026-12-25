@@ -45,7 +45,10 @@ export const LiveSyncBanner: React.FC = () => {
   }
 
   return (
-    <div className="fixed top-[60px] left-1/2 -translate-x-1/2 z-30 flex flex-col items-center gap-1.5 pointer-events-none max-w-[92vw]">
+    <div
+      className="fixed left-1/2 -translate-x-1/2 z-30 flex flex-col items-center gap-1.5 pointer-events-none max-w-[92vw] transition-[top] duration-150"
+      style={{ top: 'calc(60px + var(--wb-doc-tabs-offset, 0px))' }}
+    >
       {showUpdateNotice && (
         <div
           className="wb-island pointer-events-auto px-3 py-1.5 rounded-full border flex items-center gap-2.5 text-[12px] shadow-md mf-island-in"
@@ -64,7 +67,9 @@ export const LiveSyncBanner: React.FC = () => {
                 t('unsaved.actionOpenFile', { name: docTitle }),
                 async () => {
                   dismissRemoteDocUpdateNotice();
-                  await openWorkspaceFile(currentPath, remoteDocUpdateNotice.spaceId);
+                  await openWorkspaceFile(currentPath, remoteDocUpdateNotice.spaceId, {
+                    reload: true
+                  });
                   showToast(t('liveSync.reloadedLatest'));
                 }
               );

@@ -60,14 +60,13 @@ export const HomeDashboardModal: React.FC = () => {
   const closeModal = useUIStore((s) => s.closeModal);
   const closeAllModals = useUIStore((s) => s.closeAllModals);
   const openModal = useUIStore((s) => s.openModal);
-  const requestWithDirtyGuard = useUIStore((s) => s.requestWithDirtyGuard);
   const showToast = useUIStore((s) => s.showToast);
   const platformKind = useUIStore((s) => s.platformKind);
 
   const docTitle = useWorkbookStore((s) => s.docTitle);
   const hasOpenDocument = useWorkbookStore((s) => s.hasOpenDocument);
   const dirty = useWorkbookStore((s) => s.dirty);
-  const loadWorkbook = useWorkbookStore((s) => s.loadWorkbook);
+  const openTabFromWorkbook = useWorkbookStore((s) => s.openTabFromWorkbook);
   const openWorkbookFromPicker = useWorkbookStore((s) => s.openWorkbookFromPicker);
   const openWorkspaceFile = useWorkbookStore((s) => s.openWorkspaceFile);
 
@@ -132,13 +131,11 @@ export const HomeDashboardModal: React.FC = () => {
       });
       return;
     }
-    requestWithDirtyGuard(dirty, t('unsaved.actionCreateStructure', { name: label }), () => {
-      const wb = createEmptyWorkbook(t('defaults.centralTopic'));
-      wb.sheets[0] = createDefaultSheet(label, structure);
-      loadWorkbook(wb, t('home.untitledStructure', { label }));
-      closeAllModals();
-      showToast(t('toasts.createdQuickStructure', { name: label }));
-    });
+    const wb = createEmptyWorkbook(t('defaults.centralTopic'));
+    wb.sheets[0] = createDefaultSheet(label, structure);
+    openTabFromWorkbook(wb, t('home.untitledStructure', { label }));
+    closeAllModals();
+    showToast(t('toasts.createdQuickStructure', { name: label }));
   };
 
   const handleCreateFromTemplate = (tplId: string, tplName: string) => {
@@ -151,12 +148,10 @@ export const HomeDashboardModal: React.FC = () => {
       });
       return;
     }
-    requestWithDirtyGuard(dirty, t('unsaved.actionFromTemplate', { name: tplName }), () => {
-      const wb = createWorkbookFromTemplate(tplId);
-      loadWorkbook(wb, tplName);
-      closeAllModals();
-      showToast(t('toasts.createdFromTemplate', { name: tplName }));
-    });
+    const wb = createWorkbookFromTemplate(tplId);
+    openTabFromWorkbook(wb, tplName);
+    closeAllModals();
+    showToast(t('toasts.createdFromTemplate', { name: tplName }));
   };
 
   const handleOpenFile = (targetPath: string, name: string) => {
@@ -169,9 +164,7 @@ export const HomeDashboardModal: React.FC = () => {
       });
       return;
     }
-    requestWithDirtyGuard(dirty, t('unsaved.actionOpenFile', { name }), async () => {
-      await openWorkspaceFile(targetPath);
-    });
+    void openWorkspaceFile(targetPath);
   };
 
   return (
@@ -217,8 +210,7 @@ export const HomeDashboardModal: React.FC = () => {
                   dispatchMainWindowAction({ type: 'doc:open-picker', closeHome: true });
                   return;
                 }
-                requestWithDirtyGuard(dirty, t('unsaved.actionOpenPicker'), async () => {
-                  const ok = await openWorkbookFromPicker();
+                void openWorkbookFromPicker().then((ok) => {
                   if (ok) closeAllModals();
                 });
               }}
