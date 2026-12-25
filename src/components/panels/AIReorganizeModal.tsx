@@ -31,18 +31,38 @@ import { useUIStore } from '../../store/useUIStore';
 import { getActiveSheetFromWorkbook, useWorkbookStore } from '../../store/useWorkbookStore';
 import { ModalFooter, ModalHeader, ModalShell } from '../common/ModalShell';
 
-function formatTaskSummary(task: Partial<TopicTask> | undefined, emptyLabel: string): string {
+function formatTaskStatus(
+  status: NonNullable<TopicTask['status']>,
+  t: ReturnType<typeof useI18n>['t']
+): string {
+  switch (status) {
+    case 'todo':
+      return t('task.statusTodo');
+    case 'in-progress':
+      return t('task.statusInProgress');
+    case 'blocked':
+      return t('task.statusBlocked');
+    case 'done':
+      return t('task.statusDone');
+  }
+}
+
+function formatTaskSummary(
+  task: Partial<TopicTask> | undefined,
+  t: ReturnType<typeof useI18n>['t']
+): string {
+  const emptyLabel = t('ai.reorgNoTask');
   if (!task) return emptyLabel;
   const parts: string[] = [];
-  if (task.status) parts.push(task.status);
+  if (task.status) parts.push(formatTaskStatus(task.status, t));
   if (typeof task.priority === 'number') parts.push(`P${task.priority}`);
   if (typeof task.progress === 'number') parts.push(`${task.progress}%`);
   if (task.startDate && task.dueDate) {
     parts.push(`${task.startDate} → ${task.dueDate}`);
   } else if (task.dueDate) {
-    parts.push(`due ${task.dueDate}`);
+    parts.push(`${t('task.dueDate')}: ${task.dueDate}`);
   } else if (task.startDate) {
-    parts.push(`start ${task.startDate}`);
+    parts.push(`${t('task.startDate')}: ${task.startDate}`);
   }
   if (typeof task.effortHours === 'number') parts.push(`${task.effortHours}h`);
   if (task.assignee) parts.push(`@${task.assignee}`);
@@ -187,12 +207,12 @@ const ProposalDiffPreview: React.FC<{
   }
 
   if (proposal.kind === 'update-task') {
-    const beforeStr = formatTaskSummary(found?.topic.task, t('ai.reorgNoTask'));
+    const beforeStr = formatTaskSummary(found?.topic.task, t);
     const mergedTask: TopicTask = {
       ...(found?.topic.task || {}),
       ...proposal.payload.task
     };
-    const afterStr = formatTaskSummary(mergedTask, t('ai.reorgNoTask'));
+    const afterStr = formatTaskSummary(mergedTask, t);
     return (
       <div className="flex flex-wrap items-center gap-1.5 text-[12px]">
         <span

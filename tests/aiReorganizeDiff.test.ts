@@ -391,6 +391,30 @@ describe('Selective Application, Live Visual Diff & Single-Step Undo', () => {
     expect(gtmFound?.parent?.id).toBe('root-1');
   });
 
+  it('rejects moving a topic into a summary topic inside applyProposalsToSheet', () => {
+    const { sheet } = buildFixtureWorkbook();
+    const summaryTopic = createTopic('Executive Summary', { id: 'sum-topic-1' });
+    sheet.rootTopic.children.summary = [summaryTopic];
+    sheet.rootTopic.summaries = [{ id: 'sum-1', range: [0, 1], topicId: 'sum-topic-1' }];
+
+    const invalidMove: AIReorganizeProposal[] = [
+      {
+        id: 'm-sum',
+        kind: 'move-topic',
+        targetTopicId: 'float-redis',
+        targetTitle: 'Redis Rate Limiter',
+        reason: 'Invalid move into summary node',
+        payload: { newParentId: 'sum-topic-1' }
+      }
+    ];
+
+    const res = applyProposalsToSheet(sheet, invalidMove, ['m-sum']);
+    expect(res.appliedCount).toBe(0);
+    expect(res.diffSummary.modifiedCount).toBe(0);
+    const stillFloating = findTopicWithParent(res.nextSheet.rootTopic, 'float-redis');
+    expect(stillFloating?.container).toBe('detached');
+  });
+
   it('runs reorganize through useAIStore, selectively applies checked proposals, and restores cleanly in a single undo step', async () => {
     const { workbook } = buildFixtureWorkbook();
     useWorkbookStore.getState().loadWorkbook(workbook, 'Roadmap Test');

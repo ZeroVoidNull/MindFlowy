@@ -688,6 +688,10 @@ export function applyProposalsToSheetInPlace(
     switch (proposal.kind) {
       case 'move-topic': {
         const { targetTopicId, payload } = proposal;
+        const dest = findTopicWithParent(draftSheet.rootTopic, payload.newParentId);
+        if (!dest || dest.container === 'summary') {
+          break;
+        }
         if (!canMoveTopic(draftSheet.rootTopic, targetTopicId, payload.newParentId)) {
           break;
         }
