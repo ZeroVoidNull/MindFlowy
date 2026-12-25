@@ -60,7 +60,8 @@ export type AIActionType =
   | 'summary'
   | 'rewrite'
   | 'action-items'
-  | 'translate';
+  | 'translate'
+  | 'reorganize';
 
 export interface AIGeneratedTopicNode {
   title: string;

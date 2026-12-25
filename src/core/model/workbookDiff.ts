@@ -1,5 +1,4 @@
 import type { Topic, Workbook } from './types';
-import { walkTopics } from './treeUtils';
 
 export interface TopicDiffEntry {
   kind: 'added' | 'removed' | 'modified';
@@ -17,12 +16,40 @@ export interface WorkbookDiffSummary {
   entries: TopicDiffEntry[];
 }
 
-function collectTopicMap(wb: Workbook): Map<string, { sheetTitle: string; topic: Topic }> {
-  const map = new Map<string, { sheetTitle: string; topic: Topic }>();
+interface IndexedTopic {
+  sheetTitle: string;
+  topic: Topic;
+  parentId: string | null;
+  parentTitle: string;
+  container: 'root' | 'attached' | 'detached' | 'summary';
+}
+
+function collectTopicMap(wb: Workbook): Map<string, IndexedTopic> {
+  const map = new Map<string, IndexedTopic>();
   for (const sheet of wb.sheets) {
-    walkTopics(sheet.rootTopic, (topic) => {
-      map.set(topic.id, { sheetTitle: sheet.title, topic });
-    });
+    const visit = (
+      topic: Topic,
+      parent: Topic | null,
+      container: IndexedTopic['container']
+    ) => {
+      map.set(topic.id, {
+        sheetTitle: sheet.title,
+        topic,
+        parentId: parent ? parent.id : null,
+        parentTitle: parent ? parent.title : '',
+        container
+      });
+      for (const c of topic.children?.attached || []) {
+        visit(c, topic, 'attached');
+      }
+      for (const d of topic.children?.detached || []) {
+        visit(d, topic, 'detached');
+      }
+      for (const s of topic.children?.summary || []) {
+        visit(s, topic, 'summary');
+      }
+    };
+    visit(sheet.rootTopic, null, 'root');
   }
   return map;
 }
@@ -56,6 +83,9 @@ export function diffWorkbooks(older: Workbook, newer: Workbook): WorkbookDiffSum
     const changes: string[] = [];
     if (prev.topic.title !== cur.topic.title) {
       changes.push(`title: "${prev.topic.title}" → "${cur.topic.title}"`);
+    }
+    if (prev.parentId !== cur.parentId || prev.container !== cur.container) {
+      changes.push(cur.parentTitle ? `moved → "${cur.parentTitle}"` : 'moved');
     }
     if ((prev.topic.notes?.plain || '') !== (cur.topic.notes?.plain || '')) {
       changes.push('notes');

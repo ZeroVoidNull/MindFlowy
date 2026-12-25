@@ -10,6 +10,7 @@ import {
   FileX,
   Filter,
   Focus,
+  GitCompare,
   History,
   Kanban,
   Keyboard,
@@ -489,6 +490,16 @@ export const QuickSwitcherModal: React.FC = () => {
           icon: <Wand2 size={15} className="shrink-0 opacity-80" />,
           keywords: 'ai generate mindmap 生成 导图',
           onSelect: () => openModal('aiGenerate')
+        },
+        {
+          id: 'cmd:ai-reorganize',
+          title: t('ai.reorgModalTitle'),
+          subtitle: t('ai.reorgModalSubtitle'),
+          badge: t('palette.badgeCommand'),
+          kind: 'command',
+          icon: <GitCompare size={15} className="shrink-0 opacity-80" />,
+          keywords: 'ai reorganize refactor diff floating gaps tasks 智能 重组 重构 归类 查漏补缺 任务规划',
+          onSelect: () => openModal('aiReorganize')
         },
         {
           id: 'cmd:ai-copilot',
