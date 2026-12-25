@@ -3,6 +3,7 @@ import type {
   OpenedFileResult,
   PlatformAdapter,
   ServerFileInfo,
+  TrashEntry,
   WorkspaceEntry
 } from './adapter';
 import { triggerBrowserDownload, triggerBrowserFileOpen } from './browserLocalAdapter';
@@ -216,6 +217,50 @@ export class ServerPlatformAdapter implements PlatformAdapter {
     await this.deleteServerFile(targetPath);
     await this.removeRecentFile(targetPath);
     return true;
+  }
+
+  async listTrashEntries(): Promise<TrashEntry[]> {
+    try {
+      return await this.client.listTrash();
+    } catch (err) {
+      if (err instanceof RemoteUnauthorizedError) {
+        this.authRequiredFlag = true;
+      }
+      throw err;
+    }
+  }
+
+  async restoreTrashEntry(id: string): Promise<{ restoredPath: string; renamed?: boolean } | null> {
+    try {
+      return await this.client.restoreTrash(id);
+    } catch (err) {
+      if (err instanceof RemoteUnauthorizedError) {
+        this.authRequiredFlag = true;
+      }
+      throw err;
+    }
+  }
+
+  async permanentlyDeleteTrashEntry(id: string): Promise<boolean> {
+    try {
+      return await this.client.permanentlyDeleteTrash(id);
+    } catch (err) {
+      if (err instanceof RemoteUnauthorizedError) {
+        this.authRequiredFlag = true;
+      }
+      throw err;
+    }
+  }
+
+  async emptyTrash(): Promise<number> {
+    try {
+      return await this.client.emptyTrash();
+    } catch (err) {
+      if (err instanceof RemoteUnauthorizedError) {
+        this.authRequiredFlag = true;
+      }
+      throw err;
+    }
   }
 
   async openFile(): Promise<OpenedFileResult | null> {

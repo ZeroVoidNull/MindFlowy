@@ -10,6 +10,8 @@ import type { WheelMode } from '../core/viewport/wheelController';
 import type {
   ActiveModalKind,
   AppearanceMode,
+  AutoSnapshotIntervalMin,
+  AutoSnapshotMaxCount,
   GlassStyle,
   SettingsSectionId
 } from '../store/useUIStore';
@@ -28,6 +30,8 @@ export interface UIPrefsSyncPatch {
   canvasRightClickMode?: CanvasRightClickMode;
   mmIncludeHookDefault?: boolean;
   autoSaveEnabled?: boolean;
+  autoSnapshotIntervalMin?: AutoSnapshotIntervalMin;
+  autoSnapshotMaxCount?: AutoSnapshotMaxCount;
   accountFeaturesEnabled?: boolean;
   resetAll?: boolean;
 }

@@ -33,6 +33,15 @@ export interface WorkspaceEntry {
   etag?: string;
 }
 
+export interface TrashEntry {
+  id: string;
+  originalRelPath: string;
+  name: string;
+  kind: 'file' | 'directory';
+  size: number;
+  deletedAt: string;
+}
+
 export interface VersionSnapshot {
   id: string;
   filePath: string;
@@ -41,6 +50,7 @@ export interface VersionSnapshot {
   topicCount: number;
   size: number;
   xmlContent: string;
+  source?: 'manual' | 'auto';
 }
 
 export interface ExternalPluginPackage {
@@ -103,6 +113,10 @@ export interface PlatformAdapter {
     targetPath: string
   ): Promise<{ newPath: string; newName: string } | null>;
   deleteWorkspaceEntry?(targetPath: string): Promise<boolean>;
+  listTrashEntries?(): Promise<TrashEntry[]>;
+  restoreTrashEntry?(id: string): Promise<{ restoredPath: string; renamed?: boolean } | null>;
+  permanentlyDeleteTrashEntry?(id: string): Promise<boolean>;
+  emptyTrash?(): Promise<number>;
   revealInFileManager?(targetPath: string): Promise<void>;
 
   // Legacy Self-Hosted Server Workspace Hooks (maintained for compatibility)

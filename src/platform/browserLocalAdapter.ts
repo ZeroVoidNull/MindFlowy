@@ -2,13 +2,67 @@ import type {
   ExternalPluginPackage,
   OpenedFileResult,
   PlatformAdapter,
+  TrashEntry,
   WorkspaceEntry
 } from './adapter';
 
 const VFS_INDEX_KEY = 'mf_vfs_index_v1';
 const VFS_CONTENT_PREFIX = 'mf_vfs_data:';
+const BROWSER_TRASH_KEY = 'mf_browser_trash_v1';
 const IDB_NAME = 'mindflowy_local_fs';
 const IDB_STORE = 'files';
+const SAFE_TRASH_ID_RE = /^[a-zA-Z0-9_-]{4,80}$/;
+
+interface StoredBrowserTrashItem {
+  entry: WorkspaceEntry;
+  content?: string;
+}
+
+interface StoredBrowserTrashRecord extends TrashEntry {
+  items: StoredBrowserTrashItem[];
+}
+
+function sanitizeBrowserRelPath(rawRelPath: string): string | null {
+  const normalized = rawRelPath.trim().replace(/\\/g, '/');
+  if (!normalized || normalized.includes('\0') || normalized.startsWith('/') || normalized.endsWith('/')) {
+    return null;
+  }
+  const segs = normalized.split('/').map((s) => s.trim());
+  if (segs.length === 0) return null;
+  for (const seg of segs) {
+    if (!seg || seg === '.' || seg === '..' || seg.includes('..') || seg.startsWith('.')) {
+      return null;
+    }
+  }
+  return segs.join('/');
+}
+
+function formatRestoreTimestamp(date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`;
+}
+
+function readBrowserTrash(): StoredBrowserTrashRecord[] {
+  try {
+    if (typeof localStorage === 'undefined') return [];
+    const raw = localStorage.getItem(BROWSER_TRASH_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeBrowserTrash(records: StoredBrowserTrashRecord[]): void {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(BROWSER_TRASH_KEY, JSON.stringify(records));
+    }
+  } catch {
+    // ignore storage quota errors
+  }
+}
 
 export function triggerBrowserDownload(
   filename: string,
@@ -326,21 +380,165 @@ export class BrowserLocalPlatformAdapter implements PlatformAdapter {
   }
 
   async deleteWorkspaceEntry(targetPath: string): Promise<boolean> {
+    const cleanTarget = sanitizeBrowserRelPath(targetPath);
+    if (!cleanTarget) return false;
     const entries = readVfsIndex();
-    const toRemove = entries.filter(
-      (e) => e.relPath === targetPath || e.relPath.startsWith(`${targetPath}/`)
+    const targetEntry = entries.find(
+      (e) => e.relPath === cleanTarget || e.path === cleanTarget
     );
+    if (!targetEntry) return false;
+
+    const toRemove = entries.filter(
+      (e) => e.relPath === targetEntry.relPath || e.relPath.startsWith(`${targetEntry.relPath}/`)
+    );
+    const items: StoredBrowserTrashItem[] = [];
+    let totalSize = 0;
+
     for (const item of toRemove) {
       if (item.kind === 'file') {
+        const content = await idbRead(item.relPath);
+        items.push({ entry: { ...item }, content: content ?? undefined });
+        totalSize += item.size || (content ? new Blob([content]).size : 0);
         await idbDelete(item.relPath);
+      } else {
+        items.push({ entry: { ...item } });
       }
     }
+
     const next = entries.filter(
-      (e) => e.relPath !== targetPath && !e.relPath.startsWith(`${targetPath}/`)
+      (e) => e.relPath !== targetEntry.relPath && !e.relPath.startsWith(`${targetEntry.relPath}/`)
     );
     writeVfsIndex(next);
-    await this.removeRecentFile(targetPath);
+
+    const record: StoredBrowserTrashRecord = {
+      id: `tr_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`,
+      originalRelPath: targetEntry.relPath,
+      name: targetEntry.name,
+      kind: targetEntry.kind,
+      size: totalSize,
+      deletedAt: new Date().toISOString(),
+      items
+    };
+    const trash = readBrowserTrash();
+    writeBrowserTrash([record, ...trash]);
+
+    await this.removeRecentFile(targetEntry.relPath);
     return true;
+  }
+
+  async listTrashEntries(): Promise<TrashEntry[]> {
+    return readBrowserTrash()
+      .map(({ id, originalRelPath, name, kind, size, deletedAt }) => ({
+        id,
+        originalRelPath,
+        name,
+        kind,
+        size,
+        deletedAt
+      }))
+      .sort((a, b) => b.deletedAt.localeCompare(a.deletedAt));
+  }
+
+  async restoreTrashEntry(id: string): Promise<{ restoredPath: string; renamed: boolean } | null> {
+    if (typeof id !== 'string' || !SAFE_TRASH_ID_RE.test(id)) return null;
+    const trash = readBrowserTrash();
+    const idx = trash.findIndex((r) => r.id === id);
+    if (idx === -1) return null;
+
+    const record = trash[idx];
+    const safeOrigRel = sanitizeBrowserRelPath(record.originalRelPath);
+    if (!safeOrigRel) return null;
+
+    const entries = readVfsIndex();
+    const hasCollision = (candidateRel: string): boolean =>
+      entries.some(
+        (e) => e.relPath === candidateRel || e.relPath.startsWith(`${candidateRel}/`)
+      );
+
+    let finalRelPath = safeOrigRel;
+    let renamed = false;
+    if (hasCollision(finalRelPath)) {
+      renamed = true;
+      const stamp = formatRestoreTimestamp();
+      const parts = safeOrigRel.split('/');
+      const origBase = parts[parts.length - 1];
+      const parentRel = parts.slice(0, -1).join('/');
+      const dotIdx = record.kind === 'directory' ? -1 : origBase.lastIndexOf('.');
+      const ext = dotIdx > 0 ? origBase.slice(dotIdx) : '';
+      const stem = dotIdx > 0 ? origBase.slice(0, dotIdx) : origBase;
+
+      let candidateLeaf = `${stem}-restored-${stamp}${ext}`;
+      let candidateRel = parentRel ? `${parentRel}/${candidateLeaf}` : candidateLeaf;
+      let counter = 2;
+      while (hasCollision(candidateRel)) {
+        candidateLeaf = `${stem}-restored-${stamp}-${counter}${ext}`;
+        candidateRel = parentRel ? `${parentRel}/${candidateLeaf}` : candidateLeaf;
+        counter += 1;
+      }
+      finalRelPath = candidateRel;
+    }
+
+    // Ensure ancestor folder entries exist in VFS index
+    const parentSegments = finalRelPath.split('/').slice(0, -1);
+    const nowIso = new Date().toISOString();
+    let curPrefix = '';
+    for (const seg of parentSegments) {
+      curPrefix = curPrefix ? `${curPrefix}/${seg}` : seg;
+      if (!entries.some((e) => e.relPath === curPrefix)) {
+        entries.push({
+          path: curPrefix,
+          relPath: curPrefix,
+          name: seg,
+          kind: 'directory',
+          size: 0,
+          updatedAt: nowIso
+        });
+      }
+    }
+
+    const oldRootRel = record.originalRelPath;
+    for (const item of record.items) {
+      let mappedRel: string;
+      if (item.entry.relPath === oldRootRel) {
+        mappedRel = finalRelPath;
+      } else if (item.entry.relPath.startsWith(`${oldRootRel}/`)) {
+        mappedRel = `${finalRelPath}${item.entry.relPath.slice(oldRootRel.length)}`;
+      } else {
+        continue;
+      }
+      const mappedName = mappedRel.split('/').pop() || item.entry.name;
+      if (item.entry.kind === 'file' && item.content !== undefined) {
+        await idbWrite(mappedRel, item.content);
+      }
+      entries.push({
+        ...item.entry,
+        path: mappedRel,
+        relPath: mappedRel,
+        name: mappedName,
+        updatedAt: nowIso
+      });
+    }
+
+    writeVfsIndex(entries);
+    const remaining = trash.filter((r) => r.id !== id);
+    writeBrowserTrash(remaining);
+    return { restoredPath: finalRelPath, renamed };
+  }
+
+  async permanentlyDeleteTrashEntry(id: string): Promise<boolean> {
+    if (typeof id !== 'string' || !SAFE_TRASH_ID_RE.test(id)) return false;
+    const trash = readBrowserTrash();
+    const next = trash.filter((r) => r.id !== id);
+    if (next.length === trash.length) return false;
+    writeBrowserTrash(next);
+    return true;
+  }
+
+  async emptyTrash(): Promise<number> {
+    const trash = readBrowserTrash();
+    const count = trash.length;
+    writeBrowserTrash([]);
+    return count;
   }
 
   async openFile(): Promise<OpenedFileResult | null> {

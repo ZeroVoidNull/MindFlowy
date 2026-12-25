@@ -1828,5 +1828,27 @@ export const ja: Record<TranslationKey, string> = {
   'export.scopeBranchTarget': 'ブランチのルート：「{title}」',
   'export.scopeAllSheetsZip': '全シート (.zip・{count})',
   'export.previewBatchZip': '[全シート一括 ZIP プレビュー]\nシート数：{count}（形式：{ext}）\n- manifest.json\n{files}',
-  'export.zipFilterName': 'ZIP アーカイブ (.zip)'
+  'export.zipFilterName': 'ZIP アーカイブ (.zip)',
+
+  // Workspace Trash & Scheduled Auto-Snapshots
+  'sidebar.trashTitle': 'ゴミ箱',
+  'sidebar.trashEmpty': 'ゴミ箱は空です',
+  'sidebar.trashRestore': '復元',
+  'sidebar.trashDeletePermanent': '完全に削除',
+  'sidebar.trashEmptyAll': '空にする',
+  'sidebar.trashConfirmEmpty': 'ゴミ箱のすべての項目を完全に削除しますか？この操作は取り消せません。',
+  'sidebar.trashConfirmPermanentDelete': 'この項目を完全に削除しますか？',
+  'toasts.trashRestored': 'ゴミ箱から「{name}」を復元しました',
+  'toasts.trashRestoredRenamed': '同名ファイルが存在するため「{name}」として復元しました',
+  'toasts.trashDeletedPermanent': '「{name}」を完全に削除しました',
+  'toasts.trashEmptied': 'ゴミ箱を空にしました（{count} 件削除）',
+  'history.badgeAuto': '自動',
+  'history.badgeManual': '手動',
+  'settings.autoSnapshotIntervalLabel': '定期自動スナップショット間隔',
+  'settings.autoSnapshotIntervalDesc': '編集中のドキュメントに未保存の変更がある場合、設定間隔でバックグラウンド保存します',
+  'settings.autoSnapshotOff': 'オフ',
+  'settings.autoSnapshotMinutes': '{count} 分',
+  'settings.autoSnapshotMaxCountLabel': 'スナップショット保持上限',
+  'settings.autoSnapshotMaxCountDesc': '上限超過時は手動スナップショットを優先して残し、古い自動スナップショットを削除します',
+  'settings.autoSnapshotCountOption': '{count} 件'
 };

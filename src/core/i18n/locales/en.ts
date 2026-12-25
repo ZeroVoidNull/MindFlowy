@@ -1828,5 +1828,27 @@ export const en: Record<TranslationKey, string> = {
   'export.scopeBranchTarget': 'Branch root: "{title}"',
   'export.scopeAllSheetsZip': 'All Sheets (.zip · {count})',
   'export.previewBatchZip': '[All Sheets Batch ZIP Preview]\nSheets: {count} (Format: {ext})\n- manifest.json\n{files}',
-  'export.zipFilterName': 'ZIP Archive (.zip)'
+  'export.zipFilterName': 'ZIP Archive (.zip)',
+
+  // Workspace Trash & Scheduled Auto-Snapshots
+  'sidebar.trashTitle': 'Trash',
+  'sidebar.trashEmpty': 'Trash is empty',
+  'sidebar.trashRestore': 'Restore',
+  'sidebar.trashDeletePermanent': 'Delete Permanently',
+  'sidebar.trashEmptyAll': 'Empty Trash',
+  'sidebar.trashConfirmEmpty': 'Permanently empty all items in Trash? This cannot be undone.',
+  'sidebar.trashConfirmPermanentDelete': 'Permanently delete this item?',
+  'toasts.trashRestored': 'Restored "{name}" from Trash',
+  'toasts.trashRestoredRenamed': 'Target existed; restored as "{name}"',
+  'toasts.trashDeletedPermanent': 'Permanently deleted "{name}"',
+  'toasts.trashEmptied': 'Emptied Trash ({count} items removed)',
+  'history.badgeAuto': 'Auto',
+  'history.badgeManual': 'Manual',
+  'settings.autoSnapshotIntervalLabel': 'Scheduled Auto-Snapshot Interval',
+  'settings.autoSnapshotIntervalDesc': 'Silently archive version snapshots in the background when the document has unsaved changes',
+  'settings.autoSnapshotOff': 'Off',
+  'settings.autoSnapshotMinutes': '{count} min',
+  'settings.autoSnapshotMaxCountLabel': 'Max Snapshot Retention',
+  'settings.autoSnapshotMaxCountDesc': 'Preserves manual snapshots first while pruning the oldest auto snapshots beyond the limit',
+  'settings.autoSnapshotCountOption': '{count}'
 };

@@ -20,6 +20,7 @@ import {
   LayoutGrid,
   LayoutTemplate,
   RefreshCw,
+  RotateCcw,
   Search,
   Sparkles,
   Star,
@@ -117,7 +118,7 @@ function buildWorkspaceTree(
 }
 
 export const WorkspaceSidebar: React.FC = () => {
-  const { t, localeMeta } = useI18n();
+  const { t, localeMeta, formatDate } = useI18n();
   const workspaceSidebarOpen = useUIStore((s) => s.workspaceSidebarOpen);
   const workspaceSidebarWidth = useUIStore((s) => s.workspaceSidebarWidth);
   const setWorkspaceSidebarOpen = useUIStore((s) => s.setWorkspaceSidebarOpen);
@@ -167,6 +168,7 @@ export const WorkspaceSidebar: React.FC = () => {
 
   const workspaceInfo = useWorkspaceStore((s) => s.workspaceInfo);
   const entries = useWorkspaceStore((s) => s.entries);
+  const trashEntries = useWorkspaceStore((s) => s.trashEntries);
   const recentFiles = useWorkspaceStore((s) => s.recentFiles);
   const favoritePaths = useWorkspaceStore((s) => s.favoritePaths);
   const loading = useWorkspaceStore((s) => s.loading);
@@ -176,11 +178,15 @@ export const WorkspaceSidebar: React.FC = () => {
   const activeFolderRelPath = useWorkspaceStore((s) => s.activeFolderRelPath);
 
   const refreshWorkspace = useWorkspaceStore((s) => s.refreshWorkspace);
+  const refreshTrash = useWorkspaceStore((s) => s.refreshTrash);
   const chooseWorkspaceDirectory = useWorkspaceStore((s) => s.chooseWorkspaceDirectory);
   const createFolder = useWorkspaceStore((s) => s.createFolder);
   const renameEntry = useWorkspaceStore((s) => s.renameEntry);
   const duplicateFile = useWorkspaceStore((s) => s.duplicateFile);
   const deleteEntry = useWorkspaceStore((s) => s.deleteEntry);
+  const restoreFromTrash = useWorkspaceStore((s) => s.restoreFromTrash);
+  const permanentlyDeleteFromTrash = useWorkspaceStore((s) => s.permanentlyDeleteFromTrash);
+  const emptyTrash = useWorkspaceStore((s) => s.emptyTrash);
   const revealEntry = useWorkspaceStore((s) => s.revealEntry);
   const pushLocalFileToRemote = useWorkspaceStore((s) => s.pushLocalFileToRemote);
   const pullRemoteFileToLocal = useWorkspaceStore((s) => s.pullRemoteFileToLocal);
@@ -198,6 +204,9 @@ export const WorkspaceSidebar: React.FC = () => {
   const [renameDraft, setRenameDraft] = useState('');
   const [confirmDeletePath, setConfirmDeletePath] = useState<string | null>(null);
   const [recentsOpen, setRecentsOpen] = useState(true);
+  const [trashOpen, setTrashOpen] = useState(false);
+  const [confirmEmptyTrash, setConfirmEmptyTrash] = useState(false);
+  const [confirmPermanentTrashId, setConfirmPermanentTrashId] = useState<string | null>(null);
   const [draggingEntry, setDraggingEntry] = useState<WorkspaceEntry | null>(null);
   const [dropFolderRelPath, setDropFolderRelPath] = useState<string | null>(null);
 
@@ -658,7 +667,7 @@ export const WorkspaceSidebar: React.FC = () => {
             }}
           >
             <span className="font-medium truncate" style={{ color: 'var(--wb-danger)' }}>
-              {platformKind === 'electron' ? t('sidebar.confirmTrash') : t('sidebar.confirmDelete')}
+              {t('sidebar.confirmTrash')}
             </span>
             <div className="flex items-center gap-1 shrink-0">
               <button
@@ -1184,6 +1193,222 @@ export const WorkspaceSidebar: React.FC = () => {
                     >
                       <X size={12} />
                     </button>
+                  </div>
+                );
+              })}
+          </div>
+        )}
+
+        {/* Collapsible Workspace Trash Section */}
+        {!q && (
+          <div className="pt-3 border-t space-y-1.5" style={{ borderColor: 'var(--wb-border)' }}>
+            <div className="px-2 py-1 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const nextOpen = !trashOpen;
+                  setTrashOpen(nextOpen);
+                  if (nextOpen) {
+                    void refreshTrash();
+                  } else {
+                    setConfirmEmptyTrash(false);
+                    setConfirmPermanentTrashId(null);
+                  }
+                }}
+                className="text-[12px] font-semibold flex items-center gap-1.5 min-w-0"
+                style={{ color: 'var(--wb-text-muted)' }}
+              >
+                <span className="opacity-70 shrink-0">
+                  {trashOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                </span>
+                <Trash2 size={13} className="shrink-0" />
+                <span className="truncate">{t('sidebar.trashTitle')}</span>
+                <span
+                  className="wb-num text-[10.5px] px-1.5 py-[1px] rounded-chip shrink-0 font-medium"
+                  style={{
+                    background:
+                      trashEntries.length > 0 ? 'var(--wb-danger-soft)' : 'var(--wb-surface-muted)',
+                    color: trashEntries.length > 0 ? 'var(--wb-danger)' : 'var(--wb-text-muted)'
+                  }}
+                >
+                  {trashEntries.length}
+                </span>
+              </button>
+
+              {trashOpen && trashEntries.length > 0 && !isReadOnlySpace && !confirmEmptyTrash && (
+                <button
+                  type="button"
+                  onClick={() => setConfirmEmptyTrash(true)}
+                  className="text-[11.5px] font-medium hover:underline shrink-0 cursor-pointer"
+                  style={{ color: 'var(--wb-danger)' }}
+                >
+                  {t('sidebar.trashEmptyAll')}
+                </button>
+              )}
+            </div>
+
+            {trashOpen && confirmEmptyTrash && (
+              <div
+                className="mx-1 px-2.5 py-2 rounded-ctl border space-y-1.5 text-[11.5px]"
+                style={{
+                  background: 'var(--wb-danger-soft)',
+                  borderColor: 'var(--wb-danger-border)'
+                }}
+              >
+                <div className="font-medium leading-snug" style={{ color: 'var(--wb-danger)' }}>
+                  {t('sidebar.trashConfirmEmpty')}
+                </div>
+                <div className="flex items-center justify-end gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmEmptyTrash(false)}
+                    className="wb-btn px-2 py-0.5 rounded-chip border text-[11px]"
+                    style={{ borderColor: 'var(--wb-border)' }}
+                  >
+                    {t('common.cancel')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setConfirmEmptyTrash(false);
+                      setConfirmPermanentTrashId(null);
+                      try {
+                        const count = await emptyTrash();
+                        showToast(t('toasts.trashEmptied', { count }));
+                      } catch (err) {
+                        showToast(err instanceof Error ? err.message : t('toasts.serverLoadFailed'));
+                      }
+                    }}
+                    className="px-2 py-0.5 rounded-chip text-white font-semibold text-[11px]"
+                    style={{ background: 'var(--wb-danger)' }}
+                  >
+                    {t('common.confirm')}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {trashOpen && trashEntries.length === 0 && (
+              <div
+                className="px-3 py-2 text-[12px] text-center rounded-ctl"
+                style={{ color: 'var(--wb-text-muted)' }}
+              >
+                {t('sidebar.trashEmpty')}
+              </div>
+            )}
+
+            {trashOpen &&
+              trashEntries.map((item) => {
+                const isConfirmingPerm = confirmPermanentTrashId === item.id;
+                return (
+                  <div key={item.id} className="space-y-1">
+                    <div
+                      className="group wb-row flex items-center justify-between gap-2 px-2.5 py-2 rounded-ctl text-[12.5px]"
+                      style={{ color: 'var(--wb-text-secondary)' }}
+                    >
+                      <div className="flex items-center gap-2 min-w-0 flex-1">
+                        {item.kind === 'directory' ? (
+                          <Folder size={15} className="shrink-0 opacity-75" style={{ color: '#f59e0b' }} />
+                        ) : (
+                          <FileText size={15} className="shrink-0 opacity-65" />
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate font-medium" title={item.originalRelPath}>
+                            {item.name}
+                          </div>
+                          <div
+                            className="text-[11px] truncate"
+                            style={{ color: 'var(--wb-text-muted)' }}
+                            title={`${item.originalRelPath} · ${formatDate(item.deletedAt, true)}`}
+                          >
+                            {item.originalRelPath} · {formatDate(item.deletedAt)}
+                          </div>
+                        </div>
+                      </div>
+
+                      {!isReadOnlySpace && !isConfirmingPerm && (
+                        <div className="flex items-center gap-0.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                const res = await restoreFromTrash(item.id);
+                                if (res) {
+                                  const displayName = res.restoredPath.split(/[/\\]/).pop() || item.name;
+                                  showToast(
+                                    res.renamed
+                                      ? t('toasts.trashRestoredRenamed', { name: displayName })
+                                      : t('toasts.trashRestored', { name: displayName })
+                                  );
+                                }
+                              } catch (err) {
+                                showToast(
+                                  err instanceof Error ? err.message : t('toasts.serverLoadFailed')
+                                );
+                              }
+                            }}
+                            className="wb-btn p-1 rounded-chip"
+                            style={{ color: 'var(--wb-accent)' }}
+                            title={t('sidebar.trashRestore')}
+                          >
+                            <RotateCcw size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmPermanentTrashId(item.id)}
+                            className="wb-btn p-1 rounded-chip"
+                            style={{ color: 'var(--wb-danger)' }}
+                            title={t('sidebar.trashDeletePermanent')}
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    {isConfirmingPerm && (
+                      <div
+                        className="mx-1 px-2.5 py-1.5 rounded-ctl border flex items-center justify-between gap-2 text-[11.5px]"
+                        style={{
+                          background: 'var(--wb-danger-soft)',
+                          borderColor: 'var(--wb-danger-border)'
+                        }}
+                      >
+                        <span className="font-medium truncate" style={{ color: 'var(--wb-danger)' }}>
+                          {t('sidebar.trashConfirmPermanentDelete')}
+                        </span>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => setConfirmPermanentTrashId(null)}
+                            className="wb-btn px-2 py-0.5 rounded-chip border text-[11px]"
+                            style={{ borderColor: 'var(--wb-border)' }}
+                          >
+                            {t('common.cancel')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              setConfirmPermanentTrashId(null);
+                              try {
+                                const ok = await permanentlyDeleteFromTrash(item.id);
+                                if (ok) {
+                                  showToast(t('toasts.trashDeletedPermanent', { name: item.name }));
+                                }
+                              } catch (err) {
+                                showToast(
+                                  err instanceof Error ? err.message : t('toasts.serverLoadFailed')
+                                );
+                              }
+                            }}
+                            className="px-2 py-0.5 rounded-chip text-white font-semibold text-[11px]"
+                            style={{ background: 'var(--wb-danger)' }}
+                          >
+                            {t('common.confirm')}
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 );
               })}

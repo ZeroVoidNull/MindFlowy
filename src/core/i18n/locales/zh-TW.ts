@@ -1828,5 +1828,27 @@ export const zhTW: Record<TranslationKey, string> = {
   'export.scopeBranchTarget': '分支根節點：「{title}」',
   'export.scopeAllSheetsZip': '全部畫布 (.zip · {count})',
   'export.previewBatchZip': '[全部畫布批次 ZIP 套件預覽]\n畫布數量：{count} 個（格式：{ext}）\n- manifest.json\n{files}',
-  'export.zipFilterName': 'ZIP 壓縮檔 (.zip)'
+  'export.zipFilterName': 'ZIP 壓縮檔 (.zip)',
+
+  // Workspace Trash & Scheduled Auto-Snapshots
+  'sidebar.trashTitle': '資源回收桶',
+  'sidebar.trashEmpty': '資源回收桶為空',
+  'sidebar.trashRestore': '還原',
+  'sidebar.trashDeletePermanent': '永久刪除',
+  'sidebar.trashEmptyAll': '清空',
+  'sidebar.trashConfirmEmpty': '永久清空資源回收桶中的所有項目？此操作無法復原。',
+  'sidebar.trashConfirmPermanentDelete': '永久刪除此項目？',
+  'toasts.trashRestored': '已從資源回收桶還原「{name}」',
+  'toasts.trashRestoredRenamed': '原路徑已存在同名檔案，已還原為「{name}」',
+  'toasts.trashDeletedPermanent': '已永久刪除「{name}」',
+  'toasts.trashEmptied': '已清空資源回收桶（共刪除 {count} 項）',
+  'history.badgeAuto': '自動',
+  'history.badgeManual': '手動',
+  'settings.autoSnapshotIntervalLabel': '定時自動快照間隔',
+  'settings.autoSnapshotIntervalDesc': '編輯且文件有未快照變更時，依設定週期於背景靜默歸檔歷史快照',
+  'settings.autoSnapshotOff': '關閉',
+  'settings.autoSnapshotMinutes': '{count} 分鐘',
+  'settings.autoSnapshotMaxCountLabel': '歷史快照保留上限',
+  'settings.autoSnapshotMaxCountDesc': '超出上限時優先保留手動快照，自動清理最早的自動快照',
+  'settings.autoSnapshotCountOption': '{count} 筆'
 };

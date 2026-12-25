@@ -2,6 +2,7 @@ import type {
   ExternalPluginPackage,
   OpenedFileResult,
   PlatformAdapter,
+  TrashEntry,
   WorkspaceEntry
 } from './adapter';
 import type {
@@ -49,6 +50,10 @@ export interface ElectronWindowAPI {
     targetPath: string
   ): Promise<{ newPath: string; newName: string } | null>;
   deleteWorkspaceEntry(targetPath: string): Promise<boolean>;
+  listTrashEntries(): Promise<TrashEntry[]>;
+  restoreTrashEntry(id: string): Promise<{ restoredPath: string; renamed: boolean } | null>;
+  permanentlyDeleteTrashEntry(id: string): Promise<boolean>;
+  emptyTrash(): Promise<number>;
   revealInFileManager(targetPath: string): Promise<void>;
 
   loadCustomMarkers(): Promise<string | null>;
@@ -400,6 +405,22 @@ export class ElectronPlatformAdapter implements PlatformAdapter {
 
   async deleteWorkspaceEntry(targetPath: string): Promise<boolean> {
     return this.api.deleteWorkspaceEntry(targetPath);
+  }
+
+  async listTrashEntries(): Promise<TrashEntry[]> {
+    return this.api.listTrashEntries();
+  }
+
+  async restoreTrashEntry(id: string): Promise<{ restoredPath: string; renamed: boolean } | null> {
+    return this.api.restoreTrashEntry(id);
+  }
+
+  async permanentlyDeleteTrashEntry(id: string): Promise<boolean> {
+    return this.api.permanentlyDeleteTrashEntry(id);
+  }
+
+  async emptyTrash(): Promise<number> {
+    return this.api.emptyTrash();
   }
 
   async revealInFileManager(targetPath: string): Promise<void> {

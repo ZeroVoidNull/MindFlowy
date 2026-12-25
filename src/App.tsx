@@ -40,11 +40,16 @@ import { TemplateModal } from './components/welcome/TemplateModal';
 import { GanttView } from './components/views/GanttView';
 import { KanbanView } from './components/views/KanbanView';
 import { getLocaleMeta, t } from './core/i18n';
+import { exportToFreeMindMM } from './core/io/freemindIO';
 import {
   createDefaultSheet,
   createEmptyWorkbook,
   createWorkbookFromTemplate
 } from './core/model/factory';
+import {
+  computeSimpleContentHash,
+  shouldTakeAutoSnapshot
+} from './core/model/snapshotPolicy';
 import {
   parseMindFlowyDeepLink,
   parseWebQueryOpenParams,
@@ -94,6 +99,7 @@ export const App: React.FC = () => {
   const openModalWindows = useUIStore((s) => s.openModalWindows);
   const platformKind = useUIStore((s) => s.platformKind);
   const accountFeaturesEnabled = useUIStore((s) => s.accountFeaturesEnabled);
+  const autoSnapshotIntervalMin = useUIStore((s) => s.autoSnapshotIntervalMin);
   const docTitle = useWorkbookStore((s) => s.docTitle);
   const hasOpenDocument = useWorkbookStore((s) => s.hasOpenDocument);
   const dirty = useWorkbookStore((s) => s.dirty);
@@ -103,6 +109,11 @@ export const App: React.FC = () => {
   const activeServerId = useRemoteServerStore((s) => s.activeServerId);
   const appRef = useRef<HTMLDivElement | null>(null);
   const splitDragRef = useRef<{ startX: number; startW: number } | null>(null);
+  const autoSnapshotStateRef = useRef<{
+    docKey: string;
+    lastSnapshotAt: number | null;
+    lastHash: string | null;
+  }>({ docKey: '', lastSnapshotAt: null, lastHash: null });
 
   useGlobalKeyboardShortcuts();
 
@@ -220,6 +231,68 @@ export const App: React.FC = () => {
         }
       });
   }, [connectionStatus]);
+
+  // Non-intrusive scheduled auto-snapshot timer (records 'auto' snapshot when dirty & content changed)
+  useEffect(() => {
+    if (!hasOpenDocument || autoSnapshotIntervalMin <= 0) return;
+
+    const docKey = workbookFilePath || docTitle;
+    if (autoSnapshotStateRef.current.docKey !== docKey) {
+      const existingSnaps = useWorkspaceStore.getState().snapshots;
+      const latestForDoc = existingSnaps.find(
+        (s) => s.filePath === docKey || s.filePath === `${docTitle}.mm`
+      );
+      autoSnapshotStateRef.current = {
+        docKey,
+        lastSnapshotAt: latestForDoc ? Date.parse(latestForDoc.createdAt) || Date.now() : Date.now(),
+        lastHash: latestForDoc ? computeSimpleContentHash(latestForDoc.xmlContent) : null
+      };
+    }
+
+    const tickMs = Math.min(60_000, Math.max(15_000, Math.floor((autoSnapshotIntervalMin * 60_000) / 4)));
+    const timer = window.setInterval(() => {
+      const wbState = useWorkbookStore.getState();
+      const intervalMin = useUIStore.getState().autoSnapshotIntervalMin;
+      if (!wbState.hasOpenDocument || !wbState.dirty || intervalMin <= 0) return;
+
+      try {
+        const mStore = useMarkerStore.getState();
+        const customGroups = [
+          ...(wbState.workbook.embeddedCustomMarkers || []),
+          ...mStore.userGroups,
+          ...mStore.pluginGroups
+        ];
+        const xml = exportToFreeMindMM(wbState.workbook, {
+          includeHook: true,
+          availableCustomGroups: customGroups
+        });
+        const currentHash = computeSimpleContentHash(xml);
+        const nowMs = Date.now();
+        const tracker = autoSnapshotStateRef.current;
+
+        if (
+          shouldTakeAutoSnapshot({
+            dirty: wbState.dirty,
+            lastSnapshotAt: tracker.lastSnapshotAt,
+            intervalMinutes: intervalMin,
+            currentHash,
+            lastHash: tracker.lastHash,
+            nowMs
+          })
+        ) {
+          useWorkspaceStore
+            .getState()
+            .recordSnapshot(wbState.workbook, wbState.docTitle, xml, { source: 'auto' });
+          tracker.lastSnapshotAt = nowMs;
+          tracker.lastHash = currentHash;
+        }
+      } catch {
+        // Auto-snapshot must never interrupt user editing
+      }
+    }, tickMs);
+
+    return () => window.clearInterval(timer);
+  }, [hasOpenDocument, autoSnapshotIntervalMin, workbookFilePath, docTitle]);
 
   // Keep independent Home window footer synced with current document title & dirty status
   useEffect(() => {

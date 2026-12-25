@@ -2224,7 +2224,7 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
         });
       }
 
-      useWorkspaceStore.getState().recordSnapshot(updatedWb, nextTitle, xml);
+      useWorkspaceStore.getState().recordSnapshot(updatedWb, nextTitle, xml, { source: 'manual' });
       void useWorkspaceStore.getState().refreshWorkspace();
 
       // If saved locally on Desktop and mindmaps bidirectional sync is enabled, sync to self-hosted
@@ -2327,7 +2327,7 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
       includeHook: true,
       availableCustomGroups
     });
-    useWorkspaceStore.getState().recordSnapshot(s.workbook, s.docTitle, xml);
+    useWorkspaceStore.getState().recordSnapshot(s.workbook, s.docTitle, xml, { source: 'manual' });
     useUIStore.getState().showToast(t('toasts.snapshotCreated'));
   },
 

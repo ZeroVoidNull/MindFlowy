@@ -2,12 +2,14 @@ import { create } from 'zustand';
 import { t } from '../core/i18n';
 import { exportToFreeMindMM } from '../core/io/freemindIO';
 import { createWorkbookFromTemplate, makeId } from '../core/model/factory';
+import { pruneVersionSnapshots } from '../core/model/snapshotPolicy';
 import { countTopics } from '../core/model/treeUtils';
 import type { Workbook } from '../core/model/types';
 import { getPlatformAdapter } from '../platform';
-import type { VersionSnapshot, WorkspaceEntry } from '../platform/adapter';
+import type { TrashEntry, VersionSnapshot, WorkspaceEntry } from '../platform/adapter';
 import { broadcastWindowSync } from '../window/windowSync';
 import { useRemoteServerStore } from './useRemoteServerStore';
+import { useUIStore } from './useUIStore';
 
 const FAVORITES_KEY = 'mf_favorite_files_v1';
 const SNAPSHOTS_KEY = 'mf_version_snapshots_v1';
@@ -46,12 +48,16 @@ function readSnapshots(): VersionSnapshot[] {
 }
 
 function writeSnapshots(list: VersionSnapshot[]): void {
-  try {
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(SNAPSHOTS_KEY, JSON.stringify(list.slice(0, 15)));
+  if (typeof localStorage === 'undefined') return;
+  let candidate = list;
+  while (candidate.length >= 0) {
+    try {
+      localStorage.setItem(SNAPSHOTS_KEY, JSON.stringify(candidate));
+      return;
+    } catch {
+      if (candidate.length === 0) return;
+      candidate = pruneVersionSnapshots(candidate, Math.max(0, Math.floor(candidate.length * 0.7)));
     }
-  } catch {
-    // ignore quota issues
   }
 }
 
@@ -65,6 +71,8 @@ function isUsingDesktopRemoteWorkspace(): boolean {
 export interface WorkspaceStoreState {
   workspaceInfo: { rootPath: string; label: string; canChangeRoot: boolean };
   entries: WorkspaceEntry[];
+  trashEntries: TrashEntry[];
+  trashLoading: boolean;
   recentFiles: string[];
   favoritePaths: string[];
   snapshots: VersionSnapshot[];
@@ -75,6 +83,7 @@ export interface WorkspaceStoreState {
   activeFolderRelPath: string;
 
   refreshWorkspace: () => Promise<void>;
+  refreshTrash: () => Promise<void>;
   refreshSnapshots: () => Promise<void>;
   chooseWorkspaceDirectory: () => Promise<boolean>;
   createFolder: (folderRelPath: string) => Promise<boolean>;
@@ -84,6 +93,9 @@ export interface WorkspaceStoreState {
   ) => Promise<{ newPath: string; newName: string } | null>;
   duplicateFile: (targetPath: string) => Promise<{ newPath: string; newName: string } | null>;
   deleteEntry: (targetPath: string) => Promise<boolean>;
+  restoreFromTrash: (id: string) => Promise<{ restoredPath: string; renamed?: boolean } | null>;
+  permanentlyDeleteFromTrash: (id: string) => Promise<boolean>;
+  emptyTrash: () => Promise<number>;
   revealEntry: (targetPath: string) => Promise<void>;
 
   pushLocalFileToRemote: (localPath: string, remoteFolderRelPath?: string) => Promise<string | null>;
@@ -98,7 +110,12 @@ export interface WorkspaceStoreState {
   toggleFolderExpanded: (relPath: string) => void;
   setActiveFolderRelPath: (relPath: string) => void;
 
-  recordSnapshot: (wb: Workbook, docTitle: string, xmlContent: string) => void;
+  recordSnapshot: (
+    wb: Workbook,
+    docTitle: string,
+    xmlContent: string,
+    options?: { source?: 'manual' | 'auto' }
+  ) => void;
   deleteSnapshot: (id: string) => void;
   clearSnapshots: () => void;
 }
@@ -110,6 +127,8 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => ({
     canChangeRoot: false
   },
   entries: [],
+  trashEntries: [],
+  trashLoading: false,
   recentFiles: [],
   favoritePaths: readFavorites(),
   snapshots: readSnapshots(),
@@ -118,6 +137,30 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => ({
   sortBy: 'updatedAt',
   expandedFolders: {},
   activeFolderRelPath: '',
+
+  refreshTrash: async () => {
+    set({ trashLoading: true });
+    try {
+      let trashEntries: TrashEntry[] = [];
+      if (isUsingDesktopRemoteWorkspace()) {
+        const remote = useRemoteServerStore.getState();
+        const client = remote.getConnectedClient();
+        if (client) {
+          trashEntries = await client.listTrash(remote.activeRemoteSpaceId);
+        }
+      } else {
+        const adapter = getPlatformAdapter();
+        if (adapter.listTrashEntries) {
+          trashEntries = await adapter.listTrashEntries();
+        }
+      }
+      set({ trashEntries });
+    } catch {
+      // ignore if server auth not yet unlocked or unsupported
+    } finally {
+      set({ trashLoading: false });
+    }
+  },
 
   refreshSnapshots: async () => {
     try {
@@ -141,7 +184,10 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => ({
         if (client) {
           const profile = remote.getActiveProfile();
           const activeSpace = remote.getActiveTeamSpace();
-          const entries = await client.listEntries(remote.activeRemoteSpaceId);
+          const [entries, trashEntries] = await Promise.all([
+            client.listEntries(remote.activeRemoteSpaceId),
+            client.listTrash(remote.activeRemoteSpaceId).catch(() => [])
+          ]);
           const userLabel = remote.currentUser
             ? ` · ${remote.currentUser.displayName || remote.currentUser.username}`
             : '';
@@ -162,6 +208,7 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => ({
             return {
               workspaceInfo: info,
               entries,
+              trashEntries,
               favoritePaths: readFavorites(),
               expandedFolders: nextExpanded
             };
@@ -196,11 +243,12 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => ({
         localStorage.setItem(SEEDED_BROWSER_WS_KEY, 'true');
       }
 
-      const [info, entries, recentFiles] = await Promise.all([
+      const [info, entries, recentFiles, trashEntries] = await Promise.all([
         adapter.getWorkspaceInfo?.() ??
           Promise.resolve({ rootPath: '', label: t('defaults.localWorkspace'), canChangeRoot: false }),
         adapter.listWorkspaceEntries?.() ?? Promise.resolve([]),
-        adapter.getRecentFiles()
+        adapter.getRecentFiles(),
+        adapter.listTrashEntries?.().catch(() => []) ?? Promise.resolve([])
       ]);
 
       const remoteState = useRemoteServerStore.getState();
@@ -228,6 +276,7 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => ({
         return {
           workspaceInfo: enrichedInfo,
           entries,
+          trashEntries,
           recentFiles,
           favoritePaths: readFavorites(),
           expandedFolders: nextExpanded
@@ -360,6 +409,61 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => ({
     return ok;
   },
 
+  restoreFromTrash: async (id) => {
+    let res: { restoredPath: string; renamed?: boolean } | null = null;
+    if (isUsingDesktopRemoteWorkspace()) {
+      const remote = useRemoteServerStore.getState();
+      const client = remote.getConnectedClient();
+      if (!client) return null;
+      res = await client.restoreTrash(id, remote.activeRemoteSpaceId);
+    } else {
+      const adapter = getPlatformAdapter();
+      if (!adapter.restoreTrashEntry) return null;
+      res = await adapter.restoreTrashEntry(id);
+    }
+    if (res) {
+      await get().refreshWorkspace();
+      broadcastWindowSync({ domain: 'workspace-refresh' });
+    }
+    return res;
+  },
+
+  permanentlyDeleteFromTrash: async (id) => {
+    let ok = false;
+    if (isUsingDesktopRemoteWorkspace()) {
+      const remote = useRemoteServerStore.getState();
+      const client = remote.getConnectedClient();
+      if (!client) return false;
+      ok = await client.permanentlyDeleteTrash(id, remote.activeRemoteSpaceId);
+    } else {
+      const adapter = getPlatformAdapter();
+      if (!adapter.permanentlyDeleteTrashEntry) return false;
+      ok = await adapter.permanentlyDeleteTrashEntry(id);
+    }
+    if (ok) {
+      await get().refreshTrash();
+      broadcastWindowSync({ domain: 'workspace-refresh' });
+    }
+    return ok;
+  },
+
+  emptyTrash: async () => {
+    let count = 0;
+    if (isUsingDesktopRemoteWorkspace()) {
+      const remote = useRemoteServerStore.getState();
+      const client = remote.getConnectedClient();
+      if (!client) return 0;
+      count = await client.emptyTrash(remote.activeRemoteSpaceId);
+    } else {
+      const adapter = getPlatformAdapter();
+      if (!adapter.emptyTrash) return 0;
+      count = await adapter.emptyTrash();
+    }
+    await get().refreshTrash();
+    broadcastWindowSync({ domain: 'workspace-refresh' });
+    return count;
+  },
+
   revealEntry: async (targetPath) => {
     if (isUsingDesktopRemoteWorkspace()) return;
     const adapter = getPlatformAdapter();
@@ -462,11 +566,12 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => ({
 
   setActiveFolderRelPath: (activeFolderRelPath) => set({ activeFolderRelPath }),
 
-  recordSnapshot: (wb, docTitle, xmlContent) => {
+  recordSnapshot: (wb, docTitle, xmlContent, options) => {
     let topicCount = 0;
     for (const s of wb.sheets) {
       topicCount += countTopics(s.rootTopic, true);
     }
+    const source: 'manual' | 'auto' = options?.source === 'auto' ? 'auto' : 'manual';
     const snap: VersionSnapshot = {
       id: makeId('snap'),
       filePath: wb.filePath || `${docTitle}.mm`,
@@ -474,12 +579,21 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => ({
       createdAt: new Date().toISOString(),
       topicCount,
       size: new Blob([xmlContent]).size,
-      xmlContent
+      xmlContent,
+      source
     };
-    const next = [snap, ...get().snapshots.filter((x) => x.xmlContent !== xmlContent)].slice(0, 60);
+    const maxCount = useUIStore.getState().autoSnapshotMaxCount || 30;
+    const prev = get().snapshots;
+    const deduped = [snap, ...prev.filter((x) => x.xmlContent !== xmlContent)];
+    const next = pruneVersionSnapshots(deduped, maxCount);
+    const keptIds = new Set(next.map((x) => x.id));
+    const dropped = deduped.filter((x) => !keptIds.has(x.id));
     writeSnapshots(next);
     set({ snapshots: next });
     void useRemoteServerStore.getState().persistSnapshotAsset(snap);
+    for (const old of dropped) {
+      void useRemoteServerStore.getState().deleteSnapshotAsset(old.id);
+    }
   },
 
   deleteSnapshot: (id) => {

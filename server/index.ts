@@ -72,30 +72,35 @@ import {
   createMindmapFolder,
   createShareRecord,
   createUserSnapshot,
-  deleteMindmapFile,
+  deleteMindmapEntry,
   deleteShareRecord,
   deleteUserSnapshot,
   deleteUserSpace,
   deleteUserTemplate,
   duplicateMindmapFile,
+  emptyTrash,
   ensureDataDirs,
   getSpaceUsageStats,
   InvalidPathError,
   listMindmapFiles,
   listServerPlugins,
   listShareRecords,
+  listTrashEntries,
   listUserSnapshots,
   listUserTemplates,
   listWorkspaceEntries,
   migrateLegacyDataToSpace,
+  permanentlyDeleteTrashEntry,
   QuotaExceededError,
   readMarkersLibrary,
   readMindmapFileWithMeta,
   readThemesLibrary,
+  readTrashEntryMeta,
   readUserSnapshot,
   readUserTemplate,
   renameMindmapEntry,
   resolvePublicShare,
+  restoreTrashEntry,
   updateShareRecord,
   writeMarkersLibrary,
   writeMindmapFile,
@@ -259,6 +264,7 @@ export function createMindFlowyHandler(
           oidc,
           capabilities: [
             'files',
+            'trash',
             'etag',
             'sync-manifest',
             'sse',
@@ -1546,13 +1552,24 @@ export function createMindFlowyHandler(
                 sendJson(res, 403, { error: '您在当前共享空间中为只读成员，无权删除文档', code: 'SPACE_READ_ONLY' });
                 return;
               }
-              await deleteMindmapFile(dataDir, rawName, target.spaceId);
+              const trashed = await deleteMindmapEntry(dataDir, rawName, target.spaceId);
+              await appendAuditLog(dataDir, {
+                action: 'trash.moved',
+                actorUserId: authCtx.user?.id,
+                actorUsername: authCtx.user?.username,
+                actorIp: getClientKey(req),
+                targetType: 'trash',
+                targetId: trashed.id,
+                targetLabel: trashed.originalRelPath,
+                status: 'success',
+                details: target.spaceId ? `space=${target.spaceId}` : undefined
+              });
               eventHub.publish(target.spaceId, {
                 type: 'file-deleted',
                 actorClientId,
                 path: decodeURIComponent(rawName)
               });
-              sendJson(res, 200, { ok: true });
+              sendJson(res, 200, { ok: true, trashed });
               return;
             }
           } catch (err) {
@@ -1584,6 +1601,125 @@ export function createMindFlowyHandler(
             }
             if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') {
               sendJson(res, 404, { error: '文件不存在' });
+              return;
+            }
+            throw err;
+          }
+        }
+
+        // Workspace Trash (Space-Isolated Soft Delete)
+        if (pathname === '/api/trash' || pathname.startsWith('/api/trash/')) {
+          try {
+            const target = await resolveTargetSpace();
+            if (pathname === '/api/trash' && method === 'GET') {
+              const entries = await listTrashEntries(dataDir, target.spaceId);
+              sendJson(res, 200, { entries, canWrite: target.canWrite });
+              return;
+            }
+            if (pathname === '/api/trash' && method === 'DELETE') {
+              if (!target.canWrite) {
+                sendJson(res, 403, { error: '您在当前共享空间中为只读成员，无权清空回收站', code: 'SPACE_READ_ONLY' });
+                return;
+              }
+              const deletedCount = await emptyTrash(dataDir, target.spaceId);
+              await appendAuditLog(dataDir, {
+                action: 'trash.emptied',
+                actorUserId: authCtx.user?.id,
+                actorUsername: authCtx.user?.username,
+                actorIp: getClientKey(req),
+                targetType: 'trash',
+                status: 'success',
+                details: `count=${deletedCount}${target.spaceId ? `, space=${target.spaceId}` : ''}`
+              });
+              sendJson(res, 200, { ok: true, deletedCount });
+              return;
+            }
+            if (pathname.startsWith('/api/trash/')) {
+              const rest = pathname.slice('/api/trash/'.length);
+              if (method === 'POST' && rest.endsWith('/restore')) {
+                if (!target.canWrite) {
+                  sendJson(res, 403, { error: '您在当前共享空间中为只读成员，无权恢复文件', code: 'SPACE_READ_ONLY' });
+                  return;
+                }
+                const rawId = rest.slice(0, -'/restore'.length);
+                if (target.quotaBytes) {
+                  const meta = await readTrashEntryMeta(dataDir, rawId, target.spaceId);
+                  if (meta && meta.size > 0) {
+                    await assertSpaceQuotaAvailable(dataDir, {
+                      spaceId: target.spaceId,
+                      quotaBytes: target.quotaBytes,
+                      incomingBytes: meta.size
+                    });
+                  }
+                }
+                const restored = await restoreTrashEntry(dataDir, rawId, target.spaceId);
+                await appendAuditLog(dataDir, {
+                  action: 'trash.restored',
+                  actorUserId: authCtx.user?.id,
+                  actorUsername: authCtx.user?.username,
+                  actorIp: getClientKey(req),
+                  targetType: 'trash',
+                  targetId: restored.entry.id,
+                  targetLabel: restored.restoredPath,
+                  status: 'success',
+                  details: restored.renamed ? 'renamed_on_collision' : undefined
+                });
+                eventHub.publish(target.spaceId, {
+                  type: 'file-updated',
+                  actorClientId,
+                  path: restored.restoredPath
+                });
+                sendJson(res, 200, {
+                  ok: true,
+                  restoredPath: restored.restoredPath,
+                  renamed: restored.renamed
+                });
+                return;
+              }
+              if (method === 'DELETE' && rest.length > 0) {
+                if (!target.canWrite) {
+                  sendJson(res, 403, { error: '您在当前共享空间中为只读成员，无权彻底删除文件', code: 'SPACE_READ_ONLY' });
+                  return;
+                }
+                const result = await permanentlyDeleteTrashEntry(dataDir, rest, target.spaceId);
+                if (!result.deleted) {
+                  sendJson(res, 404, { error: '回收站条目不存在' });
+                  return;
+                }
+                await appendAuditLog(dataDir, {
+                  action: 'trash.deleted',
+                  actorUserId: authCtx.user?.id,
+                  actorUsername: authCtx.user?.username,
+                  actorIp: getClientKey(req),
+                  targetType: 'trash',
+                  targetId: result.entry?.id || decodeURIComponent(rest),
+                  targetLabel: result.entry?.originalRelPath,
+                  status: 'success'
+                });
+                sendJson(res, 200, { ok: true });
+                return;
+              }
+            }
+          } catch (err) {
+            if (err instanceof SpaceError) {
+              sendJson(res, err.status, { error: err.message, code: err.code });
+              return;
+            }
+            if (err instanceof QuotaExceededError) {
+              sendJson(res, err.status, {
+                error: err.message,
+                code: err.code,
+                quotaBytes: err.quotaBytes,
+                usedBytes: err.usedBytes
+              });
+              return;
+            }
+            if (err instanceof InvalidPathError) {
+              sendJson(res, 400, { error: err.message });
+              return;
+            }
+            if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') {
+              sendJson(res, 404, { error: '回收站条目不存在' });
               return;
             }
             throw err;
@@ -1715,6 +1851,7 @@ export function createMindFlowyHandler(
               createdAt?: string;
               topicCount?: number;
               xmlContent?: string;
+              source?: 'manual' | 'auto';
             }>(req, 16 * 1024 * 1024);
             if (!body.xmlContent) {
               sendJson(res, 400, { error: '缺少快照内容' });
@@ -1728,7 +1865,8 @@ export function createMindFlowyHandler(
                 docTitle: body.docTitle || 'Untitled',
                 createdAt: body.createdAt,
                 topicCount: body.topicCount ?? 0,
-                xmlContent: body.xmlContent
+                xmlContent: body.xmlContent,
+                source: body.source === 'auto' ? 'auto' : body.source === 'manual' ? 'manual' : undefined
               },
               spaceId
             );
