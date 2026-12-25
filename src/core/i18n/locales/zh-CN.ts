@@ -1829,7 +1829,19 @@ export const zhCN = {
   'export.scopeBranchTarget': '分支根节点：「{title}」',
   'export.scopeAllSheetsZip': '全部画布 (.zip · {count})',
   'export.previewBatchZip': '[全部画布批量 ZIP 包预览]\n画布数量：{count} 个（格式：{ext}）\n- manifest.json\n{files}',
-  'export.zipFilterName': 'ZIP 压缩包 (.zip)'
+  'export.zipFilterName': 'ZIP 压缩包 (.zip)',
+
+  // Workspace Full-Text Search & Backlinks
+  'palette.tabContent': '全文内容',
+  'quickSwitcher.indexingContent': '正在索引工作区全文…',
+  'quickSwitcher.contentPrompt': '输入关键词搜索跨文档主题标题、标签、标注与备注（已索引 {count} 篇文档）',
+  'quickSwitcher.contentEmpty': '未在工作区文档内容中找到匹配主题',
+  'quickSwitcher.matchTitle': '标题',
+  'quickSwitcher.matchLabel': '标签',
+  'quickSwitcher.matchCallout': '标注',
+  'quickSwitcher.matchNotes': '备注',
+  'styleTab.backlinksSection': '反向链接 ({count})',
+  'styleTab.backlinksJumpHint': '点击跳转至引用来源主题'
 } as const;
 
 export type TranslationKey = keyof typeof zhCN;

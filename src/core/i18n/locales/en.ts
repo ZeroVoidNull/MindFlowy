@@ -1828,5 +1828,17 @@ export const en: Record<TranslationKey, string> = {
   'export.scopeBranchTarget': 'Branch root: "{title}"',
   'export.scopeAllSheetsZip': 'All Sheets (.zip · {count})',
   'export.previewBatchZip': '[All Sheets Batch ZIP Preview]\nSheets: {count} (Format: {ext})\n- manifest.json\n{files}',
-  'export.zipFilterName': 'ZIP Archive (.zip)'
+  'export.zipFilterName': 'ZIP Archive (.zip)',
+
+  // Workspace Full-Text Search & Backlinks
+  'palette.tabContent': 'Full-Text',
+  'quickSwitcher.indexingContent': 'Indexing workspace content…',
+  'quickSwitcher.contentPrompt': 'Type keywords to search topic titles, labels, callouts & notes ({count} docs indexed)',
+  'quickSwitcher.contentEmpty': 'No matching topic content found across workspace',
+  'quickSwitcher.matchTitle': 'Title',
+  'quickSwitcher.matchLabel': 'Label',
+  'quickSwitcher.matchCallout': 'Callout',
+  'quickSwitcher.matchNotes': 'Notes',
+  'styleTab.backlinksSection': 'Backlinks ({count})',
+  'styleTab.backlinksJumpHint': 'Click to jump to referencing topic'
 };

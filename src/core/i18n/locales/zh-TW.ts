@@ -1828,5 +1828,17 @@ export const zhTW: Record<TranslationKey, string> = {
   'export.scopeBranchTarget': '分支根節點：「{title}」',
   'export.scopeAllSheetsZip': '全部畫布 (.zip · {count})',
   'export.previewBatchZip': '[全部畫布批次 ZIP 套件預覽]\n畫布數量：{count} 個（格式：{ext}）\n- manifest.json\n{files}',
-  'export.zipFilterName': 'ZIP 壓縮檔 (.zip)'
+  'export.zipFilterName': 'ZIP 壓縮檔 (.zip)',
+
+  // Workspace Full-Text Search & Backlinks
+  'palette.tabContent': '全文內容',
+  'quickSwitcher.indexingContent': '正在索引工作區全文…',
+  'quickSwitcher.contentPrompt': '輸入關鍵字搜尋跨文件主題標題、標籤、標註與備註（已索引 {count} 份文件）',
+  'quickSwitcher.contentEmpty': '未在工作區文件內容中找到符合的主題',
+  'quickSwitcher.matchTitle': '標題',
+  'quickSwitcher.matchLabel': '標籤',
+  'quickSwitcher.matchCallout': '標註',
+  'quickSwitcher.matchNotes': '備註',
+  'styleTab.backlinksSection': '反向連結 ({count})',
+  'styleTab.backlinksJumpHint': '點擊跳轉至引用來源主題'
 };

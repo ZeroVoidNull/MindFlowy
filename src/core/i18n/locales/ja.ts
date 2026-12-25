@@ -1828,5 +1828,17 @@ export const ja: Record<TranslationKey, string> = {
   'export.scopeBranchTarget': 'ブランチのルート：「{title}」',
   'export.scopeAllSheetsZip': '全シート (.zip・{count})',
   'export.previewBatchZip': '[全シート一括 ZIP プレビュー]\nシート数：{count}（形式：{ext}）\n- manifest.json\n{files}',
-  'export.zipFilterName': 'ZIP アーカイブ (.zip)'
+  'export.zipFilterName': 'ZIP アーカイブ (.zip)',
+
+  // Workspace Full-Text Search & Backlinks
+  'palette.tabContent': '全文検索',
+  'quickSwitcher.indexingContent': 'ワークスペースの全文をインデックス中…',
+  'quickSwitcher.contentPrompt': 'キーワードを入力してトピック・ラベル・吹き出し・メモを横断検索（{count} 件をインデックス済み）',
+  'quickSwitcher.contentEmpty': 'ワークスペース内のコンテンツに一致するトピックが見つかりません',
+  'quickSwitcher.matchTitle': 'タイトル',
+  'quickSwitcher.matchLabel': 'ラベル',
+  'quickSwitcher.matchCallout': '吹き出し',
+  'quickSwitcher.matchNotes': 'メモ',
+  'styleTab.backlinksSection': 'バックリンク ({count})',
+  'styleTab.backlinksJumpHint': 'クリックして参照元トピックへ移動'
 };

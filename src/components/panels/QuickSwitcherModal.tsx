@@ -5,6 +5,7 @@ import {
   Clock,
   Columns2,
   Download,
+  FileSearch,
   FileText,
   FileX,
   Filter,
@@ -14,6 +15,7 @@ import {
   Keyboard,
   LayoutTemplate,
   ListTree,
+  Loader2,
   Maximize2,
   MessageSquare,
   Network,
@@ -27,6 +29,8 @@ import {
   Share2,
   Sparkles,
   Star,
+  StickyNote,
+  Tag,
   Terminal,
   Wand2,
   X
@@ -39,6 +43,13 @@ import {
 } from '../../core/i18n';
 import { createWorkbookFromTemplate, TEMPLATE_LIST } from '../../core/model/factory';
 import type { StructureType } from '../../core/model/types';
+import {
+  extractDocSearchIndex,
+  searchWorkspaceIndex,
+  type WorkspaceDocIndexEntry,
+  type WorkspaceSearchField,
+  type WorkspaceSearchHit
+} from '../../core/model/workspaceSearch';
 import { getAllThemes } from '../../core/themes/presets';
 import { formatShortcutLabel } from '../../hooks/useKeyboardShortcuts';
 import { usePluginStore } from '../../store/usePluginStore';
@@ -62,14 +73,15 @@ const QuickSwitcherHeaderBar: React.FC<{ children: React.ReactNode }> = ({ child
   );
 };
 
-type PaletteTab = 'all' | 'command' | 'file' | 'theme';
+type PaletteTab = 'all' | 'command' | 'file' | 'content' | 'theme';
 
 interface SwitcherItem {
   id: string;
   title: string;
   subtitle: string;
+  snippet?: string;
   badge: string;
-  kind: 'file' | 'recent' | 'template' | 'command' | 'theme' | 'structure' | 'plugin';
+  kind: 'file' | 'recent' | 'template' | 'command' | 'theme' | 'structure' | 'plugin' | 'content';
   icon?: React.ReactNode;
   isFavorite?: boolean;
   keywords?: string;
@@ -113,9 +125,11 @@ export const QuickSwitcherModal: React.FC = () => {
   const setInspectorTab = useUIStore((s) => s.setInspectorTab);
   const setCommentPopoverTopicId = useUIStore((s) => s.setCommentPopoverTopicId);
   const requestWithDirtyGuard = useUIStore((s) => s.requestWithDirtyGuard);
+  const requestFocusNode = useUIStore((s) => s.requestFocusNode);
   const showToast = useUIStore((s) => s.showToast);
 
   const workbook = useWorkbookStore((s) => s.workbook);
+  const docTitle = useWorkbookStore((s) => s.docTitle);
   const hasOpenDocument = useWorkbookStore((s) => s.hasOpenDocument);
   const selectedTopicIds = useWorkbookStore((s) => s.selectedTopicIds);
   const dirty = useWorkbookStore((s) => s.dirty);
@@ -123,6 +137,8 @@ export const QuickSwitcherModal: React.FC = () => {
   const loadWorkbook = useWorkbookStore((s) => s.loadWorkbook);
   const closeCurrentDocument = useWorkbookStore((s) => s.closeCurrentDocument);
   const openWorkspaceFile = useWorkbookStore((s) => s.openWorkspaceFile);
+  const switchSheet = useWorkbookStore((s) => s.switchSheet);
+  const revealAndSelectTopic = useWorkbookStore((s) => s.revealAndSelectTopic);
   const foldAll = useWorkbookStore((s) => s.foldAll);
   const foldToLevel = useWorkbookStore((s) => s.foldToLevel);
   const setSheetConfig = useWorkbookStore((s) => s.setSheetConfig);
@@ -133,6 +149,10 @@ export const QuickSwitcherModal: React.FC = () => {
   const entries = useWorkspaceStore((s) => s.entries);
   const recentFiles = useWorkspaceStore((s) => s.recentFiles);
   const favoritePaths = useWorkspaceStore((s) => s.favoritePaths);
+  const docSearchIndex = useWorkspaceStore((s) => s.docSearchIndex);
+  const indexingSearch = useWorkspaceStore((s) => s.indexingSearch);
+  const ensureSearchIndex = useWorkspaceStore((s) => s.ensureSearchIndex);
+  const refreshWorkspace = useWorkspaceStore((s) => s.refreshWorkspace);
   const pluginCommands = usePluginStore((s) => s.commands);
 
   const [query, setQuery] = useState('');
@@ -160,12 +180,59 @@ export const QuickSwitcherModal: React.FC = () => {
     }
   }, [activeModal, quickSwitcherInitialMode]);
 
+  // Lazily build/refresh workspace full-text search index when searching content
+  useEffect(() => {
+    if (activeModal !== 'quickSwitcher') return;
+    const rawTrimmed = query.trim();
+    const isCommandPrefix = rawTrimmed.startsWith('>');
+    if (isCommandPrefix) return;
+
+    const shouldIndex = tab === 'content' || (tab === 'all' && rawTrimmed.length >= 2);
+    if (!shouldIndex) return;
+
+    let cancelled = false;
+    const triggerIndex = async () => {
+      if (useWorkspaceStore.getState().entries.length === 0) {
+        await refreshWorkspace();
+      }
+      if (!cancelled) {
+        await ensureSearchIndex();
+      }
+    };
+    void triggerIndex();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeModal, ensureSearchIndex, query, refreshWorkspace, tab]);
+
+  const searchableDocEntries = useMemo<WorkspaceDocIndexEntry[]>(() => {
+    const byPath = new Map<string, WorkspaceDocIndexEntry>();
+    for (const entry of Object.values(docSearchIndex)) {
+      byPath.set(entry.filePath, entry);
+    }
+    if (hasOpenDocument) {
+      const livePath = workbook.filePath || '__active_unsaved__';
+      const existing = byPath.get(livePath);
+      byPath.set(
+        livePath,
+        extractDocSearchIndex(workbook, {
+          filePath: livePath,
+          relPath: existing?.relPath || docTitle || livePath,
+          docTitle: docTitle || existing?.docTitle || workbook.sheets[0]?.title,
+          updatedAt: existing?.updatedAt || ''
+        })
+      );
+    }
+    return Array.from(byPath.values());
+  }, [docSearchIndex, docTitle, hasOpenDocument, workbook]);
+
   const fmtKey = (spec: string) => formatShortcutLabel(spec, osPlatform);
 
   const items = useMemo<SwitcherItem[]>(() => {
     const rawTrimmed = query.trim();
     const isCommandPrefix = rawTrimmed.startsWith('>');
-    const cleanQuery = (isCommandPrefix ? rawTrimmed.slice(1) : rawTrimmed).trim().toLowerCase();
+    const cleanQueryRaw = (isCommandPrefix ? rawTrimmed.slice(1) : rawTrimmed).trim();
+    const cleanQuery = cleanQueryRaw.toLowerCase();
     const effectiveTab: PaletteTab = isCommandPrefix ? 'command' : tab;
 
     const list: SwitcherItem[] = [];
@@ -621,6 +688,95 @@ export const QuickSwitcherModal: React.FC = () => {
       }
     }
 
+    // 4. Full-Text Workspace Content Hits
+    const contentItems: SwitcherItem[] = [];
+    const shouldSearchContent =
+      (effectiveTab === 'content' && cleanQueryRaw.length > 0) ||
+      (effectiveTab === 'all' && cleanQueryRaw.length >= 2);
+
+    if (shouldSearchContent && searchableDocEntries.length > 0) {
+      const hits: WorkspaceSearchHit[] = searchWorkspaceIndex(
+        searchableDocEntries,
+        cleanQueryRaw,
+        { limit: effectiveTab === 'content' ? 50 : 8 }
+      );
+
+      const getFieldBadge = (field: WorkspaceSearchField): string => {
+        if (field === 'title') return t('quickSwitcher.matchTitle');
+        if (field === 'label') return t('quickSwitcher.matchLabel');
+        if (field === 'callout') return t('quickSwitcher.matchCallout');
+        return t('quickSwitcher.matchNotes');
+      };
+
+      const getFieldIcon = (field: WorkspaceSearchField): React.ReactNode => {
+        if (field === 'label') return <Tag size={15} className="shrink-0 opacity-80" />;
+        if (field === 'callout') return <MessageSquare size={15} className="shrink-0 opacity-80" />;
+        if (field === 'notes') return <StickyNote size={15} className="shrink-0 opacity-80" />;
+        return <FileSearch size={15} className="shrink-0 opacity-80" />;
+      };
+
+      const navigateToHit = (hit: WorkspaceSearchHit) => {
+        const focusTarget = () => {
+          const state = useWorkbookStore.getState();
+          if (
+            state.workbook.activeSheetId !== hit.sheetId &&
+            state.workbook.sheets.some((s) => s.id === hit.sheetId)
+          ) {
+            switchSheet(hit.sheetId);
+          }
+          revealAndSelectTopic(hit.topicId);
+          requestFocusNode(hit.topicId);
+        };
+
+        const curState = useWorkbookStore.getState();
+        const curPath = curState.workbook.filePath;
+        const isCurrentDoc =
+          curState.hasOpenDocument &&
+          (hit.filePath === '__active_unsaved__' ||
+            (Boolean(curPath) && (curPath === hit.filePath || curPath === hit.relPath)));
+
+        if (isCurrentDoc) {
+          closeModal();
+          focusTarget();
+          return;
+        }
+
+        requestWithDirtyGuard(
+          dirty,
+          t('unsaved.actionOpenFile', { name: hit.docTitle }),
+          async () => {
+            const opened = await openWorkspaceFile(hit.filePath);
+            if (!opened) return;
+            focusTarget();
+          }
+        );
+      };
+
+      for (const hit of hits) {
+        const locationParts = [hit.docTitle];
+        if (hit.sheetTitle) locationParts.push(hit.sheetTitle);
+        if (hit.breadcrumb.length > 0) locationParts.push(...hit.breadcrumb);
+        const location = locationParts.join(' › ');
+        const showSnippet =
+          Boolean(hit.snippet) && (hit.matchedField !== 'title' || hit.snippet !== hit.title);
+
+        contentItems.push({
+          id: `content:${hit.filePath}:${hit.sheetId}:${hit.topicId}`,
+          title: hit.title || hit.docTitle,
+          subtitle: location,
+          snippet: showSnippet ? hit.snippet : undefined,
+          badge: getFieldBadge(hit.matchedField),
+          kind: 'content',
+          icon: getFieldIcon(hit.matchedField),
+          onSelect: () => navigateToHit(hit)
+        });
+      }
+    }
+
+    if (effectiveTab === 'content') {
+      return contentItems;
+    }
+
     const filtered = cleanQuery
       ? list.filter(
           (it) =>
@@ -631,11 +787,13 @@ export const QuickSwitcherModal: React.FC = () => {
         )
       : list;
 
-    return filtered.sort((a, b) => {
+    const sortedBase = filtered.sort((a, b) => {
       if (a.isFavorite && !b.isFavorite) return -1;
       if (!a.isFavorite && b.isFavorite) return 1;
       return 0;
     });
+
+    return contentItems.length > 0 ? [...sortedBase, ...contentItems] : sortedBase;
   }, [
     closeAllModals,
     closeCurrentDocument,
@@ -660,13 +818,20 @@ export const QuickSwitcherModal: React.FC = () => {
     pluginCommands,
     query,
     recentFiles,
+    requestFocusNode,
     requestWithDirtyGuard,
+    revealAndSelectTopic,
+    searchableDocEntries,
     selectedTopicIds,
+    setCommentPopoverTopicId,
     setDrillRootTopicId,
+    setFilterOpen,
+    setInspectorTab,
     setSheetConfig,
     setTopicStructure,
     setViewMode,
     showToast,
+    switchSheet,
     t,
     tab,
     toggleAiPanel,
@@ -685,8 +850,11 @@ export const QuickSwitcherModal: React.FC = () => {
     { id: 'all', label: t('palette.tabAll') },
     { id: 'command', label: t('palette.tabCommands') },
     { id: 'file', label: t('palette.tabFiles') },
+    { id: 'content', label: t('palette.tabContent') },
     { id: 'theme', label: t('palette.tabAppearance') }
   ];
+
+  const effectiveTab: PaletteTab = query.trim().startsWith('>') ? 'command' : tab;
 
   return (
     <ModalShell
@@ -766,8 +934,15 @@ export const QuickSwitcherModal: React.FC = () => {
             );
           })}
         </div>
-        <span className="text-[11px] font-mono hidden sm:inline" style={{ color: 'var(--wb-text-muted)' }}>
-          {t('palette.hintPrefix')}
+        <span className="text-[11px] font-mono hidden sm:inline-flex items-center gap-1.5" style={{ color: 'var(--wb-text-muted)' }}>
+          {indexingSearch && (effectiveTab === 'content' || (effectiveTab === 'all' && query.trim().length >= 2)) ? (
+            <>
+              <Loader2 size={11} className="animate-spin" />
+              <span>{t('quickSwitcher.indexingContent')}</span>
+            </>
+          ) : (
+            t('palette.hintPrefix')
+          )}
         </span>
       </div>
 
@@ -805,6 +980,14 @@ export const QuickSwitcherModal: React.FC = () => {
                   >
                     {it.subtitle}
                   </div>
+                  {it.snippet && (
+                    <div
+                      className="text-[11px] truncate mt-0.5"
+                      style={{ color: 'var(--wb-text-secondary)' }}
+                    >
+                      {it.snippet}
+                    </div>
+                  )}
                 </div>
               </div>
               <span
@@ -822,10 +1005,21 @@ export const QuickSwitcherModal: React.FC = () => {
 
         {items.length === 0 && (
           <div
-            className="py-10 text-center text-[12.5px]"
+            className="py-10 px-4 text-center text-[12.5px] flex flex-col items-center gap-1.5"
             style={{ color: 'var(--wb-text-muted)' }}
           >
-            {t('quickSwitcher.empty')}
+            {effectiveTab === 'content' && indexingSearch ? (
+              <span className="inline-flex items-center gap-1.5">
+                <Loader2 size={13} className="animate-spin" />
+                <span>{t('quickSwitcher.indexingContent')}</span>
+              </span>
+            ) : effectiveTab === 'content' && query.trim().length === 0 ? (
+              <span>{t('quickSwitcher.contentPrompt', { count: searchableDocEntries.length })}</span>
+            ) : effectiveTab === 'content' ? (
+              <span>{t('quickSwitcher.contentEmpty')}</span>
+            ) : (
+              <span>{t('quickSwitcher.empty')}</span>
+            )}
           </div>
         )}
       </div>

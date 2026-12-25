@@ -11,6 +11,7 @@ import {
   type FloatingAlignMode
 } from '../core/layout/floatingAlign';
 import { diffWorkbooks, type WorkbookDiffSummary } from '../core/model/workbookDiff';
+import { parseTopicLinkRef } from '../core/model/backlinks';
 import {
   cycleMarkerOnTopic,
   mergeMarkerGroups,
@@ -1558,16 +1559,10 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
   },
 
   navigateToTopicLink: (targetRef) => {
-    const clean = targetRef.trim();
-    if (!clean) return false;
+    const parsed = parseTopicLinkRef(targetRef);
+    if (!parsed) return false;
     const wb = get().workbook;
-    let sheetId: string | undefined;
-    let topicId = clean;
-    if (clean.includes('#')) {
-      const [sId, tId] = clean.split('#');
-      sheetId = sId;
-      topicId = tId;
-    }
+    const { sheetId, topicId } = parsed;
 
     if (sheetId) {
       const targetSheet = wb.sheets.find((s) => s.id === sheetId);
