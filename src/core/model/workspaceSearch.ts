@@ -1,4 +1,5 @@
 import type { Topic, Workbook } from './types';
+import { findTopicWithParent } from './treeUtils';
 
 export type WorkspaceSearchField = 'title' | 'label' | 'callout' | 'notes';
 
@@ -357,4 +358,77 @@ export function searchWorkspaceIndex(
   });
 
   return hits.slice(0, limit);
+}
+
+export interface ResolvedSearchHitTarget {
+  sheetId: string;
+  topicId: string;
+}
+
+/**
+ * Resolves a search hit to an actual `(sheetId, topicId)` inside a live `workbook`.
+ * 1. Exact ID lookup (checking `hit.sheetId` first, then all sheets) for persistent-ID formats (.mm, .xmind, .canvas).
+ * 2. Structural fallback by `(sheetTitle, breadcrumb, title)` for formats whose importers
+ *    generate fresh random topic/sheet IDs on each import (.md, .opml).
+ */
+export function resolveSearchHitTarget(
+  workbook: Workbook,
+  hit: Pick<WorkspaceSearchHit, 'sheetId' | 'sheetTitle' | 'topicId' | 'title' | 'breadcrumb'>
+): ResolvedSearchHitTarget | null {
+  const sheets = workbook.sheets || [];
+  if (sheets.length === 0) return null;
+
+  // 1. Exact ID match: preferred sheet first, then fallback across all sheets
+  if (hit.sheetId) {
+    const preferredSheet = sheets.find((s) => s.id === hit.sheetId);
+    if (preferredSheet && findTopicWithParent(preferredSheet.rootTopic, hit.topicId)) {
+      return { sheetId: preferredSheet.id, topicId: hit.topicId };
+    }
+  }
+  for (const sheet of sheets) {
+    if (findTopicWithParent(sheet.rootTopic, hit.topicId)) {
+      return { sheetId: sheet.id, topicId: hit.topicId };
+    }
+  }
+
+  // 2. Structural fallback by title + breadcrumb + sheetTitle
+  const targetTitle = hit.title.trim();
+  const targetTitleLower = targetTitle.toLowerCase();
+  const indexed = extractDocSearchIndex(workbook, { filePath: workbook.filePath || '' });
+
+  let candidates = indexed.nodes.filter((n) => n.title.trim() === targetTitle);
+  if (candidates.length === 0 && targetTitleLower) {
+    candidates = indexed.nodes.filter((n) => n.title.trim().toLowerCase() === targetTitleLower);
+  }
+  if (candidates.length === 0) return null;
+
+  let bestNode = candidates[0];
+  let bestScore = -1;
+  const hitBread = hit.breadcrumb || [];
+  const hitSheetTitle = (hit.sheetTitle || '').trim();
+
+  for (const node of candidates) {
+    let score = 0;
+    if (
+      node.breadcrumb.length === hitBread.length &&
+      node.breadcrumb.every((seg, idx) => seg === hitBread[idx])
+    ) {
+      score += 100;
+    } else if (
+      hitBread.length > 0 &&
+      node.breadcrumb.length > 0 &&
+      node.breadcrumb[node.breadcrumb.length - 1] === hitBread[hitBread.length - 1]
+    ) {
+      score += 25;
+    }
+    if (hitSheetTitle && node.sheetTitle.trim() === hitSheetTitle) {
+      score += 40;
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      bestNode = node;
+    }
+  }
+
+  return { sheetId: bestNode.sheetId, topicId: bestNode.topicId };
 }

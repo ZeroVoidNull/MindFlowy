@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { codecRegistry } from '../src/core/io/codecRegistry';
 import { exportToFreeMindMM } from '../src/core/io/freemindIO';
 import { exportToJsonCanvas } from '../src/core/io/jsonCanvasIO';
 import { exportToMarkdown } from '../src/core/io/markdownIO';
@@ -9,9 +10,11 @@ import {
   parseTopicLinkRef
 } from '../src/core/model/backlinks';
 import { createDefaultSheet, createEmptyWorkbook, createTopic } from '../src/core/model/factory';
+import { findTopicWithParent } from '../src/core/model/treeUtils';
 import type { Topic, Workbook } from '../src/core/model/types';
 import {
   extractDocSearchIndex,
+  resolveSearchHitTarget,
   searchWorkspaceIndex
 } from '../src/core/model/workspaceSearch';
 import { getPlatformAdapter } from '../src/platform';
@@ -219,6 +222,73 @@ describe('Workspace Full-Text Search Engine (src/core/model/workspaceSearch.ts)'
     const entry = extractDocSearchIndex(wb, { filePath: '/ws/cycle.mm' });
     expect(entry.nodes.map((n) => n.topicId)).toEqual(['wb_cycle_root', 'cycle_child']);
   });
+
+  it('resolves cross-document search hits after re-importing .md and .opml with non-persistent random IDs', async () => {
+    // Markdown with duplicate leaf titles under different branches to verify breadcrumb disambiguation
+    const mdSource = [
+      '# Quarterly Plan',
+      '## Q1',
+      '### Auth',
+      '## Q2',
+      '### Auth',
+      '#### Token Rotation'
+    ].join('\n');
+
+    const indexedMdWb = await codecRegistry.importFile(mdSource, 'plan.md');
+    const mdEntry = extractDocSearchIndex(indexedMdWb, {
+      filePath: 'plan.md',
+      relPath: 'plan.md',
+      docTitle: 'plan',
+      updatedAt: '2026-04-01T00:00:00Z'
+    });
+    const q2AuthHit = searchWorkspaceIndex([mdEntry], 'Auth').find(
+      (h) => h.breadcrumb.includes('Q2')
+    );
+    expect(q2AuthHit).toBeDefined();
+
+    // Simulate opening plan.md later (markdownIO generates brand new random sheet & topic IDs)
+    const reopenedMdWb = await codecRegistry.importFile(mdSource, 'plan.md');
+    expect(findTopicWithParent(reopenedMdWb.sheets[0].rootTopic, q2AuthHit!.topicId)).toBeNull();
+
+    const resolvedMd = resolveSearchHitTarget(reopenedMdWb, q2AuthHit!);
+    expect(resolvedMd).not.toBeNull();
+    const resolvedMdNode = findTopicWithParent(reopenedMdWb.sheets[0].rootTopic, resolvedMd!.topicId);
+    expect(resolvedMdNode?.topic.title).toBe('Auth');
+    expect(resolvedMdNode?.parent?.title).toBe('Q2');
+
+    // OPML roundtrip with fresh random IDs on re-import
+    const opmlFixture = buildFixtureWorkbook('opml_reopen', 'Book', 'Book Outline', [
+      {
+        ...createTopic('Part II'),
+        id: 'orig_part2',
+        children: {
+          attached: [{ ...createTopic('Concurrency Chapter'), id: 'orig_chap' }]
+        }
+      }
+    ]);
+    const opmlText = exportToOPML(opmlFixture, opmlFixture.sheets[0]);
+    const indexedOpmlWb = await codecRegistry.importFile(opmlText, 'book.opml');
+    const opmlEntry = extractDocSearchIndex(indexedOpmlWb, {
+      filePath: 'book.opml',
+      relPath: 'book.opml',
+      docTitle: 'book',
+      updatedAt: '2026-04-01T00:00:00Z'
+    });
+    const opmlHit = searchWorkspaceIndex([opmlEntry], 'Concurrency Chapter')[0];
+    expect(opmlHit).toBeDefined();
+
+    const reopenedOpmlWb = await codecRegistry.importFile(opmlText, 'book.opml');
+    expect(findTopicWithParent(reopenedOpmlWb.sheets[0].rootTopic, opmlHit.topicId)).toBeNull();
+
+    const resolvedOpml = resolveSearchHitTarget(reopenedOpmlWb, opmlHit);
+    expect(resolvedOpml).not.toBeNull();
+    const resolvedOpmlNode = findTopicWithParent(
+      reopenedOpmlWb.sheets[0].rootTopic,
+      resolvedOpml!.topicId
+    );
+    expect(resolvedOpmlNode?.topic.title).toBe('Concurrency Chapter');
+    expect(resolvedOpmlNode?.parent?.title).toBe('Part II');
+  });
 });
 
 describe('Backlinks Finder & Topic Link Navigation (src/core/model/backlinks.ts)', () => {
@@ -343,6 +413,7 @@ describe('Backlinks Finder & Topic Link Navigation (src/core/model/backlinks.ts)
 describe('Lazy Cached Workspace Search Index (useWorkspaceStore.ensureSearchIndex)', () => {
   afterEach(() => {
     vi.restoreAllMocks();
+    useWorkspaceStore.getState().invalidateSearchIndex();
     useWorkspaceStore.setState({
       entries: [],
       docSearchIndex: {},
@@ -455,40 +526,94 @@ describe('Lazy Cached Workspace Search Index (useWorkspaceStore.ensureSearchInde
     expect(searchWorkspaceIndex(firstResult, 'API Gateway')[0]?.filePath).toBe('system.canvas');
     expect(searchWorkspaceIndex(firstResult, 'Quarterly OKRs')[0]?.filePath).toBe('strategy.xmind');
 
-    // 2nd run with unchanged entries (removing corrupt/secret so pending is 0): ZERO additional file reads
-    const stableEntries = initialEntries.filter(
-      (e) => e.path !== 'secret.mm' && e.path !== 'corrupt.xmind'
-    );
-    useWorkspaceStore.setState({ entries: stableEntries });
+    // 2nd run with the EXACT same entries (keeping secret.mm & corrupt.xmind in workspace!):
+    // ZERO additional file reads for BOTH valid cached files AND skipped encrypted/corrupt files
     const cachedResult = await useWorkspaceStore.getState().ensureSearchIndex();
     expect(cachedResult).toHaveLength(5);
     expect(readCounts.get('roadmap.mm')).toBe(1);
     expect(readCounts.get('notes.md')).toBe(1);
+    expect(readCounts.get('secret.mm')).toBe(1);
+    expect(readCounts.get('corrupt.xmind')).toBe(1);
 
-    // 3rd run: update roadmap.mm content + updatedAt and delete notes.md
+    // 3rd run: update roadmap.mm content + updatedAt, repair corrupt.xmind with new updatedAt, and delete notes.md
     const wbMmUpdated = buildFixtureWorkbook('mm_doc', 'Roadmap', 'Product Roadmap', [
       { ...createTopic('Federated Search V2'), id: 'mm_t2' }
     ]);
+    const wbRepaired = buildFixtureWorkbook('repaired_doc', 'Fixed', 'Recovered Map', [
+      { ...createTopic('Recovered Topic'), id: 'rep_t1' }
+    ]);
     fileStore.set('roadmap.mm', enc.encode(exportToFreeMindMM(wbMmUpdated)));
+    fileStore.set('corrupt.xmind', await exportToXMind(wbRepaired));
     useWorkspaceStore.setState({
-      entries: stableEntries
+      entries: initialEntries
         .filter((e) => e.path !== 'notes.md')
-        .map((e) =>
-          e.path === 'roadmap.mm' ? { ...e, updatedAt: '2026-01-02T12:00:00Z' } : e
-        )
+        .map((e) => {
+          if (e.path === 'roadmap.mm') return { ...e, updatedAt: '2026-01-02T12:00:00Z' };
+          if (e.path === 'corrupt.xmind') return { ...e, updatedAt: '2026-01-02T12:05:00Z' };
+          return e;
+        })
     });
 
     const updatedResult = await useWorkspaceStore.getState().ensureSearchIndex();
-    expect(updatedResult).toHaveLength(4);
-    // Only roadmap.mm was re-read; untouched files stayed cached
+    expect(updatedResult).toHaveLength(5);
+    // Only modified files were re-read; untouched valid & skipped files stayed cached
     expect(readCounts.get('roadmap.mm')).toBe(2);
+    expect(readCounts.get('corrupt.xmind')).toBe(2);
+    expect(readCounts.get('secret.mm')).toBe(1);
     expect(readCounts.get('outline.opml')).toBe(1);
     expect(readCounts.get('system.canvas')).toBe(1);
     expect(readCounts.get('strategy.xmind')).toBe(1);
 
-    // New content is searchable; deleted file is pruned
+    // New content & repaired file are searchable; deleted file is pruned
     expect(searchWorkspaceIndex(updatedResult, 'Federated Search')).toHaveLength(1);
+    expect(searchWorkspaceIndex(updatedResult, 'Recovered Topic')).toHaveLength(1);
     expect(searchWorkspaceIndex(updatedResult, 'Backlinks Design')).toHaveLength(0);
+  });
+
+  it('prevents a stale in-flight indexing run from overwriting a cleared index', async () => {
+    const enc = new TextEncoder();
+    const wb = buildFixtureWorkbook('stale_doc', 'Sheet', 'Stale Doc', [
+      { ...createTopic('Stale Topic'), id: 't_stale' }
+    ]);
+    const payload = enc.encode(exportToMarkdown(wb));
+
+    let resolveRead!: () => void;
+    const gate = new Promise<void>((r) => {
+      resolveRead = r;
+    });
+
+    const adapter = getPlatformAdapter();
+    vi.spyOn(adapter, 'readWorkspaceFile').mockImplementation(
+      async (targetPath: string): Promise<OpenedFileResult> => {
+        await gate;
+        return { fileName: targetPath, filePath: targetPath, data: payload };
+      }
+    );
+
+    useWorkspaceStore.setState({
+      entries: [
+        {
+          path: 'stale.md',
+          relPath: 'stale.md',
+          name: 'stale.md',
+          kind: 'file',
+          ext: '.md',
+          size: 40,
+          updatedAt: '2026-04-01T00:00:00Z'
+        }
+      ],
+      docSearchIndex: {}
+    });
+
+    const runPromise = useWorkspaceStore.getState().ensureSearchIndex();
+    // Simulate workspace switch / invalidation while the earlier scan is still in flight
+    useWorkspaceStore.getState().invalidateSearchIndex();
+    useWorkspaceStore.setState({ entries: [] });
+    resolveRead();
+
+    await runPromise;
+    expect(Object.keys(useWorkspaceStore.getState().docSearchIndex)).toHaveLength(0);
+    expect(useWorkspaceStore.getState().indexingSearch).toBe(false);
   });
 
   it('caps indexing concurrency safely across many workspace files', async () => {

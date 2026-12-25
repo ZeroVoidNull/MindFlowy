@@ -45,6 +45,7 @@ import { createWorkbookFromTemplate, TEMPLATE_LIST } from '../../core/model/fact
 import type { StructureType } from '../../core/model/types';
 import {
   extractDocSearchIndex,
+  resolveSearchHitTarget,
   searchWorkspaceIndex,
   type WorkspaceDocIndexEntry,
   type WorkspaceSearchField,
@@ -180,15 +181,14 @@ export const QuickSwitcherModal: React.FC = () => {
     }
   }, [activeModal, quickSwitcherInitialMode]);
 
-  // Lazily build/refresh workspace full-text search index when searching content
-  useEffect(() => {
-    if (activeModal !== 'quickSwitcher') return;
-    const rawTrimmed = query.trim();
-    const isCommandPrefix = rawTrimmed.startsWith('>');
-    if (isCommandPrefix) return;
+  // Lazily build/refresh workspace full-text search index only when entering content search
+  const shouldIndexContent =
+    activeModal === 'quickSwitcher' &&
+    !query.trim().startsWith('>') &&
+    (tab === 'content' || (tab === 'all' && query.trim().length >= 2));
 
-    const shouldIndex = tab === 'content' || (tab === 'all' && rawTrimmed.length >= 2);
-    if (!shouldIndex) return;
+  useEffect(() => {
+    if (!shouldIndexContent) return;
 
     let cancelled = false;
     const triggerIndex = async () => {
@@ -203,7 +203,7 @@ export const QuickSwitcherModal: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [activeModal, ensureSearchIndex, query, refreshWorkspace, tab]);
+  }, [shouldIndexContent, ensureSearchIndex, refreshWorkspace]);
 
   const searchableDocEntries = useMemo<WorkspaceDocIndexEntry[]>(() => {
     const byPath = new Map<string, WorkspaceDocIndexEntry>();
@@ -718,14 +718,16 @@ export const QuickSwitcherModal: React.FC = () => {
       const navigateToHit = (hit: WorkspaceSearchHit) => {
         const focusTarget = () => {
           const state = useWorkbookStore.getState();
+          const resolved = resolveSearchHitTarget(state.workbook, hit);
+          if (!resolved) return;
           if (
-            state.workbook.activeSheetId !== hit.sheetId &&
-            state.workbook.sheets.some((s) => s.id === hit.sheetId)
+            state.workbook.activeSheetId !== resolved.sheetId &&
+            state.workbook.sheets.some((s) => s.id === resolved.sheetId)
           ) {
-            switchSheet(hit.sheetId);
+            switchSheet(resolved.sheetId);
           }
-          revealAndSelectTopic(hit.topicId);
-          requestFocusNode(hit.topicId);
+          revealAndSelectTopic(resolved.topicId);
+          requestFocusNode(resolved.topicId);
         };
 
         const curState = useWorkbookStore.getState();

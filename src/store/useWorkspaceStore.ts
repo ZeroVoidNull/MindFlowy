@@ -23,8 +23,28 @@ const SEARCH_INDEX_CONCURRENCY = 4;
 
 let inFlightSearchIndexRun: {
   signature: string;
+  generation: number;
   promise: Promise<WorkspaceDocIndexEntry[]>;
 } | null = null;
+const skippedSearchCacheKeys = new Set<string>();
+let searchIndexGeneration = 0;
+let latestSearchIndexRunId = 0;
+
+function invalidateSearchIndexState(pathPrefix?: string): void {
+  searchIndexGeneration += 1;
+  inFlightSearchIndexRun = null;
+  if (!pathPrefix) {
+    skippedSearchCacheKeys.clear();
+    return;
+  }
+  const exactPrefix = `${pathPrefix}::`;
+  const childPrefix = `${pathPrefix}/`;
+  for (const key of skippedSearchCacheKeys) {
+    if (key.startsWith(exactPrefix) || key.startsWith(childPrefix)) {
+      skippedSearchCacheKeys.delete(key);
+    }
+  }
+}
 
 function getNormalizedEntryExt(entry: WorkspaceEntry): string {
   if (entry.ext) {
@@ -111,6 +131,7 @@ export interface WorkspaceStoreState {
   refreshWorkspace: () => Promise<void>;
   refreshSnapshots: () => Promise<void>;
   ensureSearchIndex: () => Promise<WorkspaceDocIndexEntry[]>;
+  invalidateSearchIndex: () => void;
   chooseWorkspaceDirectory: () => Promise<boolean>;
   createFolder: (folderRelPath: string) => Promise<boolean>;
   renameEntry: (
@@ -156,18 +177,37 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => ({
   docSearchIndex: {},
   indexingSearch: false,
 
+  invalidateSearchIndex: () => {
+    invalidateSearchIndexState();
+    set({ docSearchIndex: {}, indexingSearch: false });
+  },
+
   ensureSearchIndex: async () => {
     const indexableEntries = get().entries.filter(isIndexableWorkspaceFile);
-    const signature = indexableEntries
-      .map((e) => buildSearchCacheKey(e.path, e.updatedAt || ''))
-      .sort()
-      .join('\n');
+    const activeCacheKeys = new Set(
+      indexableEntries.map((e) => buildSearchCacheKey(e.path, e.updatedAt || ''))
+    );
+    const signature = Array.from(activeCacheKeys).sort().join('\n');
 
-    if (inFlightSearchIndexRun && inFlightSearchIndexRun.signature === signature) {
+    if (
+      inFlightSearchIndexRun &&
+      inFlightSearchIndexRun.signature === signature &&
+      inFlightSearchIndexRun.generation === searchIndexGeneration
+    ) {
       return inFlightSearchIndexRun.promise;
     }
 
+    const runGeneration = searchIndexGeneration;
+    const runId = ++latestSearchIndexRunId;
+
     const run = (async (): Promise<WorkspaceDocIndexEntry[]> => {
+      // Prune skipped/unreadable keys for deleted or modified files
+      for (const key of skippedSearchCacheKeys) {
+        if (!activeCacheKeys.has(key)) {
+          skippedSearchCacheKeys.delete(key);
+        }
+      }
+
       const currentCache = get().docSearchIndex;
       const nextIndex: Record<string, WorkspaceDocIndexEntry> = {};
       const pending: WorkspaceEntry[] = [];
@@ -178,12 +218,18 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => ({
         const cached = currentCache[cacheKey] || currentCache[entry.path];
         if (cached && cached.filePath === entry.path && cached.updatedAt === updatedAt) {
           nextIndex[cacheKey] = cached;
+        } else if (skippedSearchCacheKeys.has(cacheKey)) {
+          // Previously determined encrypted/corrupt for this exact path + updatedAt
+          continue;
         } else {
           pending.push(entry);
         }
       }
 
       if (pending.length === 0) {
+        if (runGeneration !== searchIndexGeneration || runId !== latestSearchIndexRunId) {
+          return Object.values(get().docSearchIndex);
+        }
         const prevKeys = Object.keys(currentCache);
         const nextKeys = Object.keys(nextIndex);
         const changed =
@@ -201,21 +247,29 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => ({
       const remoteClient = useRemoteDesktop ? remoteState?.getConnectedClient() ?? null : null;
 
       if (!useRemoteDesktop && !adapter.readWorkspaceFile) {
-        set({ docSearchIndex: nextIndex });
+        if (runGeneration === searchIndexGeneration && runId === latestSearchIndexRunId) {
+          set({ docSearchIndex: nextIndex });
+        }
         return Object.values(nextIndex);
       }
       if (useRemoteDesktop && !remoteClient) {
-        set({ docSearchIndex: nextIndex });
+        if (runGeneration === searchIndexGeneration && runId === latestSearchIndexRunId) {
+          set({ docSearchIndex: nextIndex });
+        }
         return Object.values(nextIndex);
       }
 
       set({ indexingSearch: true });
+      const runSkippedKeys: string[] = [];
       try {
         let cursor = 0;
         const workerCount = Math.min(SEARCH_INDEX_CONCURRENCY, pending.length);
 
         const worker = async (): Promise<void> => {
           while (cursor < pending.length) {
+            if (runGeneration !== searchIndexGeneration || runId !== latestSearchIndexRunId) {
+              return;
+            }
             const entry = pending[cursor];
             cursor += 1;
             const ext = getNormalizedEntryExt(entry);
@@ -245,6 +299,7 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => ({
                 const textProbe =
                   typeof data === 'string' ? data : new TextDecoder().decode(data);
                 if (isEncryptedMindFlowyEnvelope(textProbe)) {
+                  runSkippedKeys.push(cacheKey);
                   continue;
                 }
                 data = textProbe;
@@ -252,6 +307,7 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => ({
 
               const workbook = await codecRegistry.importFile(data, fileName);
               if (!workbook || !Array.isArray(workbook.sheets) || workbook.sheets.length === 0) {
+                runSkippedKeys.push(cacheKey);
                 continue;
               }
 
@@ -263,20 +319,32 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => ({
                 updatedAt
               });
             } catch {
-              // Tolerate encrypted, binary-corrupt, or temporarily unreadable files gracefully
+              // Tolerate encrypted, binary-corrupt, or unreadable files gracefully and cache skip
+              runSkippedKeys.push(cacheKey);
             }
           }
         };
 
         await Promise.all(Array.from({ length: workerCount }, () => worker()));
+
+        // Stale-run guard: never overwrite newer workspace state or cleared index
+        if (runGeneration !== searchIndexGeneration || runId !== latestSearchIndexRunId) {
+          return Object.values(get().docSearchIndex);
+        }
+
+        for (const k of runSkippedKeys) {
+          skippedSearchCacheKeys.add(k);
+        }
         set({ docSearchIndex: nextIndex });
         return Object.values(nextIndex);
       } finally {
-        set({ indexingSearch: false });
+        if (runId === latestSearchIndexRunId) {
+          set({ indexingSearch: false });
+        }
       }
     })();
 
-    inFlightSearchIndexRun = { signature, promise: run };
+    inFlightSearchIndexRun = { signature, generation: runGeneration, promise: run };
     try {
       return await run;
     } finally {
@@ -418,7 +486,8 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => ({
       await api.storagePolicyUpdate({ mindmaps: { localDir: chosen } }).catch(() => {});
       await useRemoteServerStore.getState().refreshStoragePolicy();
     }
-    set({ activeFolderRelPath: '', docSearchIndex: {} });
+    invalidateSearchIndexState();
+    set({ activeFolderRelPath: '', docSearchIndex: {}, indexingSearch: false });
     await get().refreshWorkspace();
     broadcastWindowSync({ domain: 'workspace-refresh' });
     broadcastWindowSync({ domain: 'storage-policy-refresh' });
@@ -464,12 +533,22 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => ({
     }
 
     if (res) {
+      invalidateSearchIndexState(targetPath);
       const favs = get().favoritePaths;
       if (favs.includes(targetPath)) {
         const nextFavs = favs.map((f) => (f === targetPath ? res!.newPath : f));
         writeFavorites(nextFavs);
         set({ favoritePaths: nextFavs });
       }
+      set((s) => {
+        const nextSearchIndex: Record<string, WorkspaceDocIndexEntry> = {};
+        for (const [key, item] of Object.entries(s.docSearchIndex)) {
+          if (item.filePath !== targetPath && !item.filePath.startsWith(`${targetPath}/`)) {
+            nextSearchIndex[key] = item;
+          }
+        }
+        return { docSearchIndex: nextSearchIndex };
+      });
       await get().refreshWorkspace();
       broadcastWindowSync({ domain: 'workspace-refresh' });
     }
@@ -509,6 +588,7 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => ({
     }
 
     if (ok) {
+      invalidateSearchIndexState(targetPath);
       const nextFavs = get().favoritePaths.filter(
         (f) => f !== targetPath && !f.startsWith(`${targetPath}/`)
       );
