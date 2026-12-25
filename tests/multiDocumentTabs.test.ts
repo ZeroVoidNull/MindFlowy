@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   findMatchingTabId,
   getAdjacentDocumentTabId,
@@ -17,6 +17,7 @@ import {
   formatShortcutLabel,
   parseShortcutTokens
 } from '../src/hooks/useKeyboardShortcuts';
+import { getPlatformAdapter } from '../src/platform';
 import { useUIStore } from '../src/store/useUIStore';
 import { getActiveSheetFromWorkbook, useWorkbookStore } from '../src/store/useWorkbookStore';
 
@@ -377,6 +378,127 @@ describe('2. Multi-document tabs store integration', () => {
     expect(emptyState.dirty).toBe(false);
     expect(emptyState.canUndo).toBe(false);
     expect(emptyState.canRedo).toBe(false);
+  });
+
+  it('does not clobber active dirty Tab B when Tab A saveWorkbook finishes in flight', async () => {
+    const adapter = getPlatformAdapter();
+    let resolveSave!: (val: { savedName: string; filePath?: string } | null) => void;
+    const saveSpy = vi.spyOn(adapter, 'saveFile').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveSave = resolve;
+        })
+    );
+
+    try {
+      const wbA = createEmptyWorkbook('Tab A Root');
+      wbA.filePath = '/ws/tab-a.mm';
+      const wbB = createEmptyWorkbook('Tab B Root');
+      wbB.filePath = '/ws/tab-b.mm';
+
+      const tabA = useWorkbookStore.getState().openTabFromWorkbook(wbA, 'Tab A');
+      const rootA = getActiveSheetFromWorkbook(useWorkbookStore.getState().workbook).rootTopic.id;
+      useWorkbookStore.getState().addChildTopic(rootA, false);
+      expect(useWorkbookStore.getState().dirty).toBe(true);
+
+      const tabB = useWorkbookStore.getState().openTabFromWorkbook(wbB, 'Tab B');
+      const rootB = getActiveSheetFromWorkbook(useWorkbookStore.getState().workbook).rootTopic.id;
+      const bChildId = useWorkbookStore.getState().addChildTopic(rootB, false)!;
+      useWorkbookStore.getState().updateTopicTitle(bChildId, 'Unsaved Tab B Edit');
+      expect(useWorkbookStore.getState().dirty).toBe(true);
+
+      // Switch to Tab A and kick off async save
+      useWorkbookStore.getState().switchDocumentTab(tabA);
+      const savePromise = useWorkbookStore.getState().saveWorkbook(false, { silent: true });
+
+      // While Tab A's save is still in flight, switch to dirty Tab B
+      useWorkbookStore.getState().switchDocumentTab(tabB);
+      expect(useWorkbookStore.getState().activeTabId).toBe(tabB);
+      expect(useWorkbookStore.getState().docTitle).toBe('Tab B');
+
+      // Complete Tab A's save
+      resolveSave({ savedName: 'tab-a-saved.mm', filePath: '/ws/tab-a-saved.mm' });
+      const ok = await savePromise;
+      expect(ok).toBe(true);
+
+      // Active Tab B must remain completely intact & dirty
+      const afterState = useWorkbookStore.getState();
+      expect(afterState.activeTabId).toBe(tabB);
+      expect(afterState.docTitle).toBe('Tab B');
+      expect(afterState.dirty).toBe(true);
+      expect(afterState.workbook.filePath).toBe('/ws/tab-b.mm');
+      expect(
+        getActiveSheetFromWorkbook(afterState.workbook).rootTopic.children.attached.some(
+          (c) => c.title === 'Unsaved Tab B Edit'
+        )
+      ).toBe(true);
+
+      // Background Tab A metadata & snapshot must be cleanly updated to saved state
+      const metaA = afterState.tabs.find((tab) => tab.tabId === tabA);
+      expect(metaA?.dirty).toBe(false);
+      expect(metaA?.docTitle).toBe('tab-a-saved');
+      expect(metaA?.filePath).toBe('/ws/tab-a-saved.mm');
+
+      useWorkbookStore.getState().switchDocumentTab(tabA);
+      expect(useWorkbookStore.getState().dirty).toBe(false);
+      expect(useWorkbookStore.getState().docTitle).toBe('tab-a-saved');
+      expect(useWorkbookStore.getState().workbook.filePath).toBe('/ws/tab-a-saved.mm');
+    } finally {
+      saveSpy.mockRestore();
+    }
+  });
+
+  it('preserves same-tab edits made while saveWorkbook is in flight and ignores closed-tab saves', async () => {
+    const adapter = getPlatformAdapter();
+    let resolveSave!: (val: { savedName: string; filePath?: string } | null) => void;
+    const saveSpy = vi.spyOn(adapter, 'saveFile').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveSave = resolve;
+        })
+    );
+
+    try {
+      // Case 1: Edit Tab A while its own save is in flight
+      const wbA = createEmptyWorkbook('Alpha');
+      wbA.filePath = '/ws/alpha.mm';
+      const tabA = useWorkbookStore.getState().openTabFromWorkbook(wbA, 'Alpha');
+      const rootA = getActiveSheetFromWorkbook(useWorkbookStore.getState().workbook).rootTopic.id;
+      useWorkbookStore.getState().addChildTopic(rootA, false);
+
+      const saveA = useWorkbookStore.getState().saveWorkbook(false, { silent: true });
+      const inFlightChild = useWorkbookStore.getState().addChildTopic(rootA, false)!;
+      useWorkbookStore.getState().updateTopicTitle(inFlightChild, 'In-Flight Edit');
+
+      resolveSave({ savedName: 'alpha.mm', filePath: '/ws/alpha.mm' });
+      expect(await saveA).toBe(true);
+
+      expect(useWorkbookStore.getState().dirty).toBe(true);
+      expect(
+        getActiveSheetFromWorkbook(useWorkbookStore.getState().workbook).rootTopic.children.attached.some(
+          (c) => c.title === 'In-Flight Edit'
+        )
+      ).toBe(true);
+
+      // Case 2: Close Tab A while a save is in flight -> Tab B stays untouched
+      const wbB = createEmptyWorkbook('Beta');
+      wbB.filePath = '/ws/beta.mm';
+      const tabB = useWorkbookStore.getState().openTabFromWorkbook(wbB, 'Beta');
+      useWorkbookStore.getState().switchDocumentTab(tabA);
+
+      const saveClosingA = useWorkbookStore.getState().saveWorkbook(false, { silent: true });
+      useWorkbookStore.getState().closeDocumentTab(tabA);
+      expect(useWorkbookStore.getState().activeTabId).toBe(tabB);
+
+      resolveSave({ savedName: 'alpha.mm', filePath: '/ws/alpha.mm' });
+      expect(await saveClosingA).toBe(true);
+
+      expect(useWorkbookStore.getState().activeTabId).toBe(tabB);
+      expect(useWorkbookStore.getState().docTitle).toBe('Beta');
+      expect(useWorkbookStore.getState().tabs.map((t) => t.tabId)).toEqual([tabB]);
+    } finally {
+      saveSpy.mockRestore();
+    }
   });
 });
 

@@ -2517,6 +2517,9 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
 
   saveWorkbook: async (saveAs = false, opts) => {
     const s = get();
+    const savingTabId = s.activeTabId;
+    const savedWorkbookRef = s.workbook;
+    const savedDocTitleRef = s.docTitle;
     const adapter = getPlatformAdapter();
     const remoteState = useRemoteServerStore.getState();
     const availableCustomGroups = getAllCustomGroups(s.workbook);
@@ -2704,41 +2707,105 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
       if (!res) return false;
 
       const nowIso = new Date().toISOString();
-      const updatedWb: Workbook = {
-        ...s.workbook,
-        filePath: res.filePath || res.savedName,
+      const savedFilePath = res.filePath || res.savedName;
+      const nextTitle = res.savedName.replace(/\.[^.]+$/, '');
+      const savedWbForSnapshot: Workbook = {
+        ...savedWorkbookRef,
+        filePath: savedFilePath,
         sourceFormat: 'mm'
       };
-      const nextTitle = res.savedName.replace(/\.[^.]+$/, '');
 
-      set((prev) => ({
-        dirty: false,
-        lastSavedAt: nowIso,
-        docTitle: nextTitle,
-        docOrigin: nextOrigin,
-        pendingConflict: null,
-        workbook: updatedWb,
-        tabs: syncActiveTabMetaList(prev.tabs, prev.activeTabId, {
-          docTitle: nextTitle,
-          filePath: updatedWb.filePath,
-          dirty: false,
-          docOrigin: nextOrigin,
-          lastSavedAt: nowIso
-        })
-      }));
-      captureActiveTabSnapshot(get());
-      clearUnsavedDraft();
-      if (updatedWb.filePath && updatedWb.filePath.trim()) {
-        writeLastOpenedFile({
-          filePath: updatedWb.filePath,
-          scope: nextOrigin.scope,
-          serverId: nextOrigin.serverId,
-          spaceId: nextOrigin.spaceId ?? null,
-          updatedAt: nowIso
-        });
+      const latest = get();
+      const tabStillExists = Boolean(
+        savingTabId && latest.tabs.some((tab) => tab.tabId === savingTabId)
+      );
+
+      if (tabStillExists && savingTabId) {
+        if (latest.activeTabId === savingTabId) {
+          const editedInFlight =
+            latest.workbook !== savedWorkbookRef || latest.docTitle !== savedDocTitleRef;
+          const mergedWb: Workbook = {
+            ...latest.workbook,
+            filePath: savedFilePath,
+            sourceFormat: 'mm'
+          };
+          const finalTitle =
+            latest.docTitle !== savedDocTitleRef ? latest.docTitle : nextTitle;
+          const finalDirty = editedInFlight;
+
+          set((prev) => ({
+            dirty: finalDirty,
+            lastSavedAt: nowIso,
+            docTitle: finalTitle,
+            docOrigin: nextOrigin,
+            pendingConflict: null,
+            workbook: mergedWb,
+            tabs: syncActiveTabMetaList(prev.tabs, savingTabId, {
+              docTitle: finalTitle,
+              filePath: savedFilePath,
+              dirty: finalDirty,
+              docOrigin: nextOrigin,
+              lastSavedAt: nowIso
+            })
+          }));
+          captureActiveTabSnapshot(get());
+          if (!finalDirty) {
+            clearUnsavedDraft();
+          }
+          if (savedFilePath && savedFilePath.trim()) {
+            writeLastOpenedFile({
+              filePath: savedFilePath,
+              scope: nextOrigin.scope,
+              serverId: nextOrigin.serverId,
+              spaceId: nextOrigin.spaceId ?? null,
+              updatedAt: nowIso
+            });
+          }
+        } else {
+          const bgSnap = tabSnapshots.get(savingTabId);
+          const bgEditedInFlight = Boolean(
+            bgSnap &&
+              (bgSnap.workbook !== savedWorkbookRef || bgSnap.docTitle !== savedDocTitleRef)
+          );
+          const bgFinalTitle =
+            bgSnap && bgSnap.docTitle !== savedDocTitleRef ? bgSnap.docTitle : nextTitle;
+          const bgMergedWb: Workbook = bgSnap
+            ? {
+                ...bgSnap.workbook,
+                filePath: savedFilePath,
+                sourceFormat: 'mm'
+              }
+            : savedWbForSnapshot;
+
+          if (bgSnap) {
+            tabSnapshots.set(savingTabId, {
+              ...bgSnap,
+              workbook: bgMergedWb,
+              docTitle: bgFinalTitle,
+              dirty: bgEditedInFlight,
+              lastSavedAt: nowIso,
+              docOrigin: nextOrigin
+            });
+          }
+
+          set((prev) => ({
+            tabs: prev.tabs.map((tab) =>
+              tab.tabId === savingTabId
+                ? {
+                    ...tab,
+                    docTitle: bgFinalTitle,
+                    filePath: savedFilePath,
+                    dirty: bgEditedInFlight,
+                    docOrigin: nextOrigin,
+                    lastSavedAt: nowIso
+                  }
+                : tab
+            )
+          }));
+        }
       }
 
-      useWorkspaceStore.getState().recordSnapshot(updatedWb, nextTitle, xml);
+      useWorkspaceStore.getState().recordSnapshot(savedWbForSnapshot, nextTitle, xml);
       void useWorkspaceStore.getState().refreshWorkspace();
 
       // If saved locally on Desktop and mindmaps bidirectional sync is enabled, sync to self-hosted
