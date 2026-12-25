@@ -1856,7 +1856,29 @@ export const zhCN = {
   'quickSwitcher.matchCallout': '标注',
   'quickSwitcher.matchNotes': '备注',
   'styleTab.backlinksSection': '反向链接 ({count})',
-  'styleTab.backlinksJumpHint': '点击跳转至引用来源主题'
+  'styleTab.backlinksJumpHint': '点击跳转至引用来源主题',
+
+  // Workspace Trash & Scheduled Auto-Snapshots
+  'sidebar.trashTitle': '回收站',
+  'sidebar.trashEmpty': '回收站为空',
+  'sidebar.trashRestore': '恢复',
+  'sidebar.trashDeletePermanent': '彻底删除',
+  'sidebar.trashEmptyAll': '清空',
+  'sidebar.trashConfirmEmpty': '清空全部回收站项目？此操作不可撤销。',
+  'sidebar.trashConfirmPermanentDelete': '彻底删除此项目？',
+  'toasts.trashRestored': '已从回收站恢复「{name}」',
+  'toasts.trashRestoredRenamed': '原路径已存在同名文件，已恢复为「{name}」',
+  'toasts.trashDeletedPermanent': '已彻底删除「{name}」',
+  'toasts.trashEmptied': '已清空回收站（共删除 {count} 项）',
+  'history.badgeAuto': '自动',
+  'history.badgeManual': '手动',
+  'settings.autoSnapshotIntervalLabel': '定时自动快照间隔',
+  'settings.autoSnapshotIntervalDesc': '编辑且文档存在未快照变更时，按设定周期在后台静默归档历史快照',
+  'settings.autoSnapshotOff': '关闭',
+  'settings.autoSnapshotMinutes': '{count} 分钟',
+  'settings.autoSnapshotMaxCountLabel': '历史快照保留上限',
+  'settings.autoSnapshotMaxCountDesc': '超出上限时优先保留手动快照，自动清理最早的自动快照',
+  'settings.autoSnapshotCountOption': '{count} 条'
 } as const;
 
 export type TranslationKey = keyof typeof zhCN;

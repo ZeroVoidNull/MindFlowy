@@ -70,6 +70,10 @@ export type AppearanceMode = 'system' | 'light' | 'dark';
 
 export type GlassStyle = 'luminous' | 'frosted' | 'solid';
 
+export type AutoSnapshotIntervalMin = 0 | 5 | 10 | 30;
+
+export type AutoSnapshotMaxCount = 15 | 30 | 50;
+
 export type SettingsSectionId =
   | 'appearance'
   | 'ai'
@@ -170,6 +174,26 @@ function readInitialGlassStyle(): GlassStyle {
   return 'luminous';
 }
 
+function readInitialAutoSnapshotIntervalMin(): AutoSnapshotIntervalMin {
+  const rawStr = readStringPref('mf_auto_snapshot_interval_min');
+  if (rawStr === null || rawStr.trim() === '') return 10;
+  const raw = Number(rawStr);
+  if (raw === 0 || raw === 5 || raw === 10 || raw === 30) {
+    return raw;
+  }
+  return 10;
+}
+
+function readInitialAutoSnapshotMaxCount(): AutoSnapshotMaxCount {
+  const rawStr = readStringPref('mf_auto_snapshot_max_count');
+  if (rawStr === null || rawStr.trim() === '') return 30;
+  const raw = Number(rawStr);
+  if (raw === 15 || raw === 30 || raw === 50) {
+    return raw;
+  }
+  return 30;
+}
+
 interface UIState {
   appearanceMode: AppearanceMode;
   workbench: 'light' | 'dark';
@@ -207,6 +231,8 @@ interface UIState {
   canvasRightClickMode: CanvasRightClickMode;
   mmIncludeHookDefault: boolean;
   autoSaveEnabled: boolean;
+  autoSnapshotIntervalMin: AutoSnapshotIntervalMin;
+  autoSnapshotMaxCount: AutoSnapshotMaxCount;
   accountFeaturesEnabled: boolean;
   activeModal: ModalKind;
   modalStack: ActiveModalKind[];
@@ -294,6 +320,8 @@ interface UIState {
   setCanvasRightClickMode: (mode: CanvasRightClickMode) => void;
   setMmIncludeHookDefault: (enabled: boolean) => void;
   setAutoSaveEnabled: (enabled: boolean) => void;
+  setAutoSnapshotIntervalMin: (minutes: AutoSnapshotIntervalMin) => void;
+  setAutoSnapshotMaxCount: (count: AutoSnapshotMaxCount) => void;
   setAccountFeaturesEnabled: (enabled: boolean) => void;
   resetPreferences: () => void;
   openModal: (modal: ModalKind, options?: { push?: boolean; inline?: boolean }) => void;
@@ -371,6 +399,8 @@ const initialCanvasRightClickMode: CanvasRightClickMode =
   rawRightClick === 'pan-or-menu' || rawRightClick === 'native' ? rawRightClick : 'menu';
 const initialMmIncludeHookDefault = readBoolPref('mf_mm_include_hook', true);
 const initialAutoSaveEnabled = readBoolPref('mf_auto_save', true);
+const initialAutoSnapshotIntervalMin = readInitialAutoSnapshotIntervalMin();
+const initialAutoSnapshotMaxCount = readInitialAutoSnapshotMaxCount();
 const initialAccountFeaturesEnabled = readBoolPref('mf_account_features_enabled', false);
 function detectInitialPlatform(): {
   platformKind: PlatformKind;
@@ -481,6 +511,8 @@ export const useUIStore = create<UIState>((set, get) => ({
   canvasRightClickMode: initialCanvasRightClickMode,
   mmIncludeHookDefault: initialMmIncludeHookDefault,
   autoSaveEnabled: initialAutoSaveEnabled,
+  autoSnapshotIntervalMin: initialAutoSnapshotIntervalMin,
+  autoSnapshotMaxCount: initialAutoSnapshotMaxCount,
   accountFeaturesEnabled: initialAccountFeaturesEnabled,
   activeModal: 'none',
   modalStack: [],
@@ -649,6 +681,8 @@ export const useUIStore = create<UIState>((set, get) => ({
       writePref('mf_canvas_right_click', 'menu');
       writePref('mf_mm_include_hook', 'true');
       writePref('mf_auto_save', 'true');
+      writePref('mf_auto_snapshot_interval_min', '10');
+      writePref('mf_auto_snapshot_max_count', '30');
       clearStoredFloatingGeometry();
       setActiveLocale(nextLocale, 'system');
       set({
@@ -667,6 +701,8 @@ export const useUIStore = create<UIState>((set, get) => ({
         canvasRightClickMode: 'menu',
         mmIncludeHookDefault: true,
         autoSaveEnabled: true,
+        autoSnapshotIntervalMin: 10,
+        autoSnapshotMaxCount: 30,
         workspaceSidebarWidth: PANEL_WIDTH_SPECS.workspaceSidebar.defaultWidth,
         inspectorWidth: PANEL_WIDTH_SPECS.inspector.defaultWidth,
         aiPanelWidth: PANEL_WIDTH_SPECS.aiPanel.defaultWidth
@@ -732,6 +768,14 @@ export const useUIStore = create<UIState>((set, get) => ({
     if (patch.autoSaveEnabled !== undefined) {
       writePref('mf_auto_save', String(patch.autoSaveEnabled));
       next.autoSaveEnabled = patch.autoSaveEnabled;
+    }
+    if (patch.autoSnapshotIntervalMin !== undefined) {
+      writePref('mf_auto_snapshot_interval_min', String(patch.autoSnapshotIntervalMin));
+      next.autoSnapshotIntervalMin = patch.autoSnapshotIntervalMin;
+    }
+    if (patch.autoSnapshotMaxCount !== undefined) {
+      writePref('mf_auto_snapshot_max_count', String(patch.autoSnapshotMaxCount));
+      next.autoSnapshotMaxCount = patch.autoSnapshotMaxCount;
     }
     if (patch.accountFeaturesEnabled !== undefined) {
       writePref('mf_account_features_enabled', String(patch.accountFeaturesEnabled));
@@ -862,6 +906,16 @@ export const useUIStore = create<UIState>((set, get) => ({
     set({ autoSaveEnabled: enabled });
     broadcastWindowSync({ domain: 'ui-prefs', patch: { autoSaveEnabled: enabled } });
   },
+  setAutoSnapshotIntervalMin: (minutes) => {
+    writePref('mf_auto_snapshot_interval_min', String(minutes));
+    set({ autoSnapshotIntervalMin: minutes });
+    broadcastWindowSync({ domain: 'ui-prefs', patch: { autoSnapshotIntervalMin: minutes } });
+  },
+  setAutoSnapshotMaxCount: (count) => {
+    writePref('mf_auto_snapshot_max_count', String(count));
+    set({ autoSnapshotMaxCount: count });
+    broadcastWindowSync({ domain: 'ui-prefs', patch: { autoSnapshotMaxCount: count } });
+  },
   setAccountFeaturesEnabled: (enabled) => {
     writePref('mf_account_features_enabled', String(enabled));
     set({ accountFeaturesEnabled: enabled });
@@ -884,6 +938,8 @@ export const useUIStore = create<UIState>((set, get) => ({
     writePref('mf_canvas_right_click', 'menu');
     writePref('mf_mm_include_hook', 'true');
     writePref('mf_auto_save', 'true');
+    writePref('mf_auto_snapshot_interval_min', '10');
+    writePref('mf_auto_snapshot_max_count', '30');
     writePref(INSPECTOR_COLLAPSED_KEY, '{}');
     clearStoredFloatingGeometry();
     setActiveLocale(nextLocale, 'system');
@@ -903,6 +959,8 @@ export const useUIStore = create<UIState>((set, get) => ({
       canvasRightClickMode: 'menu',
       mmIncludeHookDefault: true,
       autoSaveEnabled: true,
+      autoSnapshotIntervalMin: 10,
+      autoSnapshotMaxCount: 30,
       workspaceSidebarWidth: PANEL_WIDTH_SPECS.workspaceSidebar.defaultWidth,
       inspectorWidth: PANEL_WIDTH_SPECS.inspector.defaultWidth,
       aiPanelWidth: PANEL_WIDTH_SPECS.aiPanel.defaultWidth,

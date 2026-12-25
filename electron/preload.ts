@@ -54,6 +54,21 @@ const electronAPI = {
     ipcRenderer.invoke('workspace:duplicate', targetPath),
   deleteWorkspaceEntry: (targetPath: string): Promise<boolean> =>
     ipcRenderer.invoke('workspace:delete', targetPath),
+  listTrashEntries: (): Promise<
+    Array<{
+      id: string;
+      originalRelPath: string;
+      name: string;
+      kind: 'file' | 'directory';
+      size: number;
+      deletedAt: string;
+    }>
+  > => ipcRenderer.invoke('workspace:trash-list'),
+  restoreTrashEntry: (id: string): Promise<{ restoredPath: string; renamed: boolean } | null> =>
+    ipcRenderer.invoke('workspace:trash-restore', id),
+  permanentlyDeleteTrashEntry: (id: string): Promise<boolean> =>
+    ipcRenderer.invoke('workspace:trash-delete', id),
+  emptyTrash: (): Promise<number> => ipcRenderer.invoke('workspace:trash-empty'),
   revealInFileManager: (targetPath: string): Promise<void> =>
     ipcRenderer.invoke('workspace:reveal', targetPath),
 

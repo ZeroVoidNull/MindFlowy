@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 export interface MindmapFileMeta {
@@ -44,11 +44,23 @@ export interface StoredServerSnapshotMeta {
   createdAt: string;
   topicCount: number;
   size: number;
+  source?: 'manual' | 'auto';
+}
+
+export interface ServerTrashEntryMeta {
+  id: string;
+  originalRelPath: string;
+  name: string;
+  kind: 'file' | 'directory';
+  size: number;
+  deletedAt: string;
 }
 
 const ALLOWED_EXTS = ['.mm', '.xmind', '.opml', '.canvas', '.md', '.mmap', '.mmd', '.mfenc'];
 const SAFE_SPACE_ID_RE = /^[a-zA-Z0-9_-]{4,64}$/;
 const SAFE_SNAPSHOT_ID_RE = /^[a-zA-Z0-9_-]{4,64}$/;
+const SAFE_TRASH_ID_RE = /^[a-zA-Z0-9_-]{4,80}$/;
+const TRASH_DIR_NAME = '.trash';
 const MAX_SNAPSHOTS_PER_SPACE = 100;
 
 export class InvalidPathError extends Error {
@@ -138,6 +150,7 @@ export async function ensureDataDirs(dataDir: string, spaceId?: string): Promise
   await mkdir(path.join(spaceRoot, 'themes'), { recursive: true });
   await mkdir(path.join(spaceRoot, 'templates'), { recursive: true });
   await mkdir(path.join(spaceRoot, 'history'), { recursive: true });
+  await mkdir(path.join(spaceRoot, TRASH_DIR_NAME), { recursive: true });
 }
 
 export function sanitizeRelativeSegments(rawName: string): string[] {
@@ -405,14 +418,285 @@ export async function duplicateMindmapFile(
   };
 }
 
+async function computeEntrySize(absPath: string): Promise<number> {
+  try {
+    const st = await stat(absPath);
+    if (!st.isDirectory()) return st.size;
+    let total = 0;
+    const entries = await readdir(absPath, { withFileTypes: true });
+    for (const ent of entries) {
+      total += await computeEntrySize(path.join(absPath, ent.name));
+    }
+    return total;
+  } catch {
+    return 0;
+  }
+}
+
+async function moveEntrySafely(src: string, dest: string): Promise<void> {
+  await mkdir(path.dirname(dest), { recursive: true });
+  try {
+    await rename(src, dest);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code !== 'EXDEV') throw err;
+    await cp(src, dest, { recursive: true });
+    await rm(src, { recursive: true, force: true });
+  }
+}
+
+function formatRestoreTimestamp(date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`;
+}
+
+function resolveSafeTrashItemDir(dataDir: string, rawId: string, spaceId?: string): string {
+  let id: string;
+  try {
+    id = decodeURIComponent(rawId).trim();
+  } catch {
+    throw new InvalidPathError('非法的回收站条目标识');
+  }
+  if (!id || !SAFE_TRASH_ID_RE.test(id)) {
+    throw new InvalidPathError('非法的回收站条目标识');
+  }
+  const spaceRoot = resolveSpaceRoot(dataDir, spaceId);
+  const trashRoot = path.resolve(spaceRoot, TRASH_DIR_NAME);
+  const resolved = path.resolve(trashRoot, id);
+  if (!resolved.startsWith(trashRoot + path.sep)) {
+    throw new InvalidPathError('回收站路径越权被拒绝');
+  }
+  return resolved;
+}
+
+export async function deleteMindmapEntry(
+  dataDir: string,
+  name: string,
+  spaceId?: string
+): Promise<ServerTrashEntryMeta> {
+  await ensureDataDirs(dataDir, spaceId);
+  const target = resolveSafeMindmapPath(dataDir, name, { allowDirectory: true, spaceId });
+  const st = await stat(target); // Ensure exists so ENOENT is thrown if missing
+
+  const spaceRoot = resolveSpaceRoot(dataDir, spaceId);
+  const baseDir = path.resolve(spaceRoot, 'mindmaps');
+  const originalRelPath = path.relative(baseDir, target).replace(/\\/g, '/');
+  sanitizeRelativeSegments(originalRelPath);
+
+  const kind: 'file' | 'directory' = st.isDirectory() ? 'directory' : 'file';
+  const size = await computeEntrySize(target);
+  const id = `tr_${Date.now().toString(36)}_${randomBytes(4).toString('hex')}`;
+  const itemDir = resolveSafeTrashItemDir(dataDir, id, spaceId);
+  const payloadPath = path.join(itemDir, 'payload');
+  const metaPath = path.join(itemDir, 'meta.json');
+
+  const meta: ServerTrashEntryMeta = {
+    id,
+    originalRelPath,
+    name: path.basename(target),
+    kind,
+    size,
+    deletedAt: new Date().toISOString()
+  };
+
+  await mkdir(itemDir, { recursive: true });
+  await moveEntrySafely(target, payloadPath);
+  await atomicWriteBuffer(metaPath, JSON.stringify(meta, null, 2));
+  return meta;
+}
+
 export async function deleteMindmapFile(
   dataDir: string,
   name: string,
   spaceId?: string
 ): Promise<void> {
-  const target = resolveSafeMindmapPath(dataDir, name, { allowDirectory: true, spaceId });
-  await stat(target); // Ensure exists so ENOENT is thrown if missing
-  await rm(target, { recursive: true, force: false });
+  await deleteMindmapEntry(dataDir, name, spaceId);
+}
+
+export async function listTrashEntries(
+  dataDir: string,
+  spaceId?: string
+): Promise<ServerTrashEntryMeta[]> {
+  await ensureDataDirs(dataDir, spaceId);
+  const trashRoot = path.resolve(resolveSpaceRoot(dataDir, spaceId), TRASH_DIR_NAME);
+  let entries;
+  try {
+    entries = await readdir(trashRoot, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+
+  const results: ServerTrashEntryMeta[] = [];
+  for (const ent of entries) {
+    if (!ent.isDirectory() || !SAFE_TRASH_ID_RE.test(ent.name)) continue;
+    const itemDir = path.resolve(trashRoot, ent.name);
+    if (!itemDir.startsWith(trashRoot + path.sep)) continue;
+    try {
+      const [metaRaw] = await Promise.all([
+        readFile(path.join(itemDir, 'meta.json'), 'utf8'),
+        stat(path.join(itemDir, 'payload'))
+      ]);
+      const parsed = JSON.parse(metaRaw) as Partial<ServerTrashEntryMeta>;
+      if (!parsed.originalRelPath || !parsed.name) continue;
+      results.push({
+        id: ent.name,
+        originalRelPath: parsed.originalRelPath,
+        name: parsed.name,
+        kind: parsed.kind === 'directory' ? 'directory' : 'file',
+        size: typeof parsed.size === 'number' && Number.isFinite(parsed.size) ? parsed.size : 0,
+        deletedAt: typeof parsed.deletedAt === 'string' ? parsed.deletedAt : new Date(0).toISOString()
+      });
+    } catch {
+      // skip incomplete or malformed trash entry
+    }
+  }
+
+  return results.sort((a, b) => b.deletedAt.localeCompare(a.deletedAt));
+}
+
+export async function readTrashEntryMeta(
+  dataDir: string,
+  id: string,
+  spaceId?: string
+): Promise<ServerTrashEntryMeta | null> {
+  const itemDir = resolveSafeTrashItemDir(dataDir, id, spaceId);
+  try {
+    const [metaRaw] = await Promise.all([
+      readFile(path.join(itemDir, 'meta.json'), 'utf8'),
+      stat(path.join(itemDir, 'payload'))
+    ]);
+    const parsed = JSON.parse(metaRaw) as Partial<ServerTrashEntryMeta>;
+    if (!parsed.originalRelPath || !parsed.name) return null;
+    return {
+      id: path.basename(itemDir),
+      originalRelPath: parsed.originalRelPath,
+      name: parsed.name,
+      kind: parsed.kind === 'directory' ? 'directory' : 'file',
+      size: typeof parsed.size === 'number' && Number.isFinite(parsed.size) ? parsed.size : 0,
+      deletedAt: typeof parsed.deletedAt === 'string' ? parsed.deletedAt : new Date(0).toISOString()
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function restoreTrashEntry(
+  dataDir: string,
+  id: string,
+  spaceId?: string
+): Promise<{ restoredPath: string; renamed: boolean; entry: ServerTrashEntryMeta }> {
+  await ensureDataDirs(dataDir, spaceId);
+  const itemDir = resolveSafeTrashItemDir(dataDir, id, spaceId);
+  const metaPath = path.join(itemDir, 'meta.json');
+  const payloadPath = path.join(itemDir, 'payload');
+
+  const [metaRaw] = await Promise.all([readFile(metaPath, 'utf8'), stat(payloadPath)]);
+  const parsed = JSON.parse(metaRaw) as Partial<ServerTrashEntryMeta>;
+  if (!parsed.originalRelPath || !parsed.name) {
+    throw new InvalidPathError('回收站元数据已损坏');
+  }
+
+  const kind: 'file' | 'directory' = parsed.kind === 'directory' ? 'directory' : 'file';
+  let destAbs = resolveSafeMindmapPath(dataDir, parsed.originalRelPath, {
+    allowDirectory: kind === 'directory',
+    spaceId
+  });
+
+  let renamed = false;
+  const pathExists = async (p: string): Promise<boolean> => {
+    try {
+      await stat(p);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  if (await pathExists(destAbs)) {
+    renamed = true;
+    const stamp = formatRestoreTimestamp();
+    const baseDir = path.resolve(resolveSpaceRoot(dataDir, spaceId), 'mindmaps');
+    const relDir = path.relative(baseDir, path.dirname(destAbs)).replace(/\\/g, '/');
+    const origBase = path.basename(destAbs);
+    const ext = kind === 'directory' ? '' : path.extname(origBase);
+    const stem = ext ? origBase.slice(0, -ext.length) : origBase;
+
+    let candidateName = `${stem}-restored-${stamp}${ext}`;
+    let candidateRel = relDir ? `${relDir}/${candidateName}` : candidateName;
+    let candidateAbs = resolveSafeMindmapPath(dataDir, candidateRel, {
+      allowDirectory: kind === 'directory',
+      spaceId
+    });
+    let counter = 2;
+    while (await pathExists(candidateAbs)) {
+      candidateName = `${stem}-restored-${stamp}-${counter}${ext}`;
+      candidateRel = relDir ? `${relDir}/${candidateName}` : candidateName;
+      candidateAbs = resolveSafeMindmapPath(dataDir, candidateRel, {
+        allowDirectory: kind === 'directory',
+        spaceId
+      });
+      counter += 1;
+    }
+    destAbs = candidateAbs;
+  }
+
+  await moveEntrySafely(payloadPath, destAbs);
+  await rm(itemDir, { recursive: true, force: true });
+
+  const baseDir = path.resolve(resolveSpaceRoot(dataDir, spaceId), 'mindmaps');
+  const restoredPath = path.relative(baseDir, destAbs).replace(/\\/g, '/');
+  return {
+    restoredPath,
+    renamed,
+    entry: {
+      id: path.basename(itemDir),
+      originalRelPath: parsed.originalRelPath,
+      name: parsed.name,
+      kind,
+      size: typeof parsed.size === 'number' && Number.isFinite(parsed.size) ? parsed.size : 0,
+      deletedAt: typeof parsed.deletedAt === 'string' ? parsed.deletedAt : new Date(0).toISOString()
+    }
+  };
+}
+
+export async function permanentlyDeleteTrashEntry(
+  dataDir: string,
+  id: string,
+  spaceId?: string
+): Promise<{ deleted: boolean; entry?: ServerTrashEntryMeta }> {
+  await ensureDataDirs(dataDir, spaceId);
+  const itemDir = resolveSafeTrashItemDir(dataDir, id, spaceId);
+  let meta: ServerTrashEntryMeta | undefined;
+  try {
+    await stat(itemDir);
+    meta = (await readTrashEntryMeta(dataDir, id, spaceId)) || undefined;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') {
+      return { deleted: false };
+    }
+    throw err;
+  }
+  await rm(itemDir, { recursive: true, force: true });
+  return { deleted: true, entry: meta };
+}
+
+export async function emptyTrash(dataDir: string, spaceId?: string): Promise<number> {
+  await ensureDataDirs(dataDir, spaceId);
+  const trashRoot = path.resolve(resolveSpaceRoot(dataDir, spaceId), TRASH_DIR_NAME);
+  let entries;
+  try {
+    entries = await readdir(trashRoot, { withFileTypes: true });
+  } catch {
+    return 0;
+  }
+  let deletedCount = 0;
+  for (const ent of entries) {
+    if (!SAFE_TRASH_ID_RE.test(ent.name)) continue;
+    const itemDir = path.resolve(trashRoot, ent.name);
+    if (!itemDir.startsWith(trashRoot + path.sep)) continue;
+    await rm(itemDir, { recursive: true, force: true });
+    deletedCount += 1;
+  }
+  return deletedCount;
 }
 
 export async function readMarkersLibrary(
@@ -610,6 +894,7 @@ export async function createUserSnapshot(
     createdAt?: string;
     topicCount: number;
     xmlContent: string;
+    source?: 'manual' | 'auto';
   },
   spaceId?: string
 ): Promise<StoredServerSnapshotMeta> {
@@ -625,7 +910,8 @@ export async function createUserSnapshot(
     docTitle: payload.docTitle.trim() || 'Untitled',
     createdAt: payload.createdAt || new Date().toISOString(),
     topicCount: Number.isFinite(payload.topicCount) ? Math.max(0, Math.round(payload.topicCount)) : 0,
-    size: Buffer.byteLength(payload.xmlContent, 'utf8')
+    size: Buffer.byteLength(payload.xmlContent, 'utf8'),
+    ...(payload.source ? { source: payload.source } : {})
   };
 
   await atomicWriteBuffer(path.join(spaceRoot, 'history', `${id}.mm`), payload.xmlContent);

@@ -176,6 +176,24 @@ export const VersionHistoryModal: React.FC = () => {
               <div className="flex items-center gap-2">
                 <span className="text-[13px] font-semibold truncate">{snap.docTitle}</span>
                 <span
+                  className="text-[10.5px] px-1.5 py-[1px] rounded-chip font-medium shrink-0 border"
+                  style={
+                    snap.source === 'auto'
+                      ? {
+                          background: 'var(--wb-surface-muted)',
+                          borderColor: 'var(--wb-border)',
+                          color: 'var(--wb-text-secondary)'
+                        }
+                      : {
+                          background: 'var(--wb-accent-soft)',
+                          borderColor: 'var(--wb-accent-border)',
+                          color: 'var(--wb-accent)'
+                        }
+                  }
+                >
+                  {snap.source === 'auto' ? t('history.badgeAuto') : t('history.badgeManual')}
+                </span>
+                <span
                   className="text-[10.5px] px-1.5 py-[1px] rounded-chip font-mono shrink-0"
                   style={{
                     background: 'var(--wb-accent-soft)',

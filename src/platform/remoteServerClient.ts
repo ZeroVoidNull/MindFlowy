@@ -1,4 +1,4 @@
-import type { ExternalPluginPackage, WorkspaceEntry } from './adapter';
+import type { ExternalPluginPackage, TrashEntry, WorkspaceEntry } from './adapter';
 
 export type RemoteAuthMode = 'multi-user' | 'token' | 'none';
 export type RemoteUserRole = 'admin' | 'member';
@@ -213,6 +213,7 @@ export interface RemoteSnapshotMeta {
   createdAt: string;
   topicCount: number;
   size: number;
+  source?: 'manual' | 'auto';
 }
 
 export interface RemoteSnapshotFull extends RemoteSnapshotMeta {
@@ -1146,6 +1147,56 @@ export class RemoteServerClient {
     });
   }
 
+  // Workspace Trash (Space-Isolated)
+  async listTrash(spaceId?: string | null): Promise<TrashEntry[]> {
+    const res = await this.send({
+      method: 'GET',
+      path: '/api/trash',
+      headers: this.spaceHeaders(spaceId),
+      responseType: 'json'
+    });
+    const json = (res.json || {}) as { entries?: TrashEntry[] };
+    return Array.isArray(json.entries) ? json.entries : [];
+  }
+
+  async restoreTrash(
+    id: string,
+    spaceId?: string | null
+  ): Promise<{ restoredPath: string; renamed: boolean }> {
+    const res = await this.send({
+      method: 'POST',
+      path: `/api/trash/${encodeURIComponent(id)}/restore`,
+      headers: this.spaceHeaders(spaceId),
+      responseType: 'json'
+    });
+    const json = (res.json || {}) as { restoredPath: string; renamed?: boolean };
+    return {
+      restoredPath: json.restoredPath,
+      renamed: Boolean(json.renamed)
+    };
+  }
+
+  async permanentlyDeleteTrash(id: string, spaceId?: string | null): Promise<boolean> {
+    await this.send({
+      method: 'DELETE',
+      path: `/api/trash/${encodeURIComponent(id)}`,
+      headers: this.spaceHeaders(spaceId),
+      responseType: 'json'
+    });
+    return true;
+  }
+
+  async emptyTrash(spaceId?: string | null): Promise<number> {
+    const res = await this.send({
+      method: 'DELETE',
+      path: '/api/trash',
+      headers: this.spaceHeaders(spaceId),
+      responseType: 'json'
+    });
+    const json = (res.json || {}) as { deletedCount?: number };
+    return Number(json.deletedCount || 0);
+  }
+
   // Assets: Markers / Themes / Templates / History
   async getMarkers(): Promise<string> {
     const res = await this.send({ method: 'GET', path: '/api/markers', responseType: 'text' });
@@ -1246,6 +1297,7 @@ export class RemoteServerClient {
     createdAt?: string;
     topicCount: number;
     xmlContent: string;
+    source?: 'manual' | 'auto';
   }): Promise<RemoteSnapshotMeta> {
     const res = await this.send({
       method: 'POST',

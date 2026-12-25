@@ -1855,5 +1855,27 @@ export const en: Record<TranslationKey, string> = {
   'quickSwitcher.matchCallout': 'Callout',
   'quickSwitcher.matchNotes': 'Notes',
   'styleTab.backlinksSection': 'Backlinks ({count})',
-  'styleTab.backlinksJumpHint': 'Click to jump to referencing topic'
+  'styleTab.backlinksJumpHint': 'Click to jump to referencing topic',
+
+  // Workspace Trash & Scheduled Auto-Snapshots
+  'sidebar.trashTitle': 'Trash',
+  'sidebar.trashEmpty': 'Trash is empty',
+  'sidebar.trashRestore': 'Restore',
+  'sidebar.trashDeletePermanent': 'Delete Permanently',
+  'sidebar.trashEmptyAll': 'Empty Trash',
+  'sidebar.trashConfirmEmpty': 'Permanently empty all items in Trash? This cannot be undone.',
+  'sidebar.trashConfirmPermanentDelete': 'Permanently delete this item?',
+  'toasts.trashRestored': 'Restored "{name}" from Trash',
+  'toasts.trashRestoredRenamed': 'Target existed; restored as "{name}"',
+  'toasts.trashDeletedPermanent': 'Permanently deleted "{name}"',
+  'toasts.trashEmptied': 'Emptied Trash ({count} items removed)',
+  'history.badgeAuto': 'Auto',
+  'history.badgeManual': 'Manual',
+  'settings.autoSnapshotIntervalLabel': 'Scheduled Auto-Snapshot Interval',
+  'settings.autoSnapshotIntervalDesc': 'Silently archive version snapshots in the background when the document has unsaved changes',
+  'settings.autoSnapshotOff': 'Off',
+  'settings.autoSnapshotMinutes': '{count} min',
+  'settings.autoSnapshotMaxCountLabel': 'Max Snapshot Retention',
+  'settings.autoSnapshotMaxCountDesc': 'Preserves manual snapshots first while pruning the oldest auto snapshots beyond the limit',
+  'settings.autoSnapshotCountOption': '{count}'
 };
