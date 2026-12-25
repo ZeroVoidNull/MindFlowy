@@ -7,9 +7,11 @@ import {
   extractNonStreamText,
   getProviderPreset,
   normalizeBaseUrl,
-  parseSSELine
+  parseSSELine,
+  validateAIMessages
 } from './providers';
 import type {
+  AIChatMessage,
   AIConfig,
   AIModelsResult,
   AIStreamCallbacks,
@@ -86,7 +88,7 @@ export async function fetchServerAIConfig(): Promise<ServerAIConfigInfo | null> 
 
 export async function streamAIChat(
   config: AIConfig,
-  messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>,
+  messages: AIChatMessage[],
   callbacks: AIStreamCallbacks,
   signal?: AbortSignal
 ): Promise<string> {
@@ -99,6 +101,14 @@ export async function streamAIChat(
     const err = new Error(t('ai.errMissingModel'));
     callbacks.onError?.(err);
     throw err;
+  }
+
+  try {
+    validateAIMessages(messages);
+  } catch (err) {
+    const wrapped = err instanceof Error ? err : new Error(String(err));
+    callbacks.onError?.(wrapped);
+    throw wrapped;
   }
 
   let cleanBase: string;

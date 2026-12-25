@@ -2,6 +2,26 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 
 type AIProtocol = 'openai' | 'anthropic';
 
+type ProxyMessageContentPart =
+  | { type: 'text'; text: string }
+  | { type: 'image'; mimeType: string; base64: string };
+
+type ProxyMessageContent = string | ProxyMessageContentPart[];
+
+interface ProxyChatMessage {
+  role: 'system' | 'user' | 'assistant';
+  content: ProxyMessageContent;
+}
+
+const MAX_PROXY_CHAT_BODY_BYTES = 16 * 1024 * 1024; // 16 MB for multimodal requests
+const MAX_PROXY_IMAGE_BYTES = 8 * 1024 * 1024; // 8 MB decoded image limit
+const ALLOWED_PROXY_IMAGE_MIMES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/gif'
+]);
+
 interface ProxyConfigInput {
   provider?: string;
   protocol?: AIProtocol;
@@ -14,8 +34,83 @@ interface ProxyConfigInput {
 
 interface ChatRequestPayload {
   config?: ProxyConfigInput;
-  messages?: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
+  messages?: ProxyChatMessage[];
   stream?: boolean;
+}
+
+function estimateBase64Bytes(base64: string): number {
+  const clean = base64.replace(/\s+/g, '');
+  if (!clean) return 0;
+  let padding = 0;
+  if (clean.endsWith('==')) padding = 2;
+  else if (clean.endsWith('=')) padding = 1;
+  return Math.max(0, Math.floor((clean.length * 3) / 4) - padding);
+}
+
+function validateImagePart(part: { mimeType: string; base64: string }): {
+  mimeType: string;
+  base64: string;
+} {
+  const mimeType = String(part?.mimeType || '').trim().toLowerCase();
+  if (!ALLOWED_PROXY_IMAGE_MIMES.has(mimeType)) {
+    throw new Error(`Unsupported image MIME type: ${part?.mimeType || '(empty)'}`);
+  }
+  const cleanBase64 = String(part?.base64 || '').replace(/\s+/g, '');
+  if (!cleanBase64 || !/^[A-Za-z0-9+/]+={0,2}$/.test(cleanBase64)) {
+    throw new Error('Invalid or empty base64 image payload');
+  }
+  const decodedBytes = estimateBase64Bytes(cleanBase64);
+  if (decodedBytes <= 0 || decodedBytes > MAX_PROXY_IMAGE_BYTES) {
+    throw new Error('Image attachment exceeds maximum allowed size (8 MB)');
+  }
+  return { mimeType, base64: cleanBase64 };
+}
+
+function extractTextFromContent(content: ProxyMessageContent): string {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return '';
+  return content
+    .filter((p): p is { type: 'text'; text: string } => Boolean(p && p.type === 'text'))
+    .map((p) => String(p.text || ''))
+    .join('\n');
+}
+
+function serializeProxyContent(
+  protocol: AIProtocol,
+  content: ProxyMessageContent
+): string | Array<Record<string, unknown>> {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) {
+    throw new Error('Invalid AI message content format');
+  }
+  return content.map((part) => {
+    if (!part || typeof part !== 'object') {
+      throw new Error('Invalid AI message content part');
+    }
+    if (part.type === 'text') {
+      return { type: 'text', text: String(part.text || '') };
+    }
+    if (part.type === 'image') {
+      const valid = validateImagePart(part);
+      if (protocol === 'anthropic') {
+        return {
+          type: 'image',
+          source: {
+            type: 'base64',
+            media_type: valid.mimeType,
+            data: valid.base64
+          }
+        };
+      }
+      return {
+        type: 'image_url',
+        image_url: {
+          url: `data:${valid.mimeType};base64,${valid.base64}`
+        }
+      };
+    }
+    throw new Error('Unsupported AI message content part type');
+  });
 }
 
 function sendJson(res: ServerResponse, status: number, payload: unknown): void {
@@ -63,7 +158,7 @@ function readServerAIEnv() {
   };
 }
 
-function buildUpstreamRequest(
+export function buildUpstreamRequest(
   cfg: {
     protocol: AIProtocol;
     baseUrl: string;
@@ -71,7 +166,7 @@ function buildUpstreamRequest(
     model: string;
     temperature: number;
   },
-  messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>,
+  messages: ProxyChatMessage[],
   stream: boolean,
   maxTokens?: number
 ): { url: string; headers: Record<string, string>; body: Record<string, unknown> } {
@@ -90,12 +185,19 @@ function buildUpstreamRequest(
       url = cleanBase.endsWith('/v1') ? `${cleanBase}/messages` : `${cleanBase}/v1/messages`;
     }
     const systemParts: string[] = [];
-    const chatMessages: Array<{ role: 'user' | 'assistant'; content: string }> = [];
+    const chatMessages: Array<{
+      role: 'user' | 'assistant';
+      content: string | Array<Record<string, unknown>>;
+    }> = [];
     for (const m of messages) {
       if (m.role === 'system') {
-        if (m.content.trim()) systemParts.push(m.content);
+        const sysText = extractTextFromContent(m.content);
+        if (sysText.trim()) systemParts.push(sysText);
       } else {
-        chatMessages.push({ role: m.role, content: m.content });
+        chatMessages.push({
+          role: m.role,
+          content: serializeProxyContent('anthropic', m.content)
+        });
       }
     }
     if (chatMessages.length === 0) {
@@ -132,7 +234,10 @@ function buildUpstreamRequest(
   }
   const body: Record<string, unknown> = {
     model: cfg.model,
-    messages,
+    messages: messages.map((m) => ({
+      role: m.role,
+      content: serializeProxyContent('openai', m.content)
+    })),
     temperature: cfg.temperature,
     stream
   };
@@ -370,7 +475,7 @@ export async function handleAIRoute(
   if (pathname === '/api/ai/chat' && method === 'POST') {
     let payload: ChatRequestPayload;
     try {
-      payload = await readJsonBody<ChatRequestPayload>(req, 4 * 1024 * 1024);
+      payload = await readJsonBody<ChatRequestPayload>(req, MAX_PROXY_CHAT_BODY_BYTES);
     } catch (err) {
       sendJson(res, 400, { error: err instanceof Error ? err.message : 'Invalid JSON payload' });
       return true;

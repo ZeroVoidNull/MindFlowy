@@ -1,7 +1,7 @@
 import { getCurrentLocale } from '../i18n';
 import type { StructureType } from '../model/types';
 import type { TopicContextBundle, TranslatableTopicItem } from './contextSerializer';
-import type { AIOutputLanguage as OutLang } from './types';
+import type { AIChatMessage, AIOutputLanguage as OutLang } from './types';
 
 function resolveTargetLanguageInstruction(
   outputLanguage: OutLang,
@@ -55,6 +55,51 @@ export function buildGenerateMapMessages(opts: {
   return [
     { role: 'system', content: system },
     { role: 'user', content: user }
+  ];
+}
+
+export function buildGenerateFromImageMessages(opts: {
+  image: { mimeType: string; base64: string };
+  hint?: string;
+  structure?: StructureType | 'auto';
+  depth: 2 | 3 | 4;
+  outputLanguage: OutLang;
+}): AIChatMessage[] {
+  const langRule = resolveTargetLanguageInstruction(opts.outputLanguage);
+  const structureHint =
+    opts.structure && opts.structure !== 'auto'
+      ? `Set "structure" to "${opts.structure}".`
+      : 'Choose the most fitting "structure" from: "mind-map", "logic-right", "org-down", "fishbone-left", "timeline-horizontal", "tree-right", "quadrant", "matrix".';
+
+  const system = [
+    'You are an expert visual information architect and commercial mind mapping assistant.',
+    langRule,
+    'Carefully read all text, handwriting, whiteboard notes, diagrams, slides, tables, arrows, and visual hierarchy in the attached image.',
+    `Organize the extracted concepts into a clean structured mind map tree up to ${opts.depth} levels deep below the root.`,
+    structureHint,
+    'Keep each topic title concise (2-10 words), clear, and scannable. Optionally include concise "note" or 1-2 short "labels" on key nodes.',
+    'Return ONLY valid JSON matching this exact schema (no prose outside JSON):',
+    '{"rootTitle":"...","structure":"mind-map","nodes":[{"title":"...","note":"optional","labels":["optional"],"children":[{"title":"...","children":[]}]}]}'
+  ].join('\n');
+
+  const trimmedHint = opts.hint?.trim();
+  const userText = trimmedHint
+    ? `Analyze this image (whiteboard, slide, diagram, or document) and convert its key structure and content into a mind map.\n\nAdditional user guidance:\n${trimmedHint.slice(0, 2000)}`
+    : 'Analyze this image (whiteboard, slide, diagram, or document) and convert its key structure and content into a well-organized mind map.';
+
+  return [
+    { role: 'system', content: system },
+    {
+      role: 'user',
+      content: [
+        { type: 'text', text: userText },
+        {
+          type: 'image',
+          mimeType: opts.image.mimeType,
+          base64: opts.image.base64
+        }
+      ]
+    }
   ];
 }
 

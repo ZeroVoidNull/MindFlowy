@@ -1,4 +1,135 @@
-import type { AIConfig, AIProtocol, AIProviderId, AIProviderPreset } from './types';
+import type {
+  AIChatMessage,
+  AIConfig,
+  AIImageMimeType,
+  AIMessageContent,
+  AIMessageContentPart,
+  AIProtocol,
+  AIProviderId,
+  AIProviderPreset
+} from './types';
+
+export const MAX_AI_IMAGE_BYTES = 8 * 1024 * 1024; // 8 MB
+
+export const ALLOWED_AI_IMAGE_MIME_TYPES: readonly AIImageMimeType[] = [
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/gif'
+] as const;
+
+const ALLOWED_IMAGE_MIME_SET = new Set<string>(ALLOWED_AI_IMAGE_MIME_TYPES);
+
+export function isAllowedAIImageMimeType(mimeType: string): mimeType is AIImageMimeType {
+  return ALLOWED_IMAGE_MIME_SET.has(String(mimeType || '').trim().toLowerCase());
+}
+
+export function estimateBase64DecodedBytes(base64: string): number {
+  const clean = base64.replace(/\s+/g, '');
+  if (!clean) return 0;
+  let padding = 0;
+  if (clean.endsWith('==')) padding = 2;
+  else if (clean.endsWith('=')) padding = 1;
+  return Math.max(0, Math.floor((clean.length * 3) / 4) - padding);
+}
+
+export function validateAIImageAttachment(
+  image: { mimeType: string; base64: string },
+  maxBytes: number = MAX_AI_IMAGE_BYTES
+): { ok: true; mimeType: AIImageMimeType; base64: string; byteLength: number } | { ok: false; error: string } {
+  const mime = String(image?.mimeType || '').trim().toLowerCase();
+  if (!isAllowedAIImageMimeType(mime)) {
+    return {
+      ok: false,
+      error: `Unsupported image MIME type: ${image?.mimeType || '(empty)'}. Allowed: ${ALLOWED_AI_IMAGE_MIME_TYPES.join(', ')}`
+    };
+  }
+  const cleanBase64 = String(image?.base64 || '').replace(/\s+/g, '');
+  if (!cleanBase64 || !/^[A-Za-z0-9+/]+={0,2}$/.test(cleanBase64)) {
+    return { ok: false, error: 'Invalid or empty base64 image payload' };
+  }
+  const byteLength = estimateBase64DecodedBytes(cleanBase64);
+  if (byteLength <= 0) {
+    return { ok: false, error: 'Empty image payload' };
+  }
+  if (byteLength > maxBytes) {
+    const maxMb = Math.round((maxBytes / (1024 * 1024)) * 10) / 10;
+    return { ok: false, error: `Image size exceeds maximum allowed limit (${maxMb} MB)` };
+  }
+  return { ok: true, mimeType: mime, base64: cleanBase64, byteLength };
+}
+
+export function validateAIMessages(
+  messages: AIChatMessage[],
+  maxImageBytes: number = MAX_AI_IMAGE_BYTES
+): void {
+  for (const msg of messages) {
+    if (typeof msg.content === 'string') continue;
+    if (!Array.isArray(msg.content)) {
+      throw new Error('Invalid AI message content format');
+    }
+    for (const part of msg.content) {
+      if (part.type === 'image') {
+        const check = validateAIImageAttachment(part, maxImageBytes);
+        if (!check.ok) {
+          throw new Error(check.error);
+        }
+      }
+    }
+  }
+}
+
+function extractTextFromContent(content: AIMessageContent): string {
+  if (typeof content === 'string') return content;
+  return content
+    .filter((p): p is { type: 'text'; text: string } => p.type === 'text')
+    .map((p) => p.text)
+    .join('\n');
+}
+
+function serializeOpenAIContent(
+  content: AIMessageContent
+): string | Array<Record<string, unknown>> {
+  if (typeof content === 'string') return content;
+  return content.map((part: AIMessageContentPart) => {
+    if (part.type === 'text') {
+      return { type: 'text', text: part.text };
+    }
+    const check = validateAIImageAttachment(part);
+    if (!check.ok) {
+      throw new Error(check.error);
+    }
+    return {
+      type: 'image_url',
+      image_url: {
+        url: `data:${check.mimeType};base64,${check.base64}`
+      }
+    };
+  });
+}
+
+function serializeAnthropicContent(
+  content: AIMessageContent
+): string | Array<Record<string, unknown>> {
+  if (typeof content === 'string') return content;
+  return content.map((part: AIMessageContentPart) => {
+    if (part.type === 'text') {
+      return { type: 'text', text: part.text };
+    }
+    const check = validateAIImageAttachment(part);
+    if (!check.ok) {
+      throw new Error(check.error);
+    }
+    return {
+      type: 'image',
+      source: {
+        type: 'base64',
+        media_type: check.mimeType,
+        data: check.base64
+      }
+    };
+  });
+}
 
 export const AI_PROVIDER_PRESETS: AIProviderPreset[] = [
   {
@@ -96,7 +227,7 @@ export interface BuiltAIRequest {
 
 export function buildProviderRequest(
   config: Pick<AIConfig, 'protocol' | 'baseUrl' | 'apiKey' | 'model' | 'temperature'>,
-  messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>,
+  messages: AIChatMessage[],
   stream: boolean,
   options?: { maxTokens?: number }
 ): BuiltAIRequest {
@@ -106,6 +237,7 @@ export function buildProviderRequest(
   if (!model) {
     throw new Error('AI model name is required');
   }
+  validateAIMessages(messages);
   const temperature = Number.isFinite(config.temperature)
     ? Math.max(0, Math.min(2, config.temperature))
     : 0.7;
@@ -117,12 +249,19 @@ export function buildProviderRequest(
     }
 
     const systemParts: string[] = [];
-    const chatMessages: Array<{ role: 'user' | 'assistant'; content: string }> = [];
+    const chatMessages: Array<{
+      role: 'user' | 'assistant';
+      content: string | Array<Record<string, unknown>>;
+    }> = [];
     for (const m of messages) {
       if (m.role === 'system') {
-        if (m.content.trim()) systemParts.push(m.content);
+        const sysText = extractTextFromContent(m.content);
+        if (sysText.trim()) systemParts.push(sysText);
       } else {
-        chatMessages.push({ role: m.role, content: m.content });
+        chatMessages.push({
+          role: m.role,
+          content: serializeAnthropicContent(m.content)
+        });
       }
     }
     if (chatMessages.length === 0) {
@@ -176,7 +315,10 @@ export function buildProviderRequest(
 
   const body: Record<string, unknown> = {
     model,
-    messages: messages.map((m) => ({ role: m.role, content: m.content })),
+    messages: messages.map((m) => ({
+      role: m.role,
+      content: serializeOpenAIContent(m.content)
+    })),
     temperature,
     stream
   };

@@ -12,13 +12,19 @@ import {
   buildActionItemsMessages,
   buildCopilotChatMessages,
   buildExpandTopicMessages,
+  buildGenerateFromImageMessages,
   buildGenerateMapMessages,
   buildGenerateNoteMessages,
   buildRewriteTopicMessages,
   buildSummarizeBranchMessages,
   buildTranslateTopicsMessages
 } from '../core/ai/prompts';
-import { AI_PROVIDER_PRESETS, DEFAULT_AI_CONFIG, getProviderPreset } from '../core/ai/providers';
+import {
+  AI_PROVIDER_PRESETS,
+  DEFAULT_AI_CONFIG,
+  getProviderPreset,
+  validateAIImageAttachment
+} from '../core/ai/providers';
 import {
   convertAINodesToTopics,
   countAINodes,
@@ -32,6 +38,7 @@ import type {
   AIConfig,
   AIGeneratedMapResult,
   AIGeneratedTopicNode,
+  AIImageAttachment,
   AIMessage,
   AIModelsResult,
   AIProtocol,
@@ -231,7 +238,12 @@ interface AIStoreState {
   ) => Promise<void>;
   runGenerateMindMap: (
     input: string,
-    opts: { mode: 'topic' | 'text'; structure: StructureType | 'auto'; depth: 2 | 3 | 4 }
+    opts: {
+      mode: 'topic' | 'text' | 'image';
+      structure: StructureType | 'auto';
+      depth: 2 | 3 | 4;
+      image?: AIImageAttachment;
+    }
   ) => Promise<AIGeneratedMapResult | null>;
   applyGeneratedMap: (
     result: AIGeneratedMapResult,
@@ -697,7 +709,17 @@ export const useAIStore = create<AIStoreState>((set, get) => ({
 
   runGenerateMindMap: async (input, opts) => {
     const cleanInput = input.trim();
-    if (!cleanInput) return null;
+    if (opts.mode === 'image') {
+      if (!opts.image) return null;
+      const check = validateAIImageAttachment(opts.image);
+      if (!check.ok) {
+        set({ genError: check.error });
+        return null;
+      }
+    } else if (!cleanInput) {
+      return null;
+    }
+
     const { config } = get();
     get().abortActiveRequest();
     const controller = new AbortController();
@@ -712,13 +734,22 @@ export const useAIStore = create<AIStoreState>((set, get) => ({
     const fallbackTitle = cleanInput.split(/\r?\n/)[0].slice(0, 28) || t('defaults.centralTopic');
 
     try {
-      const msgs = buildGenerateMapMessages({
-        mode: opts.mode,
-        input: cleanInput,
-        structure: opts.structure,
-        depth: opts.depth,
-        outputLanguage: config.outputLanguage
-      });
+      const msgs =
+        opts.mode === 'image' && opts.image
+          ? buildGenerateFromImageMessages({
+              image: opts.image,
+              hint: cleanInput || undefined,
+              structure: opts.structure,
+              depth: opts.depth,
+              outputLanguage: config.outputLanguage
+            })
+          : buildGenerateMapMessages({
+              mode: opts.mode === 'text' ? 'text' : 'topic',
+              input: cleanInput,
+              structure: opts.structure,
+              depth: opts.depth,
+              outputLanguage: config.outputLanguage
+            });
       const raw = await streamAIChat(
         config,
         msgs,
