@@ -124,7 +124,7 @@ export interface MindFlowyServerOptions {
   oidcFetch?: typeof fetch;
 }
 
-const SERVER_VERSION = '1.1.0';
+const SERVER_VERSION = '2.0.0';
 
 const MIME_MAP: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
