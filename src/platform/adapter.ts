@@ -1,3 +1,11 @@
+import type {
+  GitCommitEntry,
+  GitSyncResult,
+  GitSyncStatus
+} from '../core/sync/gitSyncTypes';
+import type { WebDavConfig, WebDavTestResult } from '../core/sync/webdavClient';
+import type { WebDavSyncResult } from '../core/sync/webdavSyncEngine';
+
 export type PlatformKind = 'electron' | 'server' | 'browser-local';
 
 export interface OpenedFileResult {
@@ -127,6 +135,20 @@ export interface PlatformAdapter {
   isAuthRequired?(): boolean;
   setAccessToken?(token: string): void;
   getAccessToken?(): string;
+
+  // WebDAV & Workspace Git Sync
+  testWebDavConnection?(config: WebDavConfig): Promise<WebDavTestResult>;
+  syncWebDav?(config: WebDavConfig): Promise<WebDavSyncResult>;
+  gitStatus?(): Promise<GitSyncStatus>;
+  gitInit?(): Promise<GitSyncResult>;
+  gitPull?(opts?: { remote?: string; branch?: string }): Promise<GitSyncResult>;
+  gitCommitAndPush?(opts: {
+    message: string;
+    push?: boolean;
+    remote?: string;
+    branch?: string;
+  }): Promise<GitSyncResult>;
+  gitLog?(limit?: number): Promise<GitCommitEntry[]>;
 
   // Multi-user Self-Hosted Auth Metadata
   getAuthMode?(): 'multi-user' | 'token' | 'none';

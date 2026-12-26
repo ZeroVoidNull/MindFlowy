@@ -54,6 +54,7 @@ import { FluidSegmentedControl } from '../common/FluidSegmentedControl';
 import { ModalFooter, ModalHeader, ModalShell } from '../common/ModalShell';
 import { SelectControl } from '../common/SelectControl';
 import { SwitchControl } from '../common/SwitchControl';
+import { CloudSyncPanel } from './CloudSyncPanel';
 import { RemoteStorageSettingsPanel } from './RemoteStorageSettingsPanel';
 
 export const SettingsModal: React.FC = () => {
@@ -938,6 +939,7 @@ export const SettingsModal: React.FC = () => {
           {settingsSection === 'storage' && (
             <div className="flex flex-col gap-4">
               <RemoteStorageSettingsPanel mode="storage" />
+              <CloudSyncPanel />
 
               <div className="wb-card rounded-card p-4 flex flex-col gap-3.5 overflow-hidden">
                 <div className="flex flex-col gap-0.5">
