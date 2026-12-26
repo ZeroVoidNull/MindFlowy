@@ -58,6 +58,7 @@ import { useWorkbookStore } from '../../store/useWorkbookStore';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { BrandLogo } from '../common/BrandLogo';
 import { FluidSegmentedControl } from '../common/FluidSegmentedControl';
+import { CollabPresenceBar } from '../collab/CollabPresenceBar';
 
 export const TitleBar: React.FC = () => {
   const { locale, localePref, setLocalePreference, t } = useI18n();
@@ -768,6 +769,8 @@ export const TitleBar: React.FC = () => {
       {/* Right: Streamlined Primary Actions + More Menu + Inspector & Window Controls */}
       <div className="flex flex-1 items-center justify-end min-w-max">
         <div className="no-drag flex items-center gap-1 shrink-0">
+          <CollabPresenceBar />
+
           <button
             onClick={() => setSearchOpen(true)}
             className="wb-btn w-8 h-8 rounded-ctl flex items-center justify-center shrink-0"

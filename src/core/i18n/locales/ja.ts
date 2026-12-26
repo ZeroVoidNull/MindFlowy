@@ -2091,5 +2091,18 @@ export const ja: Record<TranslationKey, string> = {
   'commentCenter.mentionSuggestions': 'メンション候補',
   'commentCenter.resolvedBadge': '解決済み',
   'palette.cmdCommentCenter': 'コメントセンターを開く',
-  'palette.cmdCommentCenterDesc': '全シートのコメント一覧・@メンション絞り込み・返信'
+  'palette.cmdCommentCenterDesc': '全シートのコメント一覧・@メンション絞り込み・返信',
+
+  // Real-Time CRDT Collaboration
+  'collab.liveBadge': 'リアルタイム共同編集',
+  'collab.statusConnected': '共同編集中 ({count})',
+  'collab.statusConnecting': '接続中…',
+  'collab.statusReconnecting': '再接続中…',
+  'collab.statusOffline': '共同編集オフ',
+  'collab.toggleEnableTooltip': 'リアルタイム共同編集を有効化',
+  'collab.toggleDisableTooltip': 'リアルタイム共同編集を切断',
+  'collab.readOnlyBadge': '閲覧のみ',
+  'collab.peerEditing': '{name}（編集中）',
+  'collab.peerViewing': '{name}（閲覧中）',
+  'collab.morePeersTooltip': '他 {count} 人の共同編集者'
 };

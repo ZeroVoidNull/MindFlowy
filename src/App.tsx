@@ -64,13 +64,20 @@ import { useGlobalKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { useWindowWidth } from './hooks/useWindowWidth';
 import { initPlatformAdapter } from './platform';
 import { useAIStore } from './store/useAIStore';
+import { useCollabStore } from './store/useCollabStore';
 import { useMarkerStore } from './store/useMarkerStore';
 import { usePluginStore } from './store/usePluginStore';
 import { useRemoteServerStore } from './store/useRemoteServerStore';
 import { useUIStore, type ActiveModalKind } from './store/useUIStore';
 import { useUpdateStore } from './store/useUpdateStore';
-import { getActiveSheetFromWorkbook, useWorkbookStore } from './store/useWorkbookStore';
+import {
+  getActiveSheetFromWorkbook,
+  subscribeLocalWorkbookMutation,
+  useWorkbookStore
+} from './store/useWorkbookStore';
 import { useWorkspaceStore } from './store/useWorkspaceStore';
+import { getPlatformAdapter } from './platform';
+import { ServerPlatformAdapter } from './platform/serverAdapter';
 import {
   broadcastWindowSync,
   type MainWindowAction,
@@ -109,10 +116,15 @@ export const App: React.FC = () => {
   const hasOpenDocument = useWorkbookStore((s) => s.hasOpenDocument);
   const dirty = useWorkbookStore((s) => s.dirty);
   const workbookFilePath = useWorkbookStore((s) => s.workbook.filePath);
+  const activeSheetId = useWorkbookStore((s) => s.workbook.activeSheetId);
+  const selectedTopicIds = useWorkbookStore((s) => s.selectedTopicIds);
+  const editingTopicId = useWorkbookStore((s) => s.editingTopicId);
   const docOrigin = useWorkbookStore((s) => s.docOrigin);
   const docTabBarOffset = computeTopChromeOffset(tabs.length >= 2, zenMode);
   const connectionStatus = useRemoteServerStore((s) => s.connectionStatus);
   const activeServerId = useRemoteServerStore((s) => s.activeServerId);
+  const collabEnabled = useCollabStore((s) => s.enabled);
+  const collabStatus = useCollabStore((s) => s.status);
   const appRef = useRef<HTMLDivElement | null>(null);
   const splitDragRef = useRef<{ startX: number; startW: number } | null>(null);
   const autoSnapshotStateRef = useRef<{
@@ -215,6 +227,107 @@ export const App: React.FC = () => {
       void useRemoteServerStore.getState().sendPresenceHeartbeat(targetPath, false, targetSpaceId);
     };
   }, [connectionStatus, hasOpenDocument, docOrigin.scope, docOrigin.spaceId, docOrigin.readOnly, workbookFilePath]);
+
+  // Real-Time CRDT WebSocket Collaboration session for remote server documents
+  useEffect(() => {
+    const collab = useCollabStore.getState();
+    if (
+      !collabEnabled ||
+      connectionStatus !== 'connected' ||
+      !hasOpenDocument ||
+      docOrigin.scope !== 'remote' ||
+      !workbookFilePath
+    ) {
+      if (collab.roomKey) {
+        collab.leaveRoom();
+      }
+      return;
+    }
+
+    const remoteStore = useRemoteServerStore.getState();
+    const adapter = getPlatformAdapter();
+    let baseHttpUrl = '';
+    let authToken = '';
+
+    if (adapter instanceof ServerPlatformAdapter) {
+      baseHttpUrl = typeof window !== 'undefined' ? window.location.origin : '';
+      authToken = adapter.getAccessToken();
+    } else {
+      const profile = remoteStore.getActiveProfile();
+      if (profile?.url) {
+        baseHttpUrl = profile.url;
+      }
+    }
+
+    if (!baseHttpUrl) {
+      return;
+    }
+
+    let wsUrl = '';
+    try {
+      const parsed = new URL(baseHttpUrl);
+      parsed.protocol = parsed.protocol === 'https:' ? 'wss:' : 'ws:';
+      parsed.pathname = '/api/collab/ws';
+      parsed.search = '';
+      parsed.searchParams.set('filePath', workbookFilePath);
+      if (docOrigin.spaceId) {
+        parsed.searchParams.set('spaceId', docOrigin.spaceId);
+      }
+      if (docOrigin.readOnly) {
+        parsed.searchParams.set('readOnly', '1');
+      }
+      if (authToken) {
+        parsed.searchParams.set('token', authToken);
+      }
+      wsUrl = parsed.toString();
+    } catch {
+      return;
+    }
+
+    const curUser = remoteStore.currentUser;
+    const displayName =
+      curUser?.displayName || curUser?.username || t('collab.liveBadge');
+
+    collab.joinDocumentRoom({
+      wsUrl,
+      spaceId: docOrigin.spaceId ?? null,
+      filePath: workbookFilePath,
+      displayName,
+      userId: curUser?.id,
+      initialWorkbook: useWorkbookStore.getState().workbook,
+      onRemoteWorkbookApplied: (nextWb) => {
+        useWorkbookStore.getState().applyRemoteCollabWorkbook(nextWb);
+      }
+    });
+
+    const unsubMutation = subscribeLocalWorkbookMutation((prevWb, nextWb) => {
+      useCollabStore.getState().broadcastLocalWorkbookChange(prevWb, nextWb);
+    });
+
+    return () => {
+      unsubMutation();
+      useCollabStore.getState().leaveRoom();
+    };
+  }, [
+    collabEnabled,
+    connectionStatus,
+    activeServerId,
+    hasOpenDocument,
+    docOrigin.scope,
+    docOrigin.spaceId,
+    docOrigin.readOnly,
+    workbookFilePath
+  ]);
+
+  // Broadcast live peer presence (active sheet, selected topic, editing topic)
+  useEffect(() => {
+    if (collabStatus !== 'connected') return;
+    useCollabStore.getState().updateLocalPresence({
+      activeSheetId,
+      selectedTopicId: selectedTopicIds[0],
+      editingTopicId: editingTopicId || undefined
+    });
+  }, [collabStatus, activeSheetId, selectedTopicIds, editingTopicId]);
 
   // Open Web handoff URL (?mf_open=<path>&mf_space=<spaceId>&mf_topic=<topicId>) once connected
   useEffect(() => {

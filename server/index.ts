@@ -5,7 +5,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { handleAIRoute } from './aiProxy';
 import { appendAuditLog, queryAuditLogs } from './audit';
+import { CollabRoomManager } from './collabRooms';
 import { ServerEventHub } from './events';
+import { exportToFreeMindMM, importFromFreeMindMM } from '../src/core/io/freemindIO';
+import { exportToXMind } from '../src/core/io/xmindExporter';
+import { importFromXMind } from '../src/core/io/xmindImporter';
+import type { Workbook } from '../src/core/model/types';
+import { handleWebSocketUpgrade } from './wsServer';
 import {
   AuthError,
   type AuthMode,
@@ -268,6 +274,7 @@ export function createMindFlowyHandler(
             'etag',
             'sync-manifest',
             'sse',
+            'realtime-collab',
             'live-share',
             'markers',
             'themes',
@@ -2066,8 +2073,162 @@ export function createMindFlowyHandler(
   };
 }
 
+function extractCookieToken(cookieHeader: string | undefined): string | null {
+  if (!cookieHeader) return null;
+  for (const part of cookieHeader.split(';')) {
+    const eqIdx = part.indexOf('=');
+    if (eqIdx === -1) continue;
+    const key = part.slice(0, eqIdx).trim();
+    if (key === 'mf_token' || key === 'mf_session' || key === 'mindflowy_token') {
+      const val = decodeURIComponent(part.slice(eqIdx + 1).trim());
+      if (val) return val;
+    }
+  }
+  return null;
+}
+
 export function createMindFlowyServer(options: MindFlowyServerOptions): http.Server {
-  return http.createServer(createMindFlowyHandler(options));
+  const { dataDir, accessToken } = options;
+  const authMode = resolveEffectiveAuthMode(options);
+
+  const collabRooms = new CollabRoomManager({
+    persistence: {
+      loadWorkbook: async (spaceId, relPath): Promise<Workbook | null> => {
+        try {
+          const { data } = await readMindmapFileWithMeta(dataDir, relPath, spaceId);
+          const lower = relPath.toLowerCase();
+          if (lower.endsWith('.xmind')) {
+            const wb = await importFromXMind(new Uint8Array(data));
+            wb.filePath = relPath;
+            return wb;
+          }
+          const wb = importFromFreeMindMM(data.toString('utf8'));
+          wb.filePath = relPath;
+          return wb;
+        } catch (err) {
+          if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') {
+            return null;
+          }
+          return null;
+        }
+      },
+      saveWorkbook: async (spaceId, relPath, workbook): Promise<void> => {
+        const lower = relPath.toLowerCase();
+        if (lower.endsWith('.xmind')) {
+          const bytes = await exportToXMind(workbook);
+          await writeMindmapFile(dataDir, relPath, Buffer.from(bytes), { spaceId });
+          return;
+        }
+        const xml = exportToFreeMindMM(workbook, { includeHook: true });
+        await writeMindmapFile(dataDir, relPath, Buffer.from(xml, 'utf8'), { spaceId });
+      }
+    }
+  });
+
+  const server = http.createServer(createMindFlowyHandler(options));
+
+  server.on('upgrade', (req, socket, head) => {
+    void (async () => {
+      try {
+        const urlObj = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+        if (urlObj.pathname !== '/api/collab/ws') {
+          socket.write('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
+          socket.destroy();
+          return;
+        }
+
+        // Authenticate via Bearer header, session cookie, or ?token=... query parameter
+        const queryToken = urlObj.searchParams.get('token')?.trim() || '';
+        const cookieToken = extractCookieToken(req.headers.cookie);
+        const fallbackToken = queryToken || cookieToken;
+        const authReq =
+          !req.headers.authorization && fallbackToken
+            ? ({
+                headers: {
+                  ...req.headers,
+                  authorization: `Bearer ${fallbackToken}`
+                }
+              } as IncomingMessage)
+            : req;
+
+        const authCtx = await resolveAuthContext(authReq, { dataDir, authMode, accessToken });
+        if (!authCtx) {
+          socket.write('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n');
+          socket.destroy();
+          return;
+        }
+
+        const relPath = (
+          urlObj.searchParams.get('filePath') ||
+          urlObj.searchParams.get('path') ||
+          ''
+        ).trim();
+        if (!relPath) {
+          socket.write('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
+          socket.destroy();
+          return;
+        }
+
+        const personalSpaceId = authCtx.user?.id;
+        const requestedSpaceId = (urlObj.searchParams.get('spaceId') || '').trim();
+        let targetSpaceId: string | undefined = personalSpaceId;
+        let canWrite = true;
+
+        if (
+          requestedSpaceId &&
+          requestedSpaceId !== 'personal' &&
+          requestedSpaceId !== personalSpaceId
+        ) {
+          if (authMode !== 'multi-user' || !authCtx.user) {
+            socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+            socket.destroy();
+            return;
+          }
+          try {
+            const access = await getTeamSpaceAccess(dataDir, requestedSpaceId, authCtx.user);
+            await ensureDataDirs(dataDir, access.space.id);
+            targetSpaceId = access.space.id;
+            canWrite = access.canWrite;
+          } catch (err) {
+            const status = err instanceof SpaceError ? err.status : 403;
+            const statusText = status === 404 ? 'Not Found' : 'Forbidden';
+            socket.write(`HTTP/1.1 ${status} ${statusText}\r\nConnection: close\r\n\r\n`);
+            socket.destroy();
+            return;
+          }
+        } else if (personalSpaceId) {
+          await ensureDataDirs(dataDir, personalSpaceId);
+        }
+
+        // Allow client to voluntarily request read-only mode (never escalate privileges)
+        if (urlObj.searchParams.get('readOnly') === '1' || urlObj.searchParams.get('readOnly') === 'true') {
+          canWrite = false;
+        }
+
+        const conn = handleWebSocketUpgrade(req, socket, head);
+        if (!conn) return;
+
+        collabRooms.attachConnection(conn, {
+          spaceId: targetSpaceId,
+          relPath,
+          userId: authCtx.user?.id,
+          displayName: authCtx.user?.displayName || authCtx.user?.username,
+          canWrite
+        });
+      } catch {
+        if (!socket.destroyed) {
+          socket.write('HTTP/1.1 500 Internal Server Error\r\nConnection: close\r\n\r\n');
+          socket.destroy();
+        }
+      }
+    })();
+  });
+
+  server.on('close', () => {
+    void collabRooms.dispose();
+  });
+
+  return server;
 }
 
 // Start server if invoked directly via CLI

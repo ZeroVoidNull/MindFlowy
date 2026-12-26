@@ -2092,7 +2092,20 @@ export const zhCN = {
   'commentCenter.mentionSuggestions': '提及成员',
   'commentCenter.resolvedBadge': '已解决',
   'palette.cmdCommentCenter': '打开评论中心',
-  'palette.cmdCommentCenterDesc': '跨画布查看所有评论、筛选 @提及并回复讨论'
+  'palette.cmdCommentCenterDesc': '跨画布查看所有评论、筛选 @提及并回复讨论',
+
+  // Real-Time CRDT Collaboration
+  'collab.liveBadge': '实时协作',
+  'collab.statusConnected': '实时协作 ({count})',
+  'collab.statusConnecting': '连接协作中…',
+  'collab.statusReconnecting': '正在重连…',
+  'collab.statusOffline': '实时协作已关闭',
+  'collab.toggleEnableTooltip': '开启实时协同编辑',
+  'collab.toggleDisableTooltip': '断开实时协同编辑',
+  'collab.readOnlyBadge': '只读',
+  'collab.peerEditing': '{name}（正在编辑）',
+  'collab.peerViewing': '{name}（正在查看）',
+  'collab.morePeersTooltip': '还有 {count} 位协作者'
 } as const;
 
 export type TranslationKey = keyof typeof zhCN;

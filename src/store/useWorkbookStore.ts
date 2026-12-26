@@ -134,6 +134,25 @@ function clearUnsavedDraft(): void {
 const tabCommandManagers = new Map<string, CommandManager<Workbook>>();
 const tabSnapshots = new Map<string, DocumentTabSnapshot>();
 const workbookListeners = new Map<'change' | 'selectionChange' | 'sheetChange', Set<() => void>>();
+const localWorkbookMutationListeners = new Set<(prev: Workbook, next: Workbook) => void>();
+
+function emitLocalWorkbookMutation(prev: Workbook, next: Workbook): void {
+  if (prev === next) return;
+  for (const fn of localWorkbookMutationListeners) {
+    try {
+      fn(prev, next);
+    } catch {
+      // ignore
+    }
+  }
+}
+
+export function subscribeLocalWorkbookMutation(
+  handler: (prev: Workbook, next: Workbook) => void
+): () => void {
+  localWorkbookMutationListeners.add(handler);
+  return () => localWorkbookMutationListeners.delete(handler);
+}
 
 function getTabCommandManager(tabId: string | null): CommandManager<Workbook> {
   const key = tabId || '__default__';
@@ -388,6 +407,7 @@ interface WorkbookState {
 
   setDocTitle: (title: string) => void;
   mutate: (reason: string, updater: (draft: Workbook) => void) => void;
+  applyRemoteCollabWorkbook: (nextWorkbook: Workbook) => void;
   undo: () => void;
   redo: () => void;
 
@@ -661,13 +681,38 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
       tabs: syncActiveTabMetaList(prev.tabs, prev.activeTabId, { dirty: true })
     }));
     emitWorkbookEvent('change');
+    emitLocalWorkbookMutation(cur, next);
     scheduleDraftAndAutoSave(get);
+  },
+
+  applyRemoteCollabWorkbook: (nextWorkbook) => {
+    const curState = get();
+    const sheet = getActiveSheetFromWorkbook(nextWorkbook);
+    set((s) => {
+      const validIds = s.selectedTopicIds.filter((id) =>
+        Boolean(findTopicWithParent(sheet.rootTopic, id))
+      );
+      const keepEditing =
+        s.editingTopicId && Boolean(findTopicWithParent(sheet.rootTopic, s.editingTopicId))
+          ? s.editingTopicId
+          : null;
+      return {
+        workbook: nextWorkbook,
+        selectedTopicIds: validIds.length > 0 ? validIds : [sheet.rootTopic.id],
+        editingTopicId: keepEditing
+      };
+    });
+    if (curState.activeTabId) {
+      captureActiveTabSnapshot(get());
+    }
+    emitWorkbookEvent('change');
   },
 
   undo: () => {
     const curState = get();
     const cm = getTabCommandManager(curState.activeTabId);
-    const res = cm.undo(curState.workbook);
+    const prevWb = curState.workbook;
+    const res = cm.undo(prevWb);
     if (!res.reason) return;
     const sheet = getActiveSheetFromWorkbook(res.state);
     set((s) => {
@@ -685,13 +730,15 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
       };
     });
     emitWorkbookEvent('change');
+    emitLocalWorkbookMutation(prevWb, res.state);
     scheduleDraftAndAutoSave(get);
   },
 
   redo: () => {
     const curState = get();
     const cm = getTabCommandManager(curState.activeTabId);
-    const res = cm.redo(curState.workbook);
+    const prevWb = curState.workbook;
+    const res = cm.redo(prevWb);
     if (!res.reason) return;
     set((s) => ({
       workbook: res.state,
@@ -702,6 +749,7 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
       tabs: syncActiveTabMetaList(s.tabs, s.activeTabId, { dirty: true })
     }));
     emitWorkbookEvent('change');
+    emitLocalWorkbookMutation(prevWb, res.state);
     scheduleDraftAndAutoSave(get);
   },
 

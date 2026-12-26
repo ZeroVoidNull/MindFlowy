@@ -2091,5 +2091,18 @@ export const zhTW: Record<TranslationKey, string> = {
   'commentCenter.mentionSuggestions': '提及成員',
   'commentCenter.resolvedBadge': '已解決',
   'palette.cmdCommentCenter': '開啟評論中心',
-  'palette.cmdCommentCenterDesc': '跨畫布檢視所有評論、篩選 @提及並回覆討論'
+  'palette.cmdCommentCenterDesc': '跨畫布檢視所有評論、篩選 @提及並回覆討論',
+
+  // Real-Time CRDT Collaboration
+  'collab.liveBadge': '即時協作',
+  'collab.statusConnected': '即時協作 ({count})',
+  'collab.statusConnecting': '連線協作中…',
+  'collab.statusReconnecting': '正在重新連線…',
+  'collab.statusOffline': '即時協作已關閉',
+  'collab.toggleEnableTooltip': '開啟即時協同編輯',
+  'collab.toggleDisableTooltip': '斷開即時協同編輯',
+  'collab.readOnlyBadge': '唯讀',
+  'collab.peerEditing': '{name}（正在編輯）',
+  'collab.peerViewing': '{name}（正在檢視）',
+  'collab.morePeersTooltip': '還有 {count} 位協作者'
 };

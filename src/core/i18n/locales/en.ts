@@ -2091,5 +2091,18 @@ export const en: Record<TranslationKey, string> = {
   'commentCenter.mentionSuggestions': 'Mention people',
   'commentCenter.resolvedBadge': 'Resolved',
   'palette.cmdCommentCenter': 'Open Comment Center',
-  'palette.cmdCommentCenterDesc': 'Browse all workbook comments, filter @mentions, and reply across sheets'
+  'palette.cmdCommentCenterDesc': 'Browse all workbook comments, filter @mentions, and reply across sheets',
+
+  // Real-Time CRDT Collaboration
+  'collab.liveBadge': 'Live Collab',
+  'collab.statusConnected': 'Live ({count})',
+  'collab.statusConnecting': 'Connecting...',
+  'collab.statusReconnecting': 'Reconnecting...',
+  'collab.statusOffline': 'Live Collab Off',
+  'collab.toggleEnableTooltip': 'Enable Real-Time CRDT Collaboration',
+  'collab.toggleDisableTooltip': 'Disconnect Real-Time Collaboration',
+  'collab.readOnlyBadge': 'View Only',
+  'collab.peerEditing': '{name} (editing)',
+  'collab.peerViewing': '{name} (viewing)',
+  'collab.morePeersTooltip': '+{count} more collaborators'
 };
