@@ -12,6 +12,7 @@ import type {
   StructureType,
   Summary,
   Topic,
+  TopicComment,
   TopicStyle,
   Workbook
 } from '../model/types';
@@ -250,6 +251,7 @@ export async function parseXMindZenZip(zip: JSZip, filePath?: string): Promise<W
 
     let equation: Topic['equation'];
     let task: Topic['task'];
+    let comments: Topic['comments'];
     if (Array.isArray(raw.extensions)) {
       for (const ext of raw.extensions as Array<Record<string, unknown>>) {
         if (ext.provider === 'org.xmind.ui.mathjax' || ext.provider === 'mindflowy.equation') {
@@ -281,6 +283,40 @@ export async function parseXMindZenZip(zip: JSZip, filePath?: string): Promise<W
             }
           }
           task = normalizedTask;
+        } else if (ext.provider === 'mindflowy.comments' && Array.isArray(ext.content)) {
+          const parsedComments: TopicComment[] = [];
+          for (const item of ext.content) {
+            if (!item || typeof item !== 'object') continue;
+            const rec = item as Record<string, unknown>;
+            const content = typeof rec.content === 'string' ? rec.content : '';
+            if (!content.trim()) continue;
+            const cmt: TopicComment = {
+              id: typeof rec.id === 'string' && rec.id ? rec.id : makeId('cmt'),
+              author: typeof rec.author === 'string' && rec.author.trim() ? rec.author : 'Me',
+              content,
+              createdAt:
+                typeof rec.createdAt === 'string' && rec.createdAt
+                  ? rec.createdAt
+                  : new Date().toISOString(),
+              resolved: Boolean(rec.resolved)
+            };
+            if (typeof rec.updatedAt === 'string' && rec.updatedAt) {
+              cmt.updatedAt = rec.updatedAt;
+            }
+            if (typeof rec.parentId === 'string' && rec.parentId) {
+              cmt.parentId = rec.parentId;
+            }
+            if (Array.isArray(rec.mentions)) {
+              const mentions = rec.mentions.filter(
+                (m): m is string => typeof m === 'string' && m.trim().length > 0
+              );
+              if (mentions.length > 0) cmt.mentions = mentions;
+            }
+            parsedComments.push(cmt);
+          }
+          if (parsedComments.length > 0) {
+            comments = parsedComments;
+          }
         }
       }
     }
@@ -333,6 +369,7 @@ export async function parseXMindZenZip(zip: JSZip, filePath?: string): Promise<W
       equation,
       callout,
       task,
+      comments,
       position,
       boundaries: boundaries.length > 0 ? boundaries : undefined,
       summaries: summaries.length > 0 ? summaries : undefined,

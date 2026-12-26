@@ -91,7 +91,10 @@ export interface TopicComment {
   author: string;
   content: string;
   createdAt: string;
+  updatedAt?: string;
   resolved?: boolean;
+  mentions?: string[];
+  parentId?: string;
 }
 
 export interface WatermarkConfig {

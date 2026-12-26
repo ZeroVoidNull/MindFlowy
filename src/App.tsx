@@ -14,6 +14,7 @@ import { PitchOverlay } from './components/pitch/PitchOverlay';
 import { AIAssistantPanel } from './components/panels/AIAssistantPanel';
 import { AIGenerateModal } from './components/panels/AIGenerateModal';
 import { AIReorganizeModal } from './components/panels/AIReorganizeModal';
+import { CommentCenterDrawer } from './components/panels/CommentCenterDrawer';
 import { CommentPopover } from './components/panels/CommentPopover';
 import { CustomMarkerModal } from './components/panels/CustomMarkerModal';
 import { DecryptModal } from './components/panels/DecryptModal';
@@ -1021,6 +1022,7 @@ export const App: React.FC = () => {
             </>
           )}
           {!zenMode && <AIAssistantPanel />}
+          {!zenMode && <CommentCenterDrawer />}
         </main>
 
         {!zenMode && <TitleBar />}

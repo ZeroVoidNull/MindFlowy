@@ -12,6 +12,7 @@ import {
 } from '../core/layout/floatingAlign';
 import { diffWorkbooks, type WorkbookDiffSummary } from '../core/model/workbookDiff';
 import { parseTopicLinkRef } from '../core/model/backlinks';
+import { extractMentions } from '../core/model/comments';
 import {
   DEFAULT_TAB_VIEWPORT,
   findMatchingTabId,
@@ -468,9 +469,14 @@ interface WorkbookState {
   setTopicTask: (topicId: string, patch: Partial<TopicTask> | null) => void;
   setTopicsTask: (topicIds: string[], patch: Partial<TopicTask> | null) => void;
   batchSetTaskStatus: (topicIds: string[], status: TaskStatus) => void;
-  addTopicComment: (topicId: string, content: string, author?: string) => void;
-  toggleResolveComment: (topicId: string, commentId: string) => void;
-  deleteTopicComment: (topicId: string, commentId: string) => void;
+  addTopicComment: (
+    topicId: string,
+    content: string,
+    author?: string,
+    options?: { parentId?: string; sheetId?: string }
+  ) => void;
+  toggleResolveComment: (topicId: string, commentId: string, sheetId?: string) => void;
+  deleteTopicComment: (topicId: string, commentId: string, sheetId?: string) => void;
   insertChildrenFromList: (topicId: string, titles: string[]) => number;
 
   copySelected: () => void;
@@ -1858,39 +1864,94 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
     });
   },
 
-  addTopicComment: (topicId, content, author = 'Me') => {
+  addTopicComment: (topicId, content, author = 'Me', options) => {
     const clean = content.trim();
     if (!clean) return;
     get().mutate(t('mutations.editComment'), (draft) => {
-      const ds = getActiveSheetFromWorkbook(draft);
-      const found = findTopicWithParent(ds.rootTopic, topicId);
+      const targetSheet =
+        (options?.sheetId && draft.sheets.find((s) => s.id === options.sheetId)) ||
+        getActiveSheetFromWorkbook(draft);
+      let found = findTopicWithParent(targetSheet.rootTopic, topicId);
+      if (!found) {
+        for (const s of draft.sheets) {
+          if (s.id === targetSheet.id) continue;
+          const candidate = findTopicWithParent(s.rootTopic, topicId);
+          if (candidate) {
+            found = candidate;
+            break;
+          }
+        }
+      }
       if (!found) return;
       if (!found.topic.comments) found.topic.comments = [];
+
+      let resolvedParentId: string | undefined;
+      if (options?.parentId) {
+        const parentCmt = found.topic.comments.find((c) => c.id === options.parentId);
+        if (parentCmt) {
+          resolvedParentId = parentCmt.parentId || parentCmt.id;
+        } else {
+          resolvedParentId = options.parentId;
+        }
+      }
+
+      const mentions = extractMentions(clean);
       found.topic.comments.push({
         id: makeId('cmt'),
         author: author.trim() || 'Me',
         content: clean,
         createdAt: new Date().toISOString(),
-        resolved: false
+        resolved: false,
+        ...(mentions.length > 0 ? { mentions } : {}),
+        ...(resolvedParentId ? { parentId: resolvedParentId } : {})
       });
     });
   },
 
-  toggleResolveComment: (topicId, commentId) => {
+  toggleResolveComment: (topicId, commentId, sheetId) => {
     get().mutate(t('mutations.editComment'), (draft) => {
-      const ds = getActiveSheetFromWorkbook(draft);
-      const found = findTopicWithParent(ds.rootTopic, topicId);
+      const targetSheet =
+        (sheetId && draft.sheets.find((s) => s.id === sheetId)) ||
+        getActiveSheetFromWorkbook(draft);
+      let found = findTopicWithParent(targetSheet.rootTopic, topicId);
+      if (!found) {
+        for (const s of draft.sheets) {
+          if (s.id === targetSheet.id) continue;
+          const candidate = findTopicWithParent(s.rootTopic, topicId);
+          if (candidate) {
+            found = candidate;
+            break;
+          }
+        }
+      }
       const cmt = found?.topic.comments?.find((c) => c.id === commentId);
-      if (cmt) cmt.resolved = !cmt.resolved;
+      if (cmt) {
+        cmt.resolved = !cmt.resolved;
+        cmt.updatedAt = new Date().toISOString();
+      }
     });
   },
 
-  deleteTopicComment: (topicId, commentId) => {
+  deleteTopicComment: (topicId, commentId, sheetId) => {
     get().mutate(t('mutations.editComment'), (draft) => {
-      const ds = getActiveSheetFromWorkbook(draft);
-      const found = findTopicWithParent(ds.rootTopic, topicId);
+      const targetSheet =
+        (sheetId && draft.sheets.find((s) => s.id === sheetId)) ||
+        getActiveSheetFromWorkbook(draft);
+      let found = findTopicWithParent(targetSheet.rootTopic, topicId);
+      if (!found) {
+        for (const s of draft.sheets) {
+          if (s.id === targetSheet.id) continue;
+          const candidate = findTopicWithParent(s.rootTopic, topicId);
+          if (candidate) {
+            found = candidate;
+            break;
+          }
+        }
+      }
       if (!found?.topic.comments) return;
-      found.topic.comments = found.topic.comments.filter((c) => c.id !== commentId);
+      found.topic.comments = found.topic.comments.filter(
+        (c) => c.id !== commentId && c.parentId !== commentId
+      );
       if (found.topic.comments.length === 0) delete found.topic.comments;
     });
   },

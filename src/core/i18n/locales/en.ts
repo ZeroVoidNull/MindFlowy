@@ -2067,5 +2067,29 @@ export const en: Record<TranslationKey, string> = {
   'cloudSync.gitCommitEmpty': 'Please enter a commit message',
   'cloudSync.gitRecentCommits': 'Recent Commits',
   'cloudSync.gitNoCommits': 'No commits yet',
-  'cloudSync.gitOpFailed': 'Git operation failed: {error}'
+  'cloudSync.gitOpFailed': 'Git operation failed: {error}',
+
+  // Comment Center & Mentions
+  'commentCenter.title': 'Comment Center',
+  'commentCenter.subtitle': '{total} threads · {open} open',
+  'commentCenter.openButton': 'Open Comment Center',
+  'commentCenter.tooltip': 'Comment Center ({count} open)',
+  'commentCenter.filterAll': 'All',
+  'commentCenter.filterOpen': 'Open',
+  'commentCenter.filterResolved': 'Resolved',
+  'commentCenter.mentionAll': 'All @Mentions',
+  'commentCenter.mentionMine': 'Mentions me (@{name})',
+  'commentCenter.searchPlaceholder': 'Search comments, topics, sheets, or @people...',
+  'commentCenter.empty': 'No comment threads in this workbook yet',
+  'commentCenter.emptyFiltered': 'No comments match the current filters',
+  'commentCenter.clearFilters': 'Clear filters',
+  'commentCenter.jumpToTopic': 'Jump to topic',
+  'commentCenter.reply': 'Reply',
+  'commentCenter.replyCount': '{count} replies',
+  'commentCenter.replyPlaceholder': 'Reply to {author}... Type @ to mention',
+  'commentCenter.mentionHint': 'Type @ to mention someone',
+  'commentCenter.mentionSuggestions': 'Mention people',
+  'commentCenter.resolvedBadge': 'Resolved',
+  'palette.cmdCommentCenter': 'Open Comment Center',
+  'palette.cmdCommentCenterDesc': 'Browse all workbook comments, filter @mentions, and reply across sheets'
 };

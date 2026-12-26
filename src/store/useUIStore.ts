@@ -258,6 +258,7 @@ interface UIState {
   notePopoverTopicId: string | null;
   linkPopoverTopicId: string | null;
   commentPopoverTopicId: string | null;
+  commentCenterOpen: boolean;
   pendingEncryptedFile: { raw: string; fileName: string; filePath?: string; hint?: string } | null;
   editingRelationshipId: string | null;
   editingBoundary: { parentId: string; id: string } | null;
@@ -358,6 +359,8 @@ interface UIState {
   setNotePopoverTopicId: (id: string | null) => void;
   setLinkPopoverTopicId: (id: string | null) => void;
   setCommentPopoverTopicId: (id: string | null) => void;
+  setCommentCenterOpen: (open: boolean) => void;
+  toggleCommentCenter: () => void;
   openDecryptModal: (payload: { raw: string; fileName: string; filePath?: string; hint?: string }) => void;
   clearPendingEncryptedFile: () => void;
   setEditingRelationshipId: (id: string | null) => void;
@@ -570,6 +573,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   notePopoverTopicId: null,
   linkPopoverTopicId: null,
   commentPopoverTopicId: null,
+  commentCenterOpen: false,
   pendingEncryptedFile: null,
   editingRelationshipId: null,
   editingBoundary: null,
@@ -1229,6 +1233,14 @@ export const useUIStore = create<UIState>((set, get) => ({
     set({ linkPopoverTopicId: id, notePopoverTopicId: null, commentPopoverTopicId: null }),
   setCommentPopoverTopicId: (id) =>
     set({ commentPopoverTopicId: id, notePopoverTopicId: null, linkPopoverTopicId: null }),
+  setCommentCenterOpen: (open) =>
+    set((s) => ({
+      commentCenterOpen: open,
+      commentPopoverTopicId: open ? null : s.commentPopoverTopicId
+    })),
+  toggleCommentCenter: () => {
+    get().setCommentCenterOpen(!get().commentCenterOpen);
+  },
   openDecryptModal: (payload) =>
     set({
       pendingEncryptedFile: payload,

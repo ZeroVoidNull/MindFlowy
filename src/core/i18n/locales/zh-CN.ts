@@ -2068,7 +2068,31 @@ export const zhCN = {
   'cloudSync.gitCommitEmpty': '请输入提交说明',
   'cloudSync.gitRecentCommits': '最近提交记录',
   'cloudSync.gitNoCommits': '暂无提交记录',
-  'cloudSync.gitOpFailed': 'Git 操作失败：{error}'
+  'cloudSync.gitOpFailed': 'Git 操作失败：{error}',
+
+  // Comment Center & Mentions
+  'commentCenter.title': '评论中心',
+  'commentCenter.subtitle': '共 {total} 条讨论 · {open} 条未解决',
+  'commentCenter.openButton': '打开评论中心',
+  'commentCenter.tooltip': '评论中心（未解决 {count}）',
+  'commentCenter.filterAll': '全部',
+  'commentCenter.filterOpen': '未解决',
+  'commentCenter.filterResolved': '已解决',
+  'commentCenter.mentionAll': '所有 @提及',
+  'commentCenter.mentionMine': '提及我 (@{name})',
+  'commentCenter.searchPlaceholder': '搜索评论、节点、画布或 @成员...',
+  'commentCenter.empty': '当前文档暂无评论讨论',
+  'commentCenter.emptyFiltered': '没有符合当前筛选条件的评论',
+  'commentCenter.clearFilters': '清除筛选',
+  'commentCenter.jumpToTopic': '定位到节点',
+  'commentCenter.reply': '回复',
+  'commentCenter.replyCount': '{count} 条回复',
+  'commentCenter.replyPlaceholder': '回复 {author}... 输入 @ 提及成员',
+  'commentCenter.mentionHint': '输入 @ 可提及协作者',
+  'commentCenter.mentionSuggestions': '提及成员',
+  'commentCenter.resolvedBadge': '已解决',
+  'palette.cmdCommentCenter': '打开评论中心',
+  'palette.cmdCommentCenterDesc': '跨画布查看所有评论、筛选 @提及并回复讨论'
 } as const;
 
 export type TranslationKey = keyof typeof zhCN;

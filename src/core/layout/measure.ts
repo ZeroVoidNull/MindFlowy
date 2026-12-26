@@ -202,7 +202,10 @@ export function measureTopicBox(
   const hasHref = Boolean(topic.href && topic.href.trim().length > 0);
   const hasTopicLink = Boolean(topic.topicLinkId && topic.topicLinkId.trim().length > 0);
   const attachmentCount = topic.attachments?.length || 0;
-  const commentCount = (topic.comments || []).filter((c) => !c.resolved).length;
+  const commentIds = new Set((topic.comments || []).map((c) => c.id));
+  const commentCount = (topic.comments || []).filter(
+    (c) => (!c.parentId || !commentIds.has(c.parentId)) && !c.resolved
+  ).length;
   const metaIconsWidth =
     (hasNote ? 18 : 0) +
     (hasHref ? 18 : 0) +

@@ -2067,5 +2067,29 @@ export const zhTW: Record<TranslationKey, string> = {
   'cloudSync.gitCommitEmpty': '請輸入提交說明',
   'cloudSync.gitRecentCommits': '最近提交紀錄',
   'cloudSync.gitNoCommits': '尚無提交紀錄',
-  'cloudSync.gitOpFailed': 'Git 操作失敗：{error}'
+  'cloudSync.gitOpFailed': 'Git 操作失敗：{error}',
+
+  // Comment Center & Mentions
+  'commentCenter.title': '評論中心',
+  'commentCenter.subtitle': '共 {total} 則討論 · {open} 則未解決',
+  'commentCenter.openButton': '開啟評論中心',
+  'commentCenter.tooltip': '評論中心（未解決 {count}）',
+  'commentCenter.filterAll': '全部',
+  'commentCenter.filterOpen': '未解決',
+  'commentCenter.filterResolved': '已解決',
+  'commentCenter.mentionAll': '所有 @提及',
+  'commentCenter.mentionMine': '提及我 (@{name})',
+  'commentCenter.searchPlaceholder': '搜尋評論、節點、畫布或 @成員...',
+  'commentCenter.empty': '目前文件尚無評論討論',
+  'commentCenter.emptyFiltered': '沒有符合目前篩選條件的評論',
+  'commentCenter.clearFilters': '清除篩選',
+  'commentCenter.jumpToTopic': '定位至節點',
+  'commentCenter.reply': '回覆',
+  'commentCenter.replyCount': '{count} 則回覆',
+  'commentCenter.replyPlaceholder': '回覆 {author}... 輸入 @ 提及成員',
+  'commentCenter.mentionHint': '輸入 @ 可提及協作者',
+  'commentCenter.mentionSuggestions': '提及成員',
+  'commentCenter.resolvedBadge': '已解決',
+  'palette.cmdCommentCenter': '開啟評論中心',
+  'palette.cmdCommentCenterDesc': '跨畫布檢視所有評論、篩選 @提及並回覆討論'
 };
