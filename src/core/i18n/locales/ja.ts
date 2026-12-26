@@ -1933,5 +1933,29 @@ export const ja: Record<TranslationKey, string> = {
   'ai.reorgUnderParent': '「{title}」配下',
   'ai.reorgNoTask': 'タスク未設定',
   'ai.reorgNoLabels': 'ラベルなし',
-  'ai.reorgReasonLabel': 'AI の提案理由'
+  'ai.reorgReasonLabel': 'AI の提案理由',
+
+  // Comment Center & Mentions
+  'commentCenter.title': 'コメントセンター',
+  'commentCenter.subtitle': '全 {total} 件 · 未解決 {open} 件',
+  'commentCenter.openButton': 'コメントセンターを開く',
+  'commentCenter.tooltip': 'コメントセンター（未解決 {count} 件）',
+  'commentCenter.filterAll': 'すべて',
+  'commentCenter.filterOpen': '未解決',
+  'commentCenter.filterResolved': '解決済み',
+  'commentCenter.mentionAll': 'すべての @メンション',
+  'commentCenter.mentionMine': '自分宛て (@{name})',
+  'commentCenter.searchPlaceholder': 'コメント・トピック・シート・@メンバーを検索...',
+  'commentCenter.empty': 'このドキュメントにはまだコメントがありません',
+  'commentCenter.emptyFiltered': '現在のフィルターに一致するコメントはありません',
+  'commentCenter.clearFilters': 'フィルターをクリア',
+  'commentCenter.jumpToTopic': 'トピックへ移動',
+  'commentCenter.reply': '返信',
+  'commentCenter.replyCount': '{count} 件の返信',
+  'commentCenter.replyPlaceholder': '{author} へ返信... @ でメンション',
+  'commentCenter.mentionHint': '@ を入力してメンバーをメンション',
+  'commentCenter.mentionSuggestions': 'メンション候補',
+  'commentCenter.resolvedBadge': '解決済み',
+  'palette.cmdCommentCenter': 'コメントセンターを開く',
+  'palette.cmdCommentCenterDesc': '全シートのコメント一覧・@メンション絞り込み・返信'
 };

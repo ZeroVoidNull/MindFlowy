@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Calendar,
@@ -24,6 +24,7 @@ import {
   LayoutTemplate,
   ListTree,
   Maximize2,
+  MessagesSquare,
   Minus,
   Monitor,
   Moon,
@@ -45,6 +46,7 @@ import {
   X
 } from 'lucide-react';
 import { LOCALE_OPTIONS, useI18n } from '../../core/i18n';
+import { collectWorkbookComments } from '../../core/model/comments';
 import { createEmptyWorkbook } from '../../core/model/factory';
 import { isFilterActive } from '../../core/model/topicFilter';
 import { buildMindFlowyDeepLink, buildSelfHostedWebUrl } from '../../core/sync/deepLink';
@@ -95,6 +97,8 @@ export const TitleBar: React.FC = () => {
   const setInspectorOpen = useUIStore((s) => s.setInspectorOpen);
   const aiPanelOpen = useUIStore((s) => s.aiPanelOpen);
   const toggleAiPanel = useUIStore((s) => s.toggleAiPanel);
+  const commentCenterOpen = useUIStore((s) => s.commentCenterOpen);
+  const toggleCommentCenter = useUIStore((s) => s.toggleCommentCenter);
   const openModal = useUIStore((s) => s.openModal);
   const openSettingsSection = useUIStore((s) => s.openSettingsSection);
   const toggleModal = useUIStore((s) => s.toggleModal);
@@ -214,6 +218,10 @@ export const TitleBar: React.FC = () => {
   const modSymbol = getModPrefix(osPlatform);
   const fmtKey = (spec: string) => formatShortcutLabel(spec, osPlatform);
   const hasActiveFilter = isFilterActive(filterCriteria);
+  const openCommentCount = useMemo(() => {
+    if (!hasOpenDocument) return 0;
+    return collectWorkbookComments(workbook).filter((entry) => !entry.comment.resolved).length;
+  }, [hasOpenDocument, workbook]);
   const hasMoreActiveModal =
     activeModal === 'settings' ||
     activeModal === 'licenses' ||
@@ -787,6 +795,34 @@ export const TitleBar: React.FC = () => {
                   className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full"
                   style={{ background: 'var(--wb-accent)' }}
                 />
+              )}
+            </button>
+          )}
+
+          {hasOpenDocument && (
+            <button
+              onClick={toggleCommentCenter}
+              className="wb-btn relative w-8 h-8 rounded-ctl flex items-center justify-center shrink-0"
+              style={{
+                color: commentCenterOpen ? 'var(--wb-accent)' : 'var(--wb-text-secondary)',
+                background: commentCenterOpen ? 'var(--wb-accent-soft)' : undefined
+              }}
+              title={
+                openCommentCount > 0
+                  ? t('commentCenter.tooltip', { count: openCommentCount })
+                  : t('commentCenter.title')
+              }
+              aria-label={t('commentCenter.title')}
+              aria-pressed={commentCenterOpen}
+            >
+              <MessagesSquare size={15.5} />
+              {openCommentCount > 0 && (
+                <span
+                  className="absolute -top-0.5 -right-0.5 min-w-[15px] h-[15px] px-1 rounded-full text-[9.5px] font-bold leading-[15px] text-center text-white"
+                  style={{ background: 'var(--wb-accent)' }}
+                >
+                  {openCommentCount > 99 ? '99+' : openCommentCount}
+                </span>
               )}
             </button>
           )}

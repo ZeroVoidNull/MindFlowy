@@ -19,6 +19,7 @@ import {
   Loader2,
   Maximize2,
   MessageSquare,
+  MessagesSquare,
   Network,
   Paintbrush,
   Palette,
@@ -126,6 +127,7 @@ export const QuickSwitcherModal: React.FC = () => {
   const setFilterOpen = useUIStore((s) => s.setFilterOpen);
   const setInspectorTab = useUIStore((s) => s.setInspectorTab);
   const setCommentPopoverTopicId = useUIStore((s) => s.setCommentPopoverTopicId);
+  const setCommentCenterOpen = useUIStore((s) => s.setCommentCenterOpen);
   const requestWithDirtyGuard = useUIStore((s) => s.requestWithDirtyGuard);
   const requestFocusNode = useUIStore((s) => s.requestFocusNode);
   const showToast = useUIStore((s) => s.showToast);
@@ -397,6 +399,16 @@ export const QuickSwitcherModal: React.FC = () => {
           icon: <MessageSquare size={15} className="shrink-0 opacity-80" />,
           keywords: 'comment review thread note 评论 批注 评审',
           onSelect: () => runCmd(() => setCommentPopoverTopicId(selectedId))
+        },
+        {
+          id: 'cmd:comment-center',
+          title: t('palette.cmdCommentCenter'),
+          subtitle: t('palette.cmdCommentCenterDesc'),
+          badge: '@Mentions',
+          kind: 'command',
+          icon: <MessagesSquare size={15} className="shrink-0 opacity-80" />,
+          keywords: 'comment center mentions threads review inbox 评论中心 提及 批注 讨论',
+          onSelect: () => runCmd(() => setCommentCenterOpen(true))
         },
         {
           id: 'cmd:drill',
