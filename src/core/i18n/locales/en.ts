@@ -1933,5 +1933,25 @@ export const en: Record<TranslationKey, string> = {
   'ai.reorgUnderParent': 'Under "{title}"',
   'ai.reorgNoTask': 'No task',
   'ai.reorgNoLabels': 'No labels',
-  'ai.reorgReasonLabel': 'AI Rationale'
+  'ai.reorgReasonLabel': 'AI Rationale',
+
+  // Pitch Annotations & Offline Math Engine
+  'equation.offlineBadge': 'Offline Native Math Engine',
+  'equation.syntaxWarningTitle': 'Syntax check ({count})',
+  'equation.snippetMatrix': 'Matrix',
+  'equation.snippetCases': 'Piecewise',
+  'equation.snippetBinom': 'Binomial',
+  'pitch.annotateToolbar': 'Annotation Tools',
+  'pitch.annotateExpand': 'Expand annotation toolbar',
+  'pitch.annotateCollapse': 'Collapse annotation toolbar',
+  'pitch.toolPointer': 'Pointer',
+  'pitch.toolLaser': 'Laser Pointer (Fading Trail)',
+  'pitch.toolPen': 'Pen',
+  'pitch.toolHighlighter': 'Highlighter',
+  'pitch.toolArrow': 'Arrow',
+  'pitch.toolRect': 'Rectangle',
+  'pitch.toolEraser': 'Eraser',
+  'pitch.inkColor': 'Ink color',
+  'pitch.undoStroke': 'Undo drawing',
+  'pitch.clearSlide': 'Clear slide drawings'
 };

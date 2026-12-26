@@ -1933,5 +1933,25 @@ export const ja: Record<TranslationKey, string> = {
   'ai.reorgUnderParent': '「{title}」配下',
   'ai.reorgNoTask': 'タスク未設定',
   'ai.reorgNoLabels': 'ラベルなし',
-  'ai.reorgReasonLabel': 'AI の提案理由'
+  'ai.reorgReasonLabel': 'AI の提案理由',
+
+  // Pitch Annotations & Offline Math Engine
+  'equation.offlineBadge': 'オフラインネイティブ数式エンジン',
+  'equation.syntaxWarningTitle': '構文チェック（{count}）',
+  'equation.snippetMatrix': '行列',
+  'equation.snippetCases': '場合分け',
+  'equation.snippetBinom': '二項係数',
+  'pitch.annotateToolbar': '注釈ツール',
+  'pitch.annotateExpand': '注釈ツールバーを展開',
+  'pitch.annotateCollapse': '注釈ツールバーを折りたたむ',
+  'pitch.toolPointer': 'ポインター',
+  'pitch.toolLaser': 'レーザーポインター（残光）',
+  'pitch.toolPen': 'ペン',
+  'pitch.toolHighlighter': '蛍光ペン',
+  'pitch.toolArrow': '矢印',
+  'pitch.toolRect': '四角形',
+  'pitch.toolEraser': '消しゴム',
+  'pitch.inkColor': 'インク色',
+  'pitch.undoStroke': '描画を元に戻す',
+  'pitch.clearSlide': 'このスライドの注釈を消去'
 };

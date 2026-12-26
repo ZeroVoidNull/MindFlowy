@@ -1933,5 +1933,25 @@ export const zhTW: Record<TranslationKey, string> = {
   'ai.reorgUnderParent': '歸屬「{title}」下',
   'ai.reorgNoTask': '無任務屬性',
   'ai.reorgNoLabels': '無標籤',
-  'ai.reorgReasonLabel': 'AI 建議理由'
+  'ai.reorgReasonLabel': 'AI 建議理由',
+
+  // Pitch Annotations & Offline Math Engine
+  'equation.offlineBadge': '本機離線原生數學引擎',
+  'equation.syntaxWarningTitle': '語法檢查提示（{count}）',
+  'equation.snippetMatrix': '矩陣',
+  'equation.snippetCases': '分段',
+  'equation.snippetBinom': '二項式',
+  'pitch.annotateToolbar': '演說批註工具',
+  'pitch.annotateExpand': '展開批註工具列',
+  'pitch.annotateCollapse': '收合批註工具列',
+  'pitch.toolPointer': '指標',
+  'pitch.toolLaser': '雷射筆（漸隱光軌）',
+  'pitch.toolPen': '畫筆',
+  'pitch.toolHighlighter': '螢光筆',
+  'pitch.toolArrow': '箭頭',
+  'pitch.toolRect': '矩形框',
+  'pitch.toolEraser': '橡皮擦',
+  'pitch.inkColor': '畫筆顏色',
+  'pitch.undoStroke': '復原上一筆',
+  'pitch.clearSlide': '清空目前頁批註'
 };
