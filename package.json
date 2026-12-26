@@ -47,13 +47,13 @@
   },
   "dependencies": {
     "fast-xml-parser": "^5.12.1",
-    "immer": "^11.2.14",
+    "immer": "^11.2.26",
     "jszip": "^3.10.1",
-    "lucide-react": "^1.92.0",
+    "lucide-react": "^1.96.0",
     "nanoid": "^6.0.2",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "zustand": "^5.0.0"
+    "zustand": "^5.1.1"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.0",
