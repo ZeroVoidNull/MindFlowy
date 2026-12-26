@@ -33,6 +33,7 @@ export interface UIPrefsSyncPatch {
   autoSnapshotIntervalMin?: AutoSnapshotIntervalMin;
   autoSnapshotMaxCount?: AutoSnapshotMaxCount;
   accountFeaturesEnabled?: boolean;
+  customShortcuts?: Record<string, string>;
   resetAll?: boolean;
 }
 

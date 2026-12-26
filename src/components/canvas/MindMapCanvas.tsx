@@ -11,6 +11,17 @@ import type { CustomMarkerDef, LayoutNode, LayoutResult } from '../../core/model
 import { isColorDark, resolveSheetTheme } from '../../core/themes/styleResolver';
 import { computeHorizontalUiOffset } from '../../core/ui/panelLayout';
 import {
+  computePinchMetrics,
+  computePinchViewportUpdate,
+  DEFAULT_PINCH_MAX_SCALE,
+  DEFAULT_PINCH_MIN_SCALE,
+  DEFAULT_TOUCH_LONG_PRESS_MOVE_PX,
+  DEFAULT_TOUCH_LONG_PRESS_MS,
+  shouldTriggerLongPress,
+  type PinchMetrics,
+  type TouchPoint
+} from '../../core/ui/touchGestures';
+import {
   computeEdgeAutoPanVelocity,
   findNodesInMarquee,
   hasMovedBeyondTolerance,
@@ -70,6 +81,32 @@ export const MindMapCanvas: React.FC = () => {
   const hasFittedRef = useRef(false);
   const lastFittedTabIdRef = useRef<string | null>(null);
   const stageCleanupRef = useRef<(() => void) | null>(null);
+  const activeNodeDragCleanupRef = useRef<(() => void) | null>(null);
+  const touchWindowCleanupRef = useRef<(() => void) | null>(null);
+  const activeTouchPointsRef = useRef<Map<number, TouchPoint>>(new Map());
+  const touchSessionRef = useRef<{
+    mode: 'idle' | 'single' | 'panning' | 'pinching' | 'longpress-fired';
+    startPt: TouchPoint | null;
+    startTime: number;
+    startTarget: Element | null;
+    isOnNode: boolean;
+    basePanX: number;
+    basePanY: number;
+    lastPinchMetrics: PinchMetrics | null;
+    longPressTimer: number | null;
+    lastTouchEndTime: number;
+  }>({
+    mode: 'idle',
+    startPt: null,
+    startTime: 0,
+    startTarget: null,
+    isOnNode: false,
+    basePanX: 0,
+    basePanY: 0,
+    lastPinchMetrics: null,
+    longPressTimer: null,
+    lastTouchEndTime: 0
+  });
   const suppressNextClickRef = useRef(false);
 
   const activeTabId = useWorkbookStore((s) => s.activeTabId);
@@ -375,6 +412,15 @@ export const MindMapCanvas: React.FC = () => {
     return () => {
       stageCleanupRef.current?.();
       stageCleanupRef.current = null;
+      activeNodeDragCleanupRef.current?.();
+      activeNodeDragCleanupRef.current = null;
+      touchWindowCleanupRef.current?.();
+      touchWindowCleanupRef.current = null;
+      if (touchSessionRef.current.longPressTimer !== null) {
+        window.clearTimeout(touchSessionRef.current.longPressTimer);
+        touchSessionRef.current.longPressTimer = null;
+      }
+      activeTouchPointsRef.current.clear();
     };
   }, []);
 
@@ -496,7 +542,234 @@ export const MindMapCanvas: React.FC = () => {
     [dragState?.active]
   );
 
+  const handleStagePointerDown = useCallback(
+    (e: React.PointerEvent<SVGSVGElement>) => {
+      if (e.pointerType !== 'touch') return;
+      const targetEl = e.target as Element | null;
+      if (targetEl?.closest('input, textarea, select, [data-context-menu]')) return;
+
+      const points = activeTouchPointsRef.current;
+      const session = touchSessionRef.current;
+      const clearLongPressTimer = () => {
+        if (session.longPressTimer !== null) {
+          window.clearTimeout(session.longPressTimer);
+          session.longPressTimer = null;
+        }
+      };
+
+      const pt: TouchPoint = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      points.set(e.pointerId, pt);
+
+      if (points.size >= 2) {
+        clearLongPressTimer();
+        activeNodeDragCleanupRef.current?.();
+        activeNodeDragCleanupRef.current = null;
+        stageCleanupRef.current?.();
+        stageCleanupRef.current = null;
+        cancelViewportAnimation();
+
+        const [p1, p2] = Array.from(points.values());
+        session.mode = 'pinching';
+        session.lastPinchMetrics = computePinchMetrics(p1, p2);
+        setStageMode('panning');
+        suppressNextClickRef.current = true;
+        return;
+      }
+
+      // Single-finger touch start
+      const ui = useUIStore.getState();
+      if (ui.contextMenu) ui.setContextMenu(null);
+      const isOnNode = Boolean(targetEl?.closest('.mf-node-group'));
+      if (!isOnNode) {
+        dismissActiveInlineEditors();
+      }
+
+      clearLongPressTimer();
+      session.mode = 'single';
+      session.startPt = pt;
+      session.startTime = Date.now();
+      session.startTarget = targetEl;
+      session.isOnNode = isOnNode;
+      session.basePanX = ui.viewport.panX;
+      session.basePanY = ui.viewport.panY;
+      session.lastPinchMetrics = null;
+
+      session.longPressTimer = window.setTimeout(() => {
+        session.longPressTimer = null;
+        if (points.size !== 1 || !session.startPt) return;
+        const currentPt = points.get(session.startPt.id);
+        if (!currentPt) return;
+        if (
+          shouldTriggerLongPress(
+            session.startPt,
+            currentPt,
+            Date.now() - session.startTime,
+            {
+              minDurationMs: DEFAULT_TOUCH_LONG_PRESS_MS,
+              maxDistancePx: DEFAULT_TOUCH_LONG_PRESS_MOVE_PX
+            }
+          )
+        ) {
+          session.mode = 'longpress-fired';
+          activeNodeDragCleanupRef.current?.();
+          activeNodeDragCleanupRef.current = null;
+          stageCleanupRef.current?.();
+          stageCleanupRef.current = null;
+          suppressNextClickRef.current = true;
+          window.setTimeout(() => {
+            suppressNextClickRef.current = false;
+          }, 300);
+          openContextMenuForElement(session.startTarget, currentPt.x, currentPt.y);
+        }
+      }, DEFAULT_TOUCH_LONG_PRESS_MS);
+
+      if (!touchWindowCleanupRef.current) {
+        const onTouchPointerMove = (ev: PointerEvent) => {
+          if (ev.pointerType !== 'touch' || !points.has(ev.pointerId)) return;
+          const nextPt: TouchPoint = { id: ev.pointerId, x: ev.clientX, y: ev.clientY };
+          points.set(ev.pointerId, nextPt);
+
+          if (points.size >= 2) {
+            clearLongPressTimer();
+            const [p1, p2] = Array.from(points.values());
+            const nextMetrics = computePinchMetrics(p1, p2);
+            const rect = containerRef.current?.getBoundingClientRect();
+            if (session.lastPinchMetrics && rect) {
+              const curOffset = getHorizontalUiOffset(rect.width);
+              const prevVp = useUIStore.getState().viewport;
+              const nextVp = computePinchViewportUpdate(
+                prevVp,
+                session.lastPinchMetrics,
+                nextMetrics,
+                rect,
+                {
+                  minScale: DEFAULT_PINCH_MIN_SCALE,
+                  maxScale: DEFAULT_PINCH_MAX_SCALE,
+                  uiOffset: curOffset
+                }
+              );
+              const clamped = clampViewportPan(
+                nextVp.panX,
+                nextVp.panY,
+                nextVp.scale,
+                layoutRef.current.bounds,
+                { width: rect.width, height: rect.height },
+                curOffset
+              );
+              setViewport({
+                scale: nextVp.scale,
+                panX: clamped.panX,
+                panY: clamped.panY
+              });
+            }
+            session.lastPinchMetrics = nextMetrics;
+            return;
+          }
+
+          if (points.size === 1 && session.startPt) {
+            if (session.mode === 'longpress-fired') return;
+            const movedDist = Math.hypot(
+              nextPt.x - session.startPt.x,
+              nextPt.y - session.startPt.y
+            );
+            if (movedDist > DEFAULT_TOUCH_LONG_PRESS_MOVE_PX) {
+              clearLongPressTimer();
+            }
+            if (!session.isOnNode && (session.mode === 'panning' || movedDist > 4)) {
+              if (session.mode !== 'panning') {
+                cancelViewportAnimation();
+                session.mode = 'panning';
+                setStageMode('panning');
+              }
+              const rect = containerRef.current?.getBoundingClientRect();
+              const curScale = useUIStore.getState().viewport.scale;
+              const rawX = session.basePanX + (nextPt.x - session.startPt.x);
+              const rawY = session.basePanY + (nextPt.y - session.startPt.y);
+              if (rect) {
+                const curOffset = getHorizontalUiOffset(rect.width);
+                const clamped = clampViewportPan(
+                  rawX,
+                  rawY,
+                  curScale,
+                  layoutRef.current.bounds,
+                  { width: rect.width, height: rect.height },
+                  curOffset
+                );
+                setViewport({ panX: clamped.panX, panY: clamped.panY });
+              } else {
+                setViewport({ panX: rawX, panY: rawY });
+              }
+            }
+          }
+        };
+
+        const onTouchPointerEnd = (ev: PointerEvent) => {
+          if (ev.pointerType !== 'touch' || !points.has(ev.pointerId)) return;
+          points.delete(ev.pointerId);
+          clearLongPressTimer();
+          session.lastTouchEndTime = Date.now();
+
+          if (points.size === 1 && session.mode === 'pinching') {
+            const remaining = Array.from(points.values())[0];
+            const curVp = useUIStore.getState().viewport;
+            session.mode = 'panning';
+            session.startPt = remaining;
+            session.basePanX = curVp.panX;
+            session.basePanY = curVp.panY;
+            session.isOnNode = false;
+            session.lastPinchMetrics = null;
+            return;
+          }
+
+          if (points.size === 0) {
+            const endedMode = session.mode;
+            session.mode = 'idle';
+            session.startPt = null;
+            session.startTarget = null;
+            session.lastPinchMetrics = null;
+            setStageMode('idle');
+
+            if (
+              endedMode === 'panning' ||
+              endedMode === 'pinching' ||
+              endedMode === 'longpress-fired'
+            ) {
+              suppressNextClickRef.current = true;
+              window.setTimeout(() => {
+                suppressNextClickRef.current = false;
+              }, 250);
+            }
+
+            touchWindowCleanupRef.current?.();
+            touchWindowCleanupRef.current = null;
+          }
+        };
+
+        window.addEventListener('pointermove', onTouchPointerMove);
+        window.addEventListener('pointerup', onTouchPointerEnd);
+        window.addEventListener('pointercancel', onTouchPointerEnd);
+        touchWindowCleanupRef.current = () => {
+          window.removeEventListener('pointermove', onTouchPointerMove);
+          window.removeEventListener('pointerup', onTouchPointerEnd);
+          window.removeEventListener('pointercancel', onTouchPointerEnd);
+        };
+      }
+    },
+    [
+      cancelViewportAnimation,
+      dismissActiveInlineEditors,
+      openContextMenuForElement,
+      setViewport
+    ]
+  );
+
   const handleStageMouseDown = (e: React.MouseEvent<SVGSVGElement>) => {
+    if (
+      activeTouchPointsRef.current.size > 0 ||
+      Date.now() - touchSessionRef.current.lastTouchEndTime < 450
+    ) {
+      return;
+    }
     const ui = useUIStore.getState();
     if (ui.contextMenu) ui.setContextMenu(null);
     dismissActiveInlineEditors();
@@ -823,6 +1096,13 @@ export const MindMapCanvas: React.FC = () => {
   const handleMouseDownNode = useCallback(
     (e: React.MouseEvent, node: LayoutNode) => {
       if (e.button !== 0) return;
+      if (
+        activeTouchPointsRef.current.size > 1 ||
+        touchSessionRef.current.mode === 'pinching' ||
+        touchSessionRef.current.mode === 'longpress-fired'
+      ) {
+        return;
+      }
       e.stopPropagation();
 
       const ui = useUIStore.getState();
@@ -912,10 +1192,17 @@ export const MindMapCanvas: React.FC = () => {
         setDragState(latestState);
       };
 
-      const onUp = () => {
+      const cancelNodeDrag = () => {
         window.removeEventListener('mousemove', onMove);
         window.removeEventListener('mouseup', onUp);
+        if (activeNodeDragCleanupRef.current === cancelNodeDrag) {
+          activeNodeDragCleanupRef.current = null;
+        }
         setDragState(null);
+      };
+
+      const onUp = () => {
+        cancelNodeDrag();
         if (!latestState.active) return;
 
         suppressNextClickRef.current = true;
@@ -974,6 +1261,8 @@ export const MindMapCanvas: React.FC = () => {
         }
       };
 
+      activeNodeDragCleanupRef.current?.();
+      activeNodeDragCleanupRef.current = cancelNodeDrag;
       window.addEventListener('mousemove', onMove);
       window.addEventListener('mouseup', onUp);
     },
@@ -1095,7 +1384,7 @@ export const MindMapCanvas: React.FC = () => {
       ref={containerRef}
       id="mindmap-stage"
       className="absolute inset-0 overflow-hidden"
-      style={{ background: canvasBg }}
+      style={{ background: canvasBg, touchAction: 'none' }}
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => void handleFileDropOnCanvas(e)}
     >
@@ -1191,6 +1480,8 @@ export const MindMapCanvas: React.FC = () => {
                 ? 'cursor-default'
                 : 'cursor-grab'
         }`}
+        style={{ touchAction: 'none' }}
+        onPointerDown={handleStagePointerDown}
         onMouseDown={handleStageMouseDown}
         onAuxClick={(e) => {
           if (e.button === 1) e.preventDefault();
