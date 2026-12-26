@@ -27,6 +27,7 @@ import { cullLayoutToViewport } from '../../core/viewport/viewportCulling';
 import { clampViewportPan, computeWheelAction } from '../../core/viewport/wheelController';
 import { getModKeyLabel, isPrimaryModKey, useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
 import { getHorizontalUiOffset, useViewport } from '../../hooks/useViewport';
+import { useCollabStore } from '../../store/useCollabStore';
 import { useMarkerStore } from '../../store/useMarkerStore';
 import { usePluginStore } from '../../store/usePluginStore';
 import { useUIStore } from '../../store/useUIStore';
@@ -80,6 +81,9 @@ export const MindMapCanvas: React.FC = () => {
   const selectedSummary = useWorkbookStore((s) => s.selectedSummary);
   const selectedRelationshipId = useWorkbookStore((s) => s.selectedRelationshipId);
   const editingTopicId = useWorkbookStore((s) => s.editingTopicId);
+  const collabStatus = useCollabStore((s) => s.status);
+  const collabPeers = useCollabStore((s) => s.peers);
+  const collabLocalClientId = useCollabStore((s) => s.localClientId);
 
   const selectTopic = useWorkbookStore((s) => s.selectTopic);
   const selectMultiple = useWorkbookStore((s) => s.selectMultiple);
@@ -1464,6 +1468,89 @@ export const MindMapCanvas: React.FC = () => {
               showToast(t('toasts.calloutRemoved'));
             }}
           />
+
+          {/* Remote Collaborator Selection Rings & Floating Peer Name Pills */}
+          {collabStatus === 'connected' &&
+            (() => {
+              const remoteOnSheet = collabPeers.filter(
+                (p) =>
+                  p.clientId !== collabLocalClientId &&
+                  (!p.activeSheetId || p.activeSheetId === sheet.id) &&
+                  (p.editingTopicId || p.selectedTopicId)
+              );
+              if (remoteOnSheet.length === 0) return null;
+
+              const peersByNode = new Map<string, typeof remoteOnSheet>();
+              for (const peer of remoteOnSheet) {
+                const targetId = peer.editingTopicId || peer.selectedTopicId;
+                if (!targetId) continue;
+                const list = peersByNode.get(targetId) || [];
+                list.push(peer);
+                peersByNode.set(targetId, list);
+              }
+
+              const invScale = Math.min(1.6, Math.max(0.65, 1 / Math.max(0.25, viewport.scale)));
+
+              return (
+                <g className="pointer-events-none">
+                  {Array.from(peersByNode.entries()).map(([topicId, topicPeers]) => {
+                    const node = layout.nodeMap[topicId];
+                    if (!node) return null;
+                    const primary = topicPeers[0];
+                    const isAnyEditing = topicPeers.some((p) => p.editingTopicId === topicId);
+                    const ringX = node.x - node.width / 2 - 4;
+                    const ringY = node.y - node.height / 2 - 4;
+                    const ringW = node.width + 8;
+                    const ringH = node.height + 8;
+                    const labelText =
+                      topicPeers.length === 1
+                        ? primary.displayName
+                        : `${primary.displayName} +${topicPeers.length - 1}`;
+                    const pillW = Math.max(46, Math.min(180, labelText.length * 7.2 + (isAnyEditing ? 24 : 16)));
+                    const pillH = 20;
+
+                    return (
+                      <g key={`peer-sel-${topicId}`}>
+                        <rect
+                          x={ringX}
+                          y={ringY}
+                          width={ringW}
+                          height={ringH}
+                          rx={10}
+                          fill="none"
+                          stroke={primary.color}
+                          strokeWidth={2 * invScale}
+                          strokeDasharray={isAnyEditing ? `${5 * invScale} ${3 * invScale}` : undefined}
+                          opacity={0.92}
+                        />
+                        <g transform={`translate(${ringX}, ${ringY - 4 * invScale}) scale(${invScale})`}>
+                          <rect
+                            x={0}
+                            y={-pillH}
+                            width={pillW}
+                            height={pillH}
+                            rx={10}
+                            fill={primary.color}
+                          />
+                          {isAnyEditing && (
+                            <circle cx={9} cy={-pillH / 2} r={3} fill="#ffffff" />
+                          )}
+                          <text
+                            x={isAnyEditing ? 16 : 8}
+                            y={-pillH / 2 + 3.5}
+                            fill="#ffffff"
+                            fontSize={10.5}
+                            fontWeight={600}
+                          >
+                            {labelText.length > 22 ? `${labelText.slice(0, 21)}…` : labelText}
+                          </text>
+                        </g>
+                      </g>
+                    );
+                  })}
+                </g>
+              );
+            })()}
 
           {/* Drag Ghost & Drop Target Preview */}
           {dragState?.active &&

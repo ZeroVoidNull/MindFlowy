@@ -1933,5 +1933,18 @@ export const zhTW: Record<TranslationKey, string> = {
   'ai.reorgUnderParent': '歸屬「{title}」下',
   'ai.reorgNoTask': '無任務屬性',
   'ai.reorgNoLabels': '無標籤',
-  'ai.reorgReasonLabel': 'AI 建議理由'
+  'ai.reorgReasonLabel': 'AI 建議理由',
+
+  // Real-Time CRDT Collaboration
+  'collab.liveBadge': '即時協作',
+  'collab.statusConnected': '即時協作 ({count})',
+  'collab.statusConnecting': '連線協作中…',
+  'collab.statusReconnecting': '正在重新連線…',
+  'collab.statusOffline': '即時協作已關閉',
+  'collab.toggleEnableTooltip': '開啟即時協同編輯',
+  'collab.toggleDisableTooltip': '斷開即時協同編輯',
+  'collab.readOnlyBadge': '唯讀',
+  'collab.peerEditing': '{name}（正在編輯）',
+  'collab.peerViewing': '{name}（正在檢視）',
+  'collab.morePeersTooltip': '還有 {count} 位協作者'
 };

@@ -1933,5 +1933,18 @@ export const en: Record<TranslationKey, string> = {
   'ai.reorgUnderParent': 'Under "{title}"',
   'ai.reorgNoTask': 'No task',
   'ai.reorgNoLabels': 'No labels',
-  'ai.reorgReasonLabel': 'AI Rationale'
+  'ai.reorgReasonLabel': 'AI Rationale',
+
+  // Real-Time CRDT Collaboration
+  'collab.liveBadge': 'Live Collab',
+  'collab.statusConnected': 'Live ({count})',
+  'collab.statusConnecting': 'Connecting...',
+  'collab.statusReconnecting': 'Reconnecting...',
+  'collab.statusOffline': 'Live Collab Off',
+  'collab.toggleEnableTooltip': 'Enable Real-Time CRDT Collaboration',
+  'collab.toggleDisableTooltip': 'Disconnect Real-Time Collaboration',
+  'collab.readOnlyBadge': 'View Only',
+  'collab.peerEditing': '{name} (editing)',
+  'collab.peerViewing': '{name} (viewing)',
+  'collab.morePeersTooltip': '+{count} more collaborators'
 };
