@@ -4,6 +4,7 @@ import { encryptMindFlowyEnvelope } from './cryptoIO';
 import { exportToDocx } from './docxExporter';
 import { exportToFreeMindMM, importFromFreeMindMM } from './freemindIO';
 import { exportToInteractiveHTML } from './htmlExporter';
+import { exportSheetToICS } from './icsExporter';
 import { exportLayoutToSVG, exportSVGToPNGBytes } from './imageExporter';
 import {
   exportToJsonCanvas,
@@ -243,6 +244,17 @@ export const BUILTIN_EXPORTERS: RegisteredExporter[] = [
     mimeType: 'text/csv;charset=utf-8',
     isBinary: false,
     export: (wb, sheet) => exportToCSV(wb, sheet)
+  },
+  {
+    id: 'ics',
+    name: 'iCalendar 日历 (.ics)',
+    ext: '.ics',
+    badge: 'RFC 5545',
+    category: 'document',
+    description: '标准 RFC 5545 日历文件，导出已排期的任务与里程碑，兼容 Apple 日历、Google Calendar 与 Outlook。',
+    mimeType: 'text/calendar;charset=utf-8',
+    isBinary: false,
+    export: (_wb, sheet) => exportSheetToICS(sheet)
   },
   {
     id: 'txt',

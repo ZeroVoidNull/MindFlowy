@@ -1933,5 +1933,28 @@ export const ja: Record<TranslationKey, string> = {
   'ai.reorgUnderParent': '「{title}」配下',
   'ai.reorgNoTask': 'タスク未設定',
   'ai.reorgNoLabels': 'ラベルなし',
-  'ai.reorgReasonLabel': 'AI の提案理由'
+  'ai.reorgReasonLabel': 'AI の提案理由',
+
+  // Gantt Dependencies, Milestones, ICS & Kanban Grouping
+  'gantt.criticalPath': 'クリティカルパス',
+  'gantt.criticalPathCount': 'クリティカルパス ({count})',
+  'gantt.exportIcs': '.ics を出力',
+  'gantt.milestoneBadge': 'マイルストーン',
+  'gantt.dependencyViolated': '依存関係の衝突：先行タスクの終了日前に開始しています',
+  'toasts.icsExported': 'カレンダーを出力しました：{name}',
+  'toasts.icsNoTasks': '出力可能な日程設定済みタスクがありません',
+  'task.milestoneToggle': 'マイルストーンに設定（1日ダイヤ表示）',
+  'task.dependenciesSection': '先行タスク依存関係',
+  'task.addDependencyPlaceholder': '先行タスクを追加...',
+  'task.dependenciesEmpty': '追加可能な先行タスクはありません（自身と循環依存を除外）',
+  'task.removeDependency': '依存関係を削除',
+  'task.dependencyConflictBadge': '衝突',
+  'kanban.groupAssignee': '担当者別',
+  'kanban.groupLabel': 'ラベル別',
+  'kanban.unassigned': '未割り当て',
+  'kanban.untagged': 'ラベルなし',
+  'kanban.priorityUnset': '優先度未設定',
+  'exporters.ics.name': 'iCalendar カレンダー (.ics)',
+  'exporters.ics.badge': 'RFC 5545',
+  'exporters.ics.desc': '予定されたタスクとマイルストーンを RFC 5545 形式で出力し、Apple カレンダー・Google カレンダー・Outlook に取り込めます。'
 };

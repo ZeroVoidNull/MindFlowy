@@ -1933,5 +1933,28 @@ export const zhTW: Record<TranslationKey, string> = {
   'ai.reorgUnderParent': '歸屬「{title}」下',
   'ai.reorgNoTask': '無任務屬性',
   'ai.reorgNoLabels': '無標籤',
-  'ai.reorgReasonLabel': 'AI 建議理由'
+  'ai.reorgReasonLabel': 'AI 建議理由',
+
+  // Gantt Dependencies, Milestones, ICS & Kanban Grouping
+  'gantt.criticalPath': '關鍵路徑',
+  'gantt.criticalPathCount': '關鍵路徑 ({count})',
+  'gantt.exportIcs': '匯出 .ics',
+  'gantt.milestoneBadge': '里程碑',
+  'gantt.dependencyViolated': '相依排程衝突：開始日期早於前置任務截止日期',
+  'toasts.icsExported': '已匯出行事曆檔案：{name}',
+  'toasts.icsNoTasks': '目前畫布暫無已排程的任務可匯出',
+  'task.milestoneToggle': '標記為里程碑（單日菱形節點）',
+  'task.dependenciesSection': '前置任務相依',
+  'task.addDependencyPlaceholder': '新增前置相依任務...',
+  'task.dependenciesEmpty': '暫無可選的前置任務（已自動排除自身與循環相依）',
+  'task.removeDependency': '移除此相依',
+  'task.dependencyConflictBadge': '排程衝突',
+  'kanban.groupAssignee': '依負責人',
+  'kanban.groupLabel': '依標籤',
+  'kanban.unassigned': '未指派',
+  'kanban.untagged': '無標籤',
+  'kanban.priorityUnset': '未設優先順序',
+  'exporters.ics.name': 'iCalendar 行事曆 (.ics)',
+  'exporters.ics.badge': 'RFC 5545',
+  'exporters.ics.desc': '標準 RFC 5545 行事曆檔案，匯出已排程任務與里程碑，相容 Apple 行事曆、Google Calendar 與 Outlook。'
 };
