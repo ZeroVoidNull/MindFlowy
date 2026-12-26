@@ -1956,5 +1956,25 @@ export const en: Record<TranslationKey, string> = {
   'kanban.priorityUnset': 'No Priority',
   'exporters.ics.name': 'iCalendar (.ics)',
   'exporters.ics.badge': 'RFC 5545',
-  'exporters.ics.desc': 'Standard RFC 5545 calendar file for scheduled tasks and milestones, compatible with Apple Calendar, Google Calendar, and Outlook.'
+  'exporters.ics.desc': 'Standard RFC 5545 calendar file for scheduled tasks and milestones, compatible with Apple Calendar, Google Calendar, and Outlook.',
+
+  // Pitch Annotations & Offline Math Engine
+  'equation.offlineBadge': 'Offline Native Math Engine',
+  'equation.syntaxWarningTitle': 'Syntax check ({count})',
+  'equation.snippetMatrix': 'Matrix',
+  'equation.snippetCases': 'Piecewise',
+  'equation.snippetBinom': 'Binomial',
+  'pitch.annotateToolbar': 'Annotation Tools',
+  'pitch.annotateExpand': 'Expand annotation toolbar',
+  'pitch.annotateCollapse': 'Collapse annotation toolbar',
+  'pitch.toolPointer': 'Pointer',
+  'pitch.toolLaser': 'Laser Pointer (Fading Trail)',
+  'pitch.toolPen': 'Pen',
+  'pitch.toolHighlighter': 'Highlighter',
+  'pitch.toolArrow': 'Arrow',
+  'pitch.toolRect': 'Rectangle',
+  'pitch.toolEraser': 'Eraser',
+  'pitch.inkColor': 'Ink color',
+  'pitch.undoStroke': 'Undo drawing',
+  'pitch.clearSlide': 'Clear slide drawings'
 };

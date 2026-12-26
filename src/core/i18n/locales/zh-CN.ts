@@ -1957,7 +1957,27 @@ export const zhCN = {
   'kanban.priorityUnset': '未设优先级',
   'exporters.ics.name': 'iCalendar 日历 (.ics)',
   'exporters.ics.badge': 'RFC 5545',
-  'exporters.ics.desc': '标准 RFC 5545 日历文件，导出已排期任务与里程碑，兼容 Apple 日历、Google Calendar 与 Outlook。'
+  'exporters.ics.desc': '标准 RFC 5545 日历文件，导出已排期任务与里程碑，兼容 Apple 日历、Google Calendar 与 Outlook。',
+
+  // Pitch Annotations & Offline Math Engine
+  'equation.offlineBadge': '本地离线原生数学引擎',
+  'equation.syntaxWarningTitle': '语法检查提示（{count}）',
+  'equation.snippetMatrix': '矩阵',
+  'equation.snippetCases': '分段',
+  'equation.snippetBinom': '二项式',
+  'pitch.annotateToolbar': '演说批注工具',
+  'pitch.annotateExpand': '展开批注工具栏',
+  'pitch.annotateCollapse': '收起批注工具栏',
+  'pitch.toolPointer': '指针',
+  'pitch.toolLaser': '激光笔（渐隐光轨）',
+  'pitch.toolPen': '画笔',
+  'pitch.toolHighlighter': '荧光笔',
+  'pitch.toolArrow': '箭头',
+  'pitch.toolRect': '矩形框',
+  'pitch.toolEraser': '橡皮擦',
+  'pitch.inkColor': '画笔颜色',
+  'pitch.undoStroke': '撤销上一笔',
+  'pitch.clearSlide': '清空当前页批注'
 } as const;
 
 export type TranslationKey = keyof typeof zhCN;

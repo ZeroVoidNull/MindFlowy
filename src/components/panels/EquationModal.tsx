@@ -1,20 +1,25 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Sigma, Trash2 } from 'lucide-react';
+import { AlertTriangle, Cpu, Sigma, Trash2 } from 'lucide-react';
 import { useI18n } from '../../core/i18n';
-import { EQUATION_PRESETS, renderLatexToMathML } from '../../core/math/latexRenderer';
+import {
+  EQUATION_PRESETS,
+  renderLatexToMathML,
+  validateLatex
+} from '../../core/math/latexRenderer';
 import { findTopicWithParent } from '../../core/model/treeUtils';
 import { formatShortcutLabel, isPrimaryModKey } from '../../hooks/useKeyboardShortcuts';
 import { useUIStore } from '../../store/useUIStore';
 import { getActiveSheetFromWorkbook, useWorkbookStore } from '../../store/useWorkbookStore';
 import { ModalFooter, ModalHeader, ModalShell } from '../common/ModalShell';
 
-const QUICK_SNIPPETS: Array<{ label: string; snippet: string }> = [
+const SYMBOL_SNIPPETS: Array<{ label: string; snippet: string }> = [
   { label: 'a/b', snippet: '\\frac{a}{b}' },
   { label: '√x', snippet: '\\sqrt{x}' },
   { label: 'xⁿ', snippet: 'x^{n}' },
   { label: 'xᵢ', snippet: 'x_{i}' },
   { label: '∑', snippet: '\\sum_{i=1}^{n} ' },
   { label: '∫', snippet: '\\int_{a}^{b} ' },
+  { label: 'ℝ', snippet: '\\mathbb{R}' },
   { label: '±', snippet: '\\pm ' },
   { label: '≤', snippet: '\\le ' },
   { label: '≥', snippet: '\\ge ' },
@@ -51,6 +56,25 @@ export const EquationModal: React.FC = () => {
   }, [activeModal, found?.topic.equation?.latex]);
 
   const mathMl = useMemo(() => renderLatexToMathML(latex, true), [latex]);
+  const validation = useMemo(() => validateLatex(latex), [latex]);
+
+  const structuredSnippets = useMemo(
+    () => [
+      {
+        label: t('equation.snippetMatrix'),
+        snippet: '\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}'
+      },
+      {
+        label: t('equation.snippetCases'),
+        snippet: '\\begin{cases} x, & x \\ge 0 \\\\ -x, & x < 0 \\end{cases}'
+      },
+      {
+        label: t('equation.snippetBinom'),
+        snippet: '\\binom{n}{k}'
+      }
+    ],
+    [t]
+  );
 
   if (activeModal !== 'equationModal' || !found) return null;
 
@@ -67,7 +91,7 @@ export const EquationModal: React.FC = () => {
       onClose={closeModal}
       draggable
       resizable
-      minSize={{ width: 520, height: 420 }}
+      minSize={{ width: 540, height: 460 }}
       maxWidthClass="max-w-2xl"
     >
       <ModalHeader
@@ -78,18 +102,43 @@ export const EquationModal: React.FC = () => {
       />
 
       <div className="p-5 space-y-4 overflow-y-auto flex-1">
-        {/* Quick Symbols */}
+        {/* Quick Symbols & Structured Snippets */}
         <div>
-          <div className="text-[12px] font-semibold mb-1.5" style={{ color: 'var(--wb-text-secondary)' }}>
-            {t('equation.quickSymbols')}
+          <div className="flex items-center justify-between gap-2 mb-1.5">
+            <div className="text-[12px] font-semibold" style={{ color: 'var(--wb-text-secondary)' }}>
+              {t('equation.quickSymbols')}
+            </div>
+            <span
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-medium border"
+              style={{
+                background: 'var(--wb-well)',
+                borderColor: 'var(--wb-border)',
+                color: 'var(--wb-text-muted)'
+              }}
+            >
+              <Cpu size={11} />
+              <span>{t('equation.offlineBadge')}</span>
+            </span>
           </div>
           <div className="flex flex-wrap gap-1.5">
-            {QUICK_SNIPPETS.map((s) => (
+            {structuredSnippets.map((s) => (
+              <button
+                key={s.label}
+                type="button"
+                onClick={() => setLatex((prev) => (prev ? `${prev} ${s.snippet}` : s.snippet))}
+                className="wb-secondary-btn h-7 px-2.5 rounded-ctl text-[12px] font-medium cursor-pointer"
+                title={s.snippet}
+              >
+                {s.label}
+              </button>
+            ))}
+            {SYMBOL_SNIPPETS.map((s) => (
               <button
                 key={s.label}
                 type="button"
                 onClick={() => setLatex((prev) => `${prev}${s.snippet}`)}
                 className="wb-secondary-btn h-7 px-2.5 rounded-ctl text-[12.5px] font-mono cursor-pointer"
+                title={s.snippet}
               >
                 {s.label}
               </button>
@@ -112,9 +161,32 @@ export const EquationModal: React.FC = () => {
                 handleSave();
               }
             }}
-            placeholder="E = mc^2  |  \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}"
+            placeholder="E = mc^2  |  \begin{pmatrix} a & b \\ c & d \end{pmatrix}"
             className="wb-input w-full h-24 p-3 font-mono text-[13px] resize-none leading-relaxed"
           />
+          {latex.trim().length > 0 && !validation.valid && (
+            <div
+              role="status"
+              className="mt-2 rounded-ctl border px-3 py-2 text-[11.5px] flex items-start gap-2"
+              style={{
+                background: 'rgba(245, 158, 11, 0.10)',
+                borderColor: 'rgba(245, 158, 11, 0.35)',
+                color: '#d97706'
+              }}
+            >
+              <AlertTriangle size={14} className="shrink-0 mt-0.5" />
+              <div className="min-w-0 space-y-0.5">
+                <div className="font-semibold">
+                  {t('equation.syntaxWarningTitle', { count: validation.warnings.length })}
+                </div>
+                <ul className="list-disc pl-4 space-y-0.5 font-mono text-[11px] opacity-90">
+                  {validation.warnings.map((w, idx) => (
+                    <li key={idx}>{w}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Live MathML Preview */}
@@ -123,7 +195,7 @@ export const EquationModal: React.FC = () => {
             {t('equation.preview')}
           </div>
           <div
-            className="min-h-[84px] rounded-card border flex items-center justify-center p-4 text-[20px] overflow-x-auto"
+            className="min-h-[88px] rounded-card border flex items-center justify-center p-4 text-[20px] overflow-x-auto"
             style={{
               background: 'var(--wb-well)',
               borderColor: 'var(--wb-border)',

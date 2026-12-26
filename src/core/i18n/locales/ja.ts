@@ -1956,5 +1956,25 @@ export const ja: Record<TranslationKey, string> = {
   'kanban.priorityUnset': '優先度未設定',
   'exporters.ics.name': 'iCalendar カレンダー (.ics)',
   'exporters.ics.badge': 'RFC 5545',
-  'exporters.ics.desc': '予定されたタスクとマイルストーンを RFC 5545 形式で出力し、Apple カレンダー・Google カレンダー・Outlook に取り込めます。'
+  'exporters.ics.desc': '予定されたタスクとマイルストーンを RFC 5545 形式で出力し、Apple カレンダー・Google カレンダー・Outlook に取り込めます。',
+
+  // Pitch Annotations & Offline Math Engine
+  'equation.offlineBadge': 'オフラインネイティブ数式エンジン',
+  'equation.syntaxWarningTitle': '構文チェック（{count}）',
+  'equation.snippetMatrix': '行列',
+  'equation.snippetCases': '場合分け',
+  'equation.snippetBinom': '二項係数',
+  'pitch.annotateToolbar': '注釈ツール',
+  'pitch.annotateExpand': '注釈ツールバーを展開',
+  'pitch.annotateCollapse': '注釈ツールバーを折りたたむ',
+  'pitch.toolPointer': 'ポインター',
+  'pitch.toolLaser': 'レーザーポインター（残光）',
+  'pitch.toolPen': 'ペン',
+  'pitch.toolHighlighter': '蛍光ペン',
+  'pitch.toolArrow': '矢印',
+  'pitch.toolRect': '四角形',
+  'pitch.toolEraser': '消しゴム',
+  'pitch.inkColor': 'インク色',
+  'pitch.undoStroke': '描画を元に戻す',
+  'pitch.clearSlide': 'このスライドの注釈を消去'
 };

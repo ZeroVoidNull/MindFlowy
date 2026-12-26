@@ -1956,5 +1956,25 @@ export const zhTW: Record<TranslationKey, string> = {
   'kanban.priorityUnset': '未設優先順序',
   'exporters.ics.name': 'iCalendar 行事曆 (.ics)',
   'exporters.ics.badge': 'RFC 5545',
-  'exporters.ics.desc': '標準 RFC 5545 行事曆檔案，匯出已排程任務與里程碑，相容 Apple 行事曆、Google Calendar 與 Outlook。'
+  'exporters.ics.desc': '標準 RFC 5545 行事曆檔案，匯出已排程任務與里程碑，相容 Apple 行事曆、Google Calendar 與 Outlook。',
+
+  // Pitch Annotations & Offline Math Engine
+  'equation.offlineBadge': '本機離線原生數學引擎',
+  'equation.syntaxWarningTitle': '語法檢查提示（{count}）',
+  'equation.snippetMatrix': '矩陣',
+  'equation.snippetCases': '分段',
+  'equation.snippetBinom': '二項式',
+  'pitch.annotateToolbar': '演說批註工具',
+  'pitch.annotateExpand': '展開批註工具列',
+  'pitch.annotateCollapse': '收合批註工具列',
+  'pitch.toolPointer': '指標',
+  'pitch.toolLaser': '雷射筆（漸隱光軌）',
+  'pitch.toolPen': '畫筆',
+  'pitch.toolHighlighter': '螢光筆',
+  'pitch.toolArrow': '箭頭',
+  'pitch.toolRect': '矩形框',
+  'pitch.toolEraser': '橡皮擦',
+  'pitch.inkColor': '畫筆顏色',
+  'pitch.undoStroke': '復原上一筆',
+  'pitch.clearSlide': '清空目前頁批註'
 };
