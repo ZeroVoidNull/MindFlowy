@@ -252,6 +252,22 @@ const electronAPI = {
     ipcRenderer.invoke('sync:run-mindmaps', serverId, clientId),
   syncGetLastSummary: (serverId: string) =>
     ipcRenderer.invoke('sync:get-last-summary', serverId),
+
+  // WebDAV & Desktop Workspace Git Sync
+  webdavTest: (config: unknown) => ipcRenderer.invoke('webdav:test', config),
+  webdavSync: (config: unknown) => ipcRenderer.invoke('webdav:sync', config),
+  gitStatus: () => ipcRenderer.invoke('git:status'),
+  gitInit: () => ipcRenderer.invoke('git:init'),
+  gitPull: (opts?: { remote?: string; branch?: string }) =>
+    ipcRenderer.invoke('git:pull', opts),
+  gitCommitAndPush: (opts: {
+    message: string;
+    push?: boolean;
+    remote?: string;
+    branch?: string;
+  }) => ipcRenderer.invoke('git:commitAndPush', opts),
+  gitLog: (limit?: number) => ipcRenderer.invoke('git:log', limit),
+
   openExternalUrl: (url: string) => ipcRenderer.invoke('app:open-external', url),
   onDeepLink: (cb: (url: string) => void): (() => void) => {
     const listener = (_evt: Electron.IpcRendererEvent, url: string) => cb(url);

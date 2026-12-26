@@ -5,10 +5,22 @@ import type {
   TrashEntry,
   WorkspaceEntry
 } from './adapter';
+import {
+  createWebDavClient,
+  type WebDavConfig,
+  type WebDavTestResult
+} from '../core/sync/webdavClient';
+import {
+  executeWebDavSync,
+  type WebDavLocalEntry,
+  type WebDavSyncManifest,
+  type WebDavSyncResult
+} from '../core/sync/webdavSyncEngine';
 
 const VFS_INDEX_KEY = 'mf_vfs_index_v1';
 const VFS_CONTENT_PREFIX = 'mf_vfs_data:';
 const BROWSER_TRASH_KEY = 'mf_browser_trash_v1';
+const BROWSER_WEBDAV_MANIFEST_KEY = 'mf_webdav_manifest_v1';
 const IDB_NAME = 'mindflowy_local_fs';
 const IDB_STORE = 'files';
 const SAFE_TRASH_ID_RE = /^[a-zA-Z0-9_-]{4,80}$/;
@@ -708,5 +720,140 @@ export class BrowserLocalPlatformAdapter implements PlatformAdapter {
 
   async writePluginStorage<T>(pluginId: string, key: string, value: T): Promise<void> {
     localStorage.setItem(`mf_plugin:${pluginId}:${key}`, JSON.stringify(value));
+  }
+
+  async testWebDavConnection(config: WebDavConfig): Promise<WebDavTestResult> {
+    const started = Date.now();
+    try {
+      const client = createWebDavClient(config);
+      return await client.testConnection();
+    } catch (err) {
+      return {
+        ok: false,
+        latencyMs: Date.now() - started,
+        error: err instanceof Error ? err.message : String(err)
+      };
+    }
+  }
+
+  async syncWebDav(config: WebDavConfig): Promise<WebDavSyncResult> {
+    const client = createWebDavClient(config);
+    let prevManifest: WebDavSyncManifest | null = null;
+    try {
+      const raw = localStorage.getItem(BROWSER_WEBDAV_MANIFEST_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as WebDavSyncManifest;
+        if (parsed && parsed.version === 1 && parsed.entries) {
+          prevManifest = parsed;
+        }
+      }
+    } catch {
+      prevManifest = null;
+    }
+
+    const hashBytes = async (bytes: Uint8Array): Promise<string> => {
+      if (typeof crypto !== 'undefined' && crypto.subtle) {
+        const copy = new Uint8Array(bytes.byteLength);
+        copy.set(bytes);
+        const digest = await crypto.subtle.digest('SHA-256', copy.buffer);
+        return Array.from(new Uint8Array(digest))
+          .map((b) => b.toString(16).padStart(2, '0'))
+          .join('');
+      }
+      // Fallback deterministic 64-bit FNV-1a hex when WebCrypto is unavailable (e.g. non-secure context)
+      let h1 = 0x811c9dc5;
+      let h2 = 0x01000193;
+      for (let i = 0; i < bytes.length; i++) {
+        h1 ^= bytes[i];
+        h1 = Math.imul(h1, 0x01000193);
+        h2 ^= bytes[i] ^ (i & 0xff);
+        h2 = Math.imul(h2, 0x01000193);
+      }
+      return `${(h1 >>> 0).toString(16).padStart(8, '0')}${(h2 >>> 0).toString(16).padStart(8, '0')}`;
+    };
+
+    const result = await executeWebDavSync(
+      {
+        listLocalFiles: async (): Promise<WebDavLocalEntry[]> => {
+          const vfs = readVfsIndex().filter((e) => e.kind === 'file');
+          const entries: WebDavLocalEntry[] = [];
+          for (const item of vfs) {
+            const text = await idbRead(item.relPath);
+            if (text === null) continue;
+            const bytes = new TextEncoder().encode(text);
+            entries.push({
+              relPath: item.relPath,
+              hash: await hashBytes(bytes),
+              size: bytes.byteLength,
+              updatedAt: item.updatedAt
+            });
+          }
+          return entries;
+        },
+        readLocalFile: async (relPath: string): Promise<Uint8Array> => {
+          const text = await idbRead(relPath);
+          if (text === null) throw new Error(`File not found: ${relPath}`);
+          return new TextEncoder().encode(text);
+        },
+        writeLocalFile: async (relPath: string, content: Uint8Array): Promise<void> => {
+          const clean = sanitizeBrowserRelPath(relPath);
+          if (!clean) throw new Error(`Unsafe browser path: ${relPath}`);
+          const text = new TextDecoder().decode(content);
+          await idbWrite(clean, text);
+          const vfs = readVfsIndex();
+          const now = new Date().toISOString();
+          const parts = clean.split('/');
+          // Ensure parent directories exist in VFS index
+          for (let i = 0; i < parts.length - 1; i++) {
+            const dirPath = parts.slice(0, i + 1).join('/');
+            if (!vfs.some((e) => e.relPath === dirPath)) {
+              vfs.push({
+                path: dirPath,
+                relPath: dirPath,
+                name: parts[i],
+                kind: 'directory',
+                size: 0,
+                updatedAt: now
+              });
+            }
+          }
+          const leaf = parts[parts.length - 1];
+          const dotIdx = leaf.lastIndexOf('.');
+          const ext = dotIdx >= 0 ? leaf.slice(dotIdx).toLowerCase() : '.mm';
+          const existing = vfs.find((e) => e.relPath === clean);
+          if (existing) {
+            existing.size = content.byteLength;
+            existing.updatedAt = now;
+          } else {
+            vfs.push({
+              path: clean,
+              relPath: clean,
+              name: leaf,
+              kind: 'file',
+              ext,
+              size: content.byteLength,
+              updatedAt: now
+            });
+          }
+          writeVfsIndex(vfs);
+        },
+        deleteLocalFile: async (relPath: string): Promise<void> => {
+          await idbDelete(relPath);
+          const vfs = readVfsIndex().filter((e) => e.relPath !== relPath);
+          writeVfsIndex(vfs);
+        },
+        hashContent: hashBytes
+      },
+      client,
+      prevManifest
+    );
+
+    try {
+      localStorage.setItem(BROWSER_WEBDAV_MANIFEST_KEY, JSON.stringify(result.nextManifest));
+    } catch {
+      // ignore quota error
+    }
+
+    return result;
   }
 }
