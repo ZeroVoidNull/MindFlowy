@@ -51,6 +51,8 @@ export interface TopicTask {
   priority?: 1 | 2 | 3 | 4;
   effortHours?: number;
   autoRollup?: boolean;
+  dependsOn?: string[]; // predecessor topic IDs
+  isMilestone?: boolean;
 }
 
 export interface ResolvedTaskInfo {
@@ -66,6 +68,8 @@ export interface ResolvedTaskInfo {
   totalSubtasks: number;
   completedSubtasks: number;
   isOverdue: boolean;
+  dependsOn?: string[];
+  isMilestone?: boolean;
 }
 
 export interface TopicFilterCriteria {
@@ -87,7 +91,10 @@ export interface TopicComment {
   author: string;
   content: string;
   createdAt: string;
+  updatedAt?: string;
   resolved?: boolean;
+  mentions?: string[];
+  parentId?: string;
 }
 
 export interface WatermarkConfig {

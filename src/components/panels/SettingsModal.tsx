@@ -42,6 +42,8 @@ import { usePluginStore } from '../../store/usePluginStore';
 import {
   useUIStore,
   type AppearanceMode,
+  type AutoSnapshotIntervalMin,
+  type AutoSnapshotMaxCount,
   type GlassStyle,
   type SettingsSectionId
 } from '../../store/useUIStore';
@@ -52,6 +54,7 @@ import { FluidSegmentedControl } from '../common/FluidSegmentedControl';
 import { ModalFooter, ModalHeader, ModalShell } from '../common/ModalShell';
 import { SelectControl } from '../common/SelectControl';
 import { SwitchControl } from '../common/SwitchControl';
+import { CloudSyncPanel } from './CloudSyncPanel';
 import { RemoteStorageSettingsPanel } from './RemoteStorageSettingsPanel';
 
 export const SettingsModal: React.FC = () => {
@@ -86,6 +89,10 @@ export const SettingsModal: React.FC = () => {
   const setMmIncludeHookDefault = useUIStore((s) => s.setMmIncludeHookDefault);
   const autoSaveEnabled = useUIStore((s) => s.autoSaveEnabled);
   const setAutoSaveEnabled = useUIStore((s) => s.setAutoSaveEnabled);
+  const autoSnapshotIntervalMin = useUIStore((s) => s.autoSnapshotIntervalMin);
+  const setAutoSnapshotIntervalMin = useUIStore((s) => s.setAutoSnapshotIntervalMin);
+  const autoSnapshotMaxCount = useUIStore((s) => s.autoSnapshotMaxCount);
+  const setAutoSnapshotMaxCount = useUIStore((s) => s.setAutoSnapshotMaxCount);
   const resetPreferences = useUIStore((s) => s.resetPreferences);
   const showToast = useUIStore((s) => s.showToast);
   const platformKind = useUIStore((s) => s.platformKind);
@@ -932,6 +939,7 @@ export const SettingsModal: React.FC = () => {
           {settingsSection === 'storage' && (
             <div className="flex flex-col gap-4">
               <RemoteStorageSettingsPanel mode="storage" />
+              <CloudSyncPanel />
 
               <div className="wb-card rounded-card p-4 flex flex-col gap-3.5 overflow-hidden">
                 <div className="flex flex-col gap-0.5">
@@ -977,6 +985,65 @@ export const SettingsModal: React.FC = () => {
                     checked={autoSaveEnabled}
                     onChange={setAutoSaveEnabled}
                     ariaLabel={t('settings.autoSaveLabel')}
+                  />
+                </div>
+
+                <div
+                  className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t"
+                  style={{ borderColor: 'var(--wb-border)' }}
+                >
+                  <div className="min-w-0 flex-1 flex flex-col gap-0.5">
+                    <div className="text-[13px] font-semibold">
+                      {t('settings.autoSnapshotIntervalLabel')}
+                    </div>
+                    <div className="text-[11.5px]" style={{ color: 'var(--wb-text-muted)' }}>
+                      {t('settings.autoSnapshotIntervalDesc')}
+                    </div>
+                  </div>
+                  <FluidSegmentedControl
+                    variant="rounded"
+                    size="sm"
+                    accentActive
+                    value={String(autoSnapshotIntervalMin)}
+                    onChange={(next) =>
+                      setAutoSnapshotIntervalMin(Number(next) as AutoSnapshotIntervalMin)
+                    }
+                    ariaLabel={t('settings.autoSnapshotIntervalLabel')}
+                    options={[
+                      { id: '0', label: t('settings.autoSnapshotOff') },
+                      { id: '5', label: t('settings.autoSnapshotMinutes', { count: 5 }) },
+                      { id: '10', label: t('settings.autoSnapshotMinutes', { count: 10 }) },
+                      { id: '30', label: t('settings.autoSnapshotMinutes', { count: 30 }) }
+                    ]}
+                  />
+                </div>
+
+                <div
+                  className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t"
+                  style={{ borderColor: 'var(--wb-border)' }}
+                >
+                  <div className="min-w-0 flex-1 flex flex-col gap-0.5">
+                    <div className="text-[13px] font-semibold">
+                      {t('settings.autoSnapshotMaxCountLabel')}
+                    </div>
+                    <div className="text-[11.5px]" style={{ color: 'var(--wb-text-muted)' }}>
+                      {t('settings.autoSnapshotMaxCountDesc')}
+                    </div>
+                  </div>
+                  <FluidSegmentedControl
+                    variant="rounded"
+                    size="sm"
+                    accentActive
+                    value={String(autoSnapshotMaxCount)}
+                    onChange={(next) =>
+                      setAutoSnapshotMaxCount(Number(next) as AutoSnapshotMaxCount)
+                    }
+                    ariaLabel={t('settings.autoSnapshotMaxCountLabel')}
+                    options={[
+                      { id: '15', label: t('settings.autoSnapshotCountOption', { count: 15 }) },
+                      { id: '30', label: t('settings.autoSnapshotCountOption', { count: 30 }) },
+                      { id: '50', label: t('settings.autoSnapshotCountOption', { count: 50 }) }
+                    ]}
                   />
                 </div>
 

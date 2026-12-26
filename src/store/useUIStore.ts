@@ -25,6 +25,12 @@ import {
   writeStoredPanelWidth,
   type ResizablePanelId
 } from '../core/ui/panelLayout';
+import {
+  getShortcutDefinition,
+  isShortcutActionId,
+  normalizeShortcutSpec,
+  type ShortcutActionId
+} from '../core/ui/shortcutRegistry';
 import type { PlatformKind } from '../platform/adapter';
 import { broadcastWindowSync, type UIPrefsSyncPatch } from '../window/windowSync';
 
@@ -47,6 +53,7 @@ export type ModalKind =
   | 'versionHistory'
   | 'unsavedGuard'
   | 'aiGenerate'
+  | 'aiReorganize'
   | 'equationModal'
   | 'themeEditor'
   | 'shareModal'
@@ -69,6 +76,10 @@ export type QuickSwitcherInitialMode = 'all' | 'commands';
 export type AppearanceMode = 'system' | 'light' | 'dark';
 
 export type GlassStyle = 'luminous' | 'frosted' | 'solid';
+
+export type AutoSnapshotIntervalMin = 0 | 5 | 10 | 30;
+
+export type AutoSnapshotMaxCount = 15 | 30 | 50;
 
 export type SettingsSectionId =
   | 'appearance'
@@ -170,6 +181,26 @@ function readInitialGlassStyle(): GlassStyle {
   return 'luminous';
 }
 
+function readInitialAutoSnapshotIntervalMin(): AutoSnapshotIntervalMin {
+  const rawStr = readStringPref('mf_auto_snapshot_interval_min');
+  if (rawStr === null || rawStr.trim() === '') return 10;
+  const raw = Number(rawStr);
+  if (raw === 0 || raw === 5 || raw === 10 || raw === 30) {
+    return raw;
+  }
+  return 10;
+}
+
+function readInitialAutoSnapshotMaxCount(): AutoSnapshotMaxCount {
+  const rawStr = readStringPref('mf_auto_snapshot_max_count');
+  if (rawStr === null || rawStr.trim() === '') return 30;
+  const raw = Number(rawStr);
+  if (raw === 15 || raw === 30 || raw === 50) {
+    return raw;
+  }
+  return 30;
+}
+
 interface UIState {
   appearanceMode: AppearanceMode;
   workbench: 'light' | 'dark';
@@ -207,7 +238,10 @@ interface UIState {
   canvasRightClickMode: CanvasRightClickMode;
   mmIncludeHookDefault: boolean;
   autoSaveEnabled: boolean;
+  autoSnapshotIntervalMin: AutoSnapshotIntervalMin;
+  autoSnapshotMaxCount: AutoSnapshotMaxCount;
   accountFeaturesEnabled: boolean;
+  customShortcuts: Record<string, string>;
   activeModal: ModalKind;
   modalStack: ActiveModalKind[];
   searchOpen: boolean;
@@ -224,6 +258,7 @@ interface UIState {
   notePopoverTopicId: string | null;
   linkPopoverTopicId: string | null;
   commentPopoverTopicId: string | null;
+  commentCenterOpen: boolean;
   pendingEncryptedFile: { raw: string; fileName: string; filePath?: string; hint?: string } | null;
   editingRelationshipId: string | null;
   editingBoundary: { parentId: string; id: string } | null;
@@ -234,6 +269,9 @@ interface UIState {
     onProceed: () => void | Promise<void>;
     variant?: 'default' | 'close';
     onCancel?: () => void;
+    docTitle?: string;
+    dirtyCount?: number;
+    onSave?: () => Promise<boolean>;
   } | null;
   focusNodeRequest: { nodeId: string; seq: number } | null;
   toast: string | null;
@@ -291,7 +329,12 @@ interface UIState {
   setCanvasRightClickMode: (mode: CanvasRightClickMode) => void;
   setMmIncludeHookDefault: (enabled: boolean) => void;
   setAutoSaveEnabled: (enabled: boolean) => void;
+  setAutoSnapshotIntervalMin: (minutes: AutoSnapshotIntervalMin) => void;
+  setAutoSnapshotMaxCount: (count: AutoSnapshotMaxCount) => void;
   setAccountFeaturesEnabled: (enabled: boolean) => void;
+  setCustomShortcut: (actionId: ShortcutActionId, spec: string) => void;
+  resetCustomShortcut: (actionId: ShortcutActionId) => void;
+  resetAllCustomShortcuts: () => void;
   resetPreferences: () => void;
   openModal: (modal: ModalKind, options?: { push?: boolean; inline?: boolean }) => void;
   toggleModal: (modal: ActiveModalKind) => void;
@@ -316,6 +359,8 @@ interface UIState {
   setNotePopoverTopicId: (id: string | null) => void;
   setLinkPopoverTopicId: (id: string | null) => void;
   setCommentPopoverTopicId: (id: string | null) => void;
+  setCommentCenterOpen: (open: boolean) => void;
+  toggleCommentCenter: () => void;
   openDecryptModal: (payload: { raw: string; fileName: string; filePath?: string; hint?: string }) => void;
   clearPendingEncryptedFile: () => void;
   setEditingRelationshipId: (id: string | null) => void;
@@ -326,7 +371,13 @@ interface UIState {
     isDirty: boolean,
     title: string,
     onProceed: () => void | Promise<void>,
-    options?: { variant?: 'default' | 'close'; onCancel?: () => void }
+    options?: {
+      variant?: 'default' | 'close';
+      onCancel?: () => void;
+      docTitle?: string;
+      dirtyCount?: number;
+      onSave?: () => Promise<boolean>;
+    }
   ) => void;
   clearPendingDirtyAction: (options?: { skipCancel?: boolean }) => void;
   requestFocusNode: (nodeId: string) => void;
@@ -362,6 +413,8 @@ const initialCanvasRightClickMode: CanvasRightClickMode =
   rawRightClick === 'pan-or-menu' || rawRightClick === 'native' ? rawRightClick : 'menu';
 const initialMmIncludeHookDefault = readBoolPref('mf_mm_include_hook', true);
 const initialAutoSaveEnabled = readBoolPref('mf_auto_save', true);
+const initialAutoSnapshotIntervalMin = readInitialAutoSnapshotIntervalMin();
+const initialAutoSnapshotMaxCount = readInitialAutoSnapshotMaxCount();
 const initialAccountFeaturesEnabled = readBoolPref('mf_account_features_enabled', false);
 function detectInitialPlatform(): {
   platformKind: PlatformKind;
@@ -395,6 +448,34 @@ const initialWorkspaceSidebarWidth = readStoredPanelWidth('workspaceSidebar');
 const initialInspectorWidth = readStoredPanelWidth('inspector');
 const initialAiPanelWidth = readStoredPanelWidth('aiPanel');
 const INSPECTOR_COLLAPSED_KEY = 'mf_inspector_collapsed_v1';
+const CUSTOM_SHORTCUTS_KEY = 'mf_custom_shortcuts_v1';
+
+function sanitizeCustomShortcuts(raw: unknown): Record<string, string> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (!isShortcutActionId(k) || typeof v !== 'string') continue;
+    const normalized = normalizeShortcutSpec(v);
+    if (!normalized) continue;
+    const defSpec = normalizeShortcutSpec(getShortcutDefinition(k).defaultSpec);
+    if (normalized !== defSpec) {
+      out[k] = normalized;
+    }
+  }
+  return out;
+}
+
+function readCustomShortcuts(): Record<string, string> {
+  try {
+    const raw = readStringPref(CUSTOM_SHORTCUTS_KEY);
+    if (!raw) return {};
+    return sanitizeCustomShortcuts(JSON.parse(raw));
+  } catch {
+    return {};
+  }
+}
+
+const initialCustomShortcuts = readCustomShortcuts();
 
 function readCollapsedInspectorSections(): Record<string, boolean> {
   try {
@@ -472,7 +553,10 @@ export const useUIStore = create<UIState>((set, get) => ({
   canvasRightClickMode: initialCanvasRightClickMode,
   mmIncludeHookDefault: initialMmIncludeHookDefault,
   autoSaveEnabled: initialAutoSaveEnabled,
+  autoSnapshotIntervalMin: initialAutoSnapshotIntervalMin,
+  autoSnapshotMaxCount: initialAutoSnapshotMaxCount,
   accountFeaturesEnabled: initialAccountFeaturesEnabled,
+  customShortcuts: initialCustomShortcuts,
   activeModal: 'none',
   modalStack: [],
   searchOpen: false,
@@ -489,6 +573,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   notePopoverTopicId: null,
   linkPopoverTopicId: null,
   commentPopoverTopicId: null,
+  commentCenterOpen: false,
   pendingEncryptedFile: null,
   editingRelationshipId: null,
   editingBoundary: null,
@@ -640,6 +725,9 @@ export const useUIStore = create<UIState>((set, get) => ({
       writePref('mf_canvas_right_click', 'menu');
       writePref('mf_mm_include_hook', 'true');
       writePref('mf_auto_save', 'true');
+      writePref('mf_auto_snapshot_interval_min', '10');
+      writePref('mf_auto_snapshot_max_count', '30');
+      writePref(CUSTOM_SHORTCUTS_KEY, '{}');
       clearStoredFloatingGeometry();
       setActiveLocale(nextLocale, 'system');
       set({
@@ -658,6 +746,9 @@ export const useUIStore = create<UIState>((set, get) => ({
         canvasRightClickMode: 'menu',
         mmIncludeHookDefault: true,
         autoSaveEnabled: true,
+        autoSnapshotIntervalMin: 10,
+        autoSnapshotMaxCount: 30,
+        customShortcuts: {},
         workspaceSidebarWidth: PANEL_WIDTH_SPECS.workspaceSidebar.defaultWidth,
         inspectorWidth: PANEL_WIDTH_SPECS.inspector.defaultWidth,
         aiPanelWidth: PANEL_WIDTH_SPECS.aiPanel.defaultWidth
@@ -724,9 +815,22 @@ export const useUIStore = create<UIState>((set, get) => ({
       writePref('mf_auto_save', String(patch.autoSaveEnabled));
       next.autoSaveEnabled = patch.autoSaveEnabled;
     }
+    if (patch.autoSnapshotIntervalMin !== undefined) {
+      writePref('mf_auto_snapshot_interval_min', String(patch.autoSnapshotIntervalMin));
+      next.autoSnapshotIntervalMin = patch.autoSnapshotIntervalMin;
+    }
+    if (patch.autoSnapshotMaxCount !== undefined) {
+      writePref('mf_auto_snapshot_max_count', String(patch.autoSnapshotMaxCount));
+      next.autoSnapshotMaxCount = patch.autoSnapshotMaxCount;
+    }
     if (patch.accountFeaturesEnabled !== undefined) {
       writePref('mf_account_features_enabled', String(patch.accountFeaturesEnabled));
       next.accountFeaturesEnabled = patch.accountFeaturesEnabled;
+    }
+    if (patch.customShortcuts !== undefined) {
+      const sanitized = sanitizeCustomShortcuts(patch.customShortcuts);
+      writePref(CUSTOM_SHORTCUTS_KEY, JSON.stringify(sanitized));
+      next.customShortcuts = sanitized;
     }
     if (Object.keys(next).length > 0) {
       set(next);
@@ -853,10 +957,48 @@ export const useUIStore = create<UIState>((set, get) => ({
     set({ autoSaveEnabled: enabled });
     broadcastWindowSync({ domain: 'ui-prefs', patch: { autoSaveEnabled: enabled } });
   },
+  setAutoSnapshotIntervalMin: (minutes) => {
+    writePref('mf_auto_snapshot_interval_min', String(minutes));
+    set({ autoSnapshotIntervalMin: minutes });
+    broadcastWindowSync({ domain: 'ui-prefs', patch: { autoSnapshotIntervalMin: minutes } });
+  },
+  setAutoSnapshotMaxCount: (count) => {
+    writePref('mf_auto_snapshot_max_count', String(count));
+    set({ autoSnapshotMaxCount: count });
+    broadcastWindowSync({ domain: 'ui-prefs', patch: { autoSnapshotMaxCount: count } });
+  },
   setAccountFeaturesEnabled: (enabled) => {
     writePref('mf_account_features_enabled', String(enabled));
     set({ accountFeaturesEnabled: enabled });
     broadcastWindowSync({ domain: 'ui-prefs', patch: { accountFeaturesEnabled: enabled } });
+  },
+  setCustomShortcut: (actionId, spec) => {
+    const normalized = normalizeShortcutSpec(spec);
+    if (!normalized) return;
+    const defSpec = normalizeShortcutSpec(getShortcutDefinition(actionId).defaultSpec);
+    const next = { ...get().customShortcuts };
+    if (normalized === defSpec) {
+      delete next[actionId];
+    } else {
+      next[actionId] = normalized;
+    }
+    writePref(CUSTOM_SHORTCUTS_KEY, JSON.stringify(next));
+    set({ customShortcuts: next });
+    broadcastWindowSync({ domain: 'ui-prefs', patch: { customShortcuts: next } });
+  },
+  resetCustomShortcut: (actionId) => {
+    const cur = get().customShortcuts;
+    if (!(actionId in cur)) return;
+    const next = { ...cur };
+    delete next[actionId];
+    writePref(CUSTOM_SHORTCUTS_KEY, JSON.stringify(next));
+    set({ customShortcuts: next });
+    broadcastWindowSync({ domain: 'ui-prefs', patch: { customShortcuts: next } });
+  },
+  resetAllCustomShortcuts: () => {
+    writePref(CUSTOM_SHORTCUTS_KEY, '{}');
+    set({ customShortcuts: {} });
+    broadcastWindowSync({ domain: 'ui-prefs', patch: { customShortcuts: {} } });
   },
   resetPreferences: () => {
     const nextWb = resolveWorkbenchMode('system');
@@ -875,7 +1017,10 @@ export const useUIStore = create<UIState>((set, get) => ({
     writePref('mf_canvas_right_click', 'menu');
     writePref('mf_mm_include_hook', 'true');
     writePref('mf_auto_save', 'true');
+    writePref('mf_auto_snapshot_interval_min', '10');
+    writePref('mf_auto_snapshot_max_count', '30');
     writePref(INSPECTOR_COLLAPSED_KEY, '{}');
+    writePref(CUSTOM_SHORTCUTS_KEY, '{}');
     clearStoredFloatingGeometry();
     setActiveLocale(nextLocale, 'system');
     set({
@@ -894,10 +1039,13 @@ export const useUIStore = create<UIState>((set, get) => ({
       canvasRightClickMode: 'menu',
       mmIncludeHookDefault: true,
       autoSaveEnabled: true,
+      autoSnapshotIntervalMin: 10,
+      autoSnapshotMaxCount: 30,
       workspaceSidebarWidth: PANEL_WIDTH_SPECS.workspaceSidebar.defaultWidth,
       inspectorWidth: PANEL_WIDTH_SPECS.inspector.defaultWidth,
       aiPanelWidth: PANEL_WIDTH_SPECS.aiPanel.defaultWidth,
-      collapsedInspectorSections: {}
+      collapsedInspectorSections: {},
+      customShortcuts: {}
     });
     broadcastWindowSync({ domain: 'ui-prefs', patch: { resetAll: true } });
   },
@@ -1085,6 +1233,14 @@ export const useUIStore = create<UIState>((set, get) => ({
     set({ linkPopoverTopicId: id, notePopoverTopicId: null, commentPopoverTopicId: null }),
   setCommentPopoverTopicId: (id) =>
     set({ commentPopoverTopicId: id, notePopoverTopicId: null, linkPopoverTopicId: null }),
+  setCommentCenterOpen: (open) =>
+    set((s) => ({
+      commentCenterOpen: open,
+      commentPopoverTopicId: open ? null : s.commentPopoverTopicId
+    })),
+  toggleCommentCenter: () => {
+    get().setCommentCenterOpen(!get().commentCenterOpen);
+  },
   openDecryptModal: (payload) =>
     set({
       pendingEncryptedFile: payload,
@@ -1115,7 +1271,10 @@ export const useUIStore = create<UIState>((set, get) => ({
           title,
           onProceed,
           variant: options?.variant,
-          onCancel: options?.onCancel
+          onCancel: options?.onCancel,
+          docTitle: options?.docTitle,
+          dirtyCount: options?.dirtyCount,
+          onSave: options?.onSave
         },
         contextMenu: null
       };

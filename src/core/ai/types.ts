@@ -11,6 +11,24 @@ export type AIProviderId =
 
 export type AIProtocol = 'openai' | 'anthropic';
 
+export type AIImageMimeType = 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif';
+
+export interface AIImageAttachment {
+  mimeType: string;
+  base64: string;
+}
+
+export type AIMessageContentPart =
+  | { type: 'text'; text: string }
+  | { type: 'image'; mimeType: string; base64: string };
+
+export type AIMessageContent = string | AIMessageContentPart[];
+
+export interface AIChatMessage {
+  role: 'system' | 'user' | 'assistant';
+  content: AIMessageContent;
+}
+
 export type AIOutputLanguage = 'auto-ui' | 'auto-map' | 'zh-CN' | 'en' | 'zh-TW' | 'ja';
 
 export interface AIProviderPreset {
@@ -42,7 +60,8 @@ export type AIActionType =
   | 'summary'
   | 'rewrite'
   | 'action-items'
-  | 'translate';
+  | 'translate'
+  | 'reorganize';
 
 export interface AIGeneratedTopicNode {
   title: string;

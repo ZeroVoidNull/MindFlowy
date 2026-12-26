@@ -19,12 +19,10 @@ export const TemplateModal: React.FC = () => {
   const closeModal = useUIStore((s) => s.closeModal);
   const closeAllModals = useUIStore((s) => s.closeAllModals);
   const showToast = useUIStore((s) => s.showToast);
-  const requestWithDirtyGuard = useUIStore((s) => s.requestWithDirtyGuard);
 
   const workbook = useWorkbookStore((s) => s.workbook);
   const docTitle = useWorkbookStore((s) => s.docTitle);
-  const dirty = useWorkbookStore((s) => s.dirty);
-  const loadWorkbook = useWorkbookStore((s) => s.loadWorkbook);
+  const openTabFromWorkbook = useWorkbookStore((s) => s.openTabFromWorkbook);
 
   const userGroups = useMarkerStore((s) => s.userGroups);
   const pluginGroups = useMarkerStore((s) => s.pluginGroups);
@@ -76,15 +74,13 @@ export const TemplateModal: React.FC = () => {
   };
 
   const handleOpenCustomTemplate = async (name: string, title: string) => {
-    requestWithDirtyGuard(dirty, t('unsaved.actionFromTemplate', { name: title }), async () => {
-      const xml = await readUserTemplateXml(name);
-      if (!xml) return;
-      const wb = importFromFreeMindMM(xml);
-      wb.filePath = undefined;
-      loadWorkbook(wb, title);
-      closeAllModals();
-      showToast(t('toasts.createdFromTemplate', { name: title }));
-    });
+    const xml = await readUserTemplateXml(name);
+    if (!xml) return;
+    const wb = importFromFreeMindMM(xml);
+    wb.filePath = undefined;
+    openTabFromWorkbook(wb, title);
+    closeAllModals();
+    showToast(t('toasts.createdFromTemplate', { name: title }));
   };
 
   return (
@@ -187,16 +183,10 @@ export const TemplateModal: React.FC = () => {
               <button
                 key={tpl.id}
                 onClick={() => {
-                  requestWithDirtyGuard(
-                    dirty,
-                    t('unsaved.actionFromTemplate', { name: meta.name }),
-                    () => {
-                      const wb = createWorkbookFromTemplate(tpl.id);
-                      loadWorkbook(wb, meta.name);
-                      closeAllModals();
-                      showToast(t('toasts.createdFromTemplate', { name: meta.name }));
-                    }
-                  );
+                  const wb = createWorkbookFromTemplate(tpl.id);
+                  openTabFromWorkbook(wb, meta.name);
+                  closeAllModals();
+                  showToast(t('toasts.createdFromTemplate', { name: meta.name }));
                 }}
                 className="wb-card wb-card-interactive p-3.5 rounded-card text-left flex items-center gap-3 cursor-pointer"
                 style={{ background: 'var(--wb-well)' }}

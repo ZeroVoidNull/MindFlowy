@@ -157,6 +157,12 @@ export async function exportToXMind(
         content: topic.task
       });
     }
+    if (topic.comments && topic.comments.length > 0) {
+      extensions.push({
+        provider: 'mindflowy.comments',
+        content: topic.comments
+      });
+    }
     if (extensions.length > 0) {
       out.extensions = extensions;
     }

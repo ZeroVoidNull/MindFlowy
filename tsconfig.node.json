@@ -17,6 +17,7 @@
   "include": [
     "electron",
     "server",
+    "mcp/**/*.ts",
     "electron.vite.config.ts",
     "vite.web.config.ts",
     "vitest.config.ts"

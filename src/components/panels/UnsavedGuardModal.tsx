@@ -19,12 +19,17 @@ export const UnsavedGuardModal: React.FC = () => {
   if (activeModal !== 'unsavedGuard' || !pendingDirtyAction) return null;
 
   const isCloseVariant = pendingDirtyAction.variant === 'close';
+  const effectiveTitle = pendingDirtyAction.docTitle || docTitle;
+  const dirtyCount = pendingDirtyAction.dirtyCount ?? 1;
+  const isMultiTabDirty = dirtyCount > 1;
 
   const handleSaveAndProceed = async () => {
     setSaving(true);
     try {
       const action = pendingDirtyAction.onProceed;
-      const saved = await saveWorkbook(false);
+      const saved = pendingDirtyAction.onSave
+        ? await pendingDirtyAction.onSave()
+        : await saveWorkbook(false);
       if (saved) {
         clearPendingDirtyAction({ skipCancel: true });
         await action();
@@ -58,12 +63,16 @@ export const UnsavedGuardModal: React.FC = () => {
 
       <div className="p-5 space-y-2">
         <p className="font-semibold text-[13.5px]">
-          {t('unsaved.heading', { title: docTitle })}
+          {isMultiTabDirty
+            ? t('unsaved.multiTabsHeading', { count: dirtyCount })
+            : t('unsaved.heading', { title: effectiveTitle })}
         </p>
         <p className="text-[13px] leading-relaxed" style={{ color: 'var(--wb-text-secondary)' }}>
-          {isCloseVariant && pendingDirtyAction.title === t('unsaved.actionCloseApp')
-            ? t('unsaved.closeBody')
-            : t('unsaved.body', { action: pendingDirtyAction.title })}
+          {isMultiTabDirty
+            ? t('unsaved.multiTabsCloseBody', { count: dirtyCount })
+            : isCloseVariant && pendingDirtyAction.title === t('unsaved.actionCloseApp')
+              ? t('unsaved.closeBody')
+              : t('unsaved.body', { action: pendingDirtyAction.title })}
         </p>
       </div>
 
@@ -91,9 +100,11 @@ export const UnsavedGuardModal: React.FC = () => {
           <span>
             {saving
               ? t('unsaved.saving')
-              : isCloseVariant
-                ? t('unsaved.saveAndClose')
-                : t('unsaved.saveAndContinue')}
+              : isMultiTabDirty
+                ? t('unsaved.saveAllAndClose')
+                : isCloseVariant
+                  ? t('unsaved.saveAndClose')
+                  : t('unsaved.saveAndContinue')}
           </span>
         </button>
       </ModalFooter>

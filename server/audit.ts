@@ -29,7 +29,11 @@ export type AuditAction =
   | 'space.member_removed'
   | 'share.created'
   | 'share.updated'
-  | 'share.deleted';
+  | 'share.deleted'
+  | 'trash.moved'
+  | 'trash.restored'
+  | 'trash.deleted'
+  | 'trash.emptied';
 
 export type AuditTargetType =
   | 'user'
@@ -38,7 +42,8 @@ export type AuditTargetType =
   | 'space'
   | 'share'
   | 'oidc'
-  | 'security';
+  | 'security'
+  | 'trash';
 
 export interface AuditLogEntry {
   id: string;

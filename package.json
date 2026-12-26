@@ -1,8 +1,11 @@
 {
   "name": "mindflowy",
-  "version": "1.1.0",
+  "version": "2.0.0",
   "description": "Cross-platform desktop and self-hosted mind mapping application with native FreeMind (.mm) and XMind (.xmind) support",
   "main": "./out/main/index.js",
+  "bin": {
+    "mindflowy-mcp": "./dist-mcp/index.mjs"
+  },
   "type": "module",
   "author": "ZeroVoidNull",
   "license": "Apache-2.0",
@@ -36,6 +39,8 @@
     "build:web": "vite build --config vite.web.config.ts",
     "build:server": "esbuild server/index.ts --bundle --platform=node --format=esm --outfile=dist-server/index.mjs",
     "start:server": "node dist-server/index.mjs",
+    "build:mcp": "esbuild mcp/index.ts --bundle --platform=node --format=esm --outfile=dist-mcp/index.mjs",
+    "start:mcp": "node dist-mcp/index.mjs",
     "build:mac": "pnpm build && electron-builder --mac --publish never",
     "build:win": "pnpm build && electron-builder --win --x64 --publish never && electron-builder --win --arm64 --publish never",
     "build:linux": "pnpm build && electron-builder --linux --publish never"

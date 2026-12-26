@@ -54,6 +54,21 @@ const electronAPI = {
     ipcRenderer.invoke('workspace:duplicate', targetPath),
   deleteWorkspaceEntry: (targetPath: string): Promise<boolean> =>
     ipcRenderer.invoke('workspace:delete', targetPath),
+  listTrashEntries: (): Promise<
+    Array<{
+      id: string;
+      originalRelPath: string;
+      name: string;
+      kind: 'file' | 'directory';
+      size: number;
+      deletedAt: string;
+    }>
+  > => ipcRenderer.invoke('workspace:trash-list'),
+  restoreTrashEntry: (id: string): Promise<{ restoredPath: string; renamed: boolean } | null> =>
+    ipcRenderer.invoke('workspace:trash-restore', id),
+  permanentlyDeleteTrashEntry: (id: string): Promise<boolean> =>
+    ipcRenderer.invoke('workspace:trash-delete', id),
+  emptyTrash: (): Promise<number> => ipcRenderer.invoke('workspace:trash-empty'),
   revealInFileManager: (targetPath: string): Promise<void> =>
     ipcRenderer.invoke('workspace:reveal', targetPath),
 
@@ -237,6 +252,22 @@ const electronAPI = {
     ipcRenderer.invoke('sync:run-mindmaps', serverId, clientId),
   syncGetLastSummary: (serverId: string) =>
     ipcRenderer.invoke('sync:get-last-summary', serverId),
+
+  // WebDAV & Desktop Workspace Git Sync
+  webdavTest: (config: unknown) => ipcRenderer.invoke('webdav:test', config),
+  webdavSync: (config: unknown) => ipcRenderer.invoke('webdav:sync', config),
+  gitStatus: () => ipcRenderer.invoke('git:status'),
+  gitInit: () => ipcRenderer.invoke('git:init'),
+  gitPull: (opts?: { remote?: string; branch?: string }) =>
+    ipcRenderer.invoke('git:pull', opts),
+  gitCommitAndPush: (opts: {
+    message: string;
+    push?: boolean;
+    remote?: string;
+    branch?: string;
+  }) => ipcRenderer.invoke('git:commitAndPush', opts),
+  gitLog: (limit?: number) => ipcRenderer.invoke('git:log', limit),
+
   openExternalUrl: (url: string) => ipcRenderer.invoke('app:open-external', url),
   onDeepLink: (cb: (url: string) => void): (() => void) => {
     const listener = (_evt: Electron.IpcRendererEvent, url: string) => cb(url);

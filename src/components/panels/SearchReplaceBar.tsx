@@ -233,7 +233,8 @@ export const SearchReplaceBar: React.FC = () => {
   return (
     <div
       id="search-bar"
-      className="absolute top-[134px] left-1/2 -translate-x-1/2 z-30 wb-glass-strong rounded-panel px-3 py-2 min-w-[420px] max-w-[94vw] mf-animate-in space-y-2 overflow-hidden"
+      className="absolute left-1/2 -translate-x-1/2 z-30 wb-glass-strong rounded-panel px-3 py-2 min-w-[420px] max-w-[94vw] mf-animate-in space-y-2 overflow-hidden transition-[top] duration-150"
+      style={{ top: 'calc(134px + var(--wb-doc-tabs-offset, 0px))' }}
     >
       <div className="flex items-center gap-1.5">
         <Search size={15} className="shrink-0" style={{ color: 'var(--wb-text-muted)' }} />

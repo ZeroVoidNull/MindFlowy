@@ -1,3 +1,11 @@
+import type {
+  GitCommitEntry,
+  GitSyncResult,
+  GitSyncStatus
+} from '../core/sync/gitSyncTypes';
+import type { WebDavConfig, WebDavTestResult } from '../core/sync/webdavClient';
+import type { WebDavSyncResult } from '../core/sync/webdavSyncEngine';
+
 export type PlatformKind = 'electron' | 'server' | 'browser-local';
 
 export interface OpenedFileResult {
@@ -33,6 +41,15 @@ export interface WorkspaceEntry {
   etag?: string;
 }
 
+export interface TrashEntry {
+  id: string;
+  originalRelPath: string;
+  name: string;
+  kind: 'file' | 'directory';
+  size: number;
+  deletedAt: string;
+}
+
 export interface VersionSnapshot {
   id: string;
   filePath: string;
@@ -41,6 +58,7 @@ export interface VersionSnapshot {
   topicCount: number;
   size: number;
   xmlContent: string;
+  source?: 'manual' | 'auto';
 }
 
 export interface ExternalPluginPackage {
@@ -103,6 +121,10 @@ export interface PlatformAdapter {
     targetPath: string
   ): Promise<{ newPath: string; newName: string } | null>;
   deleteWorkspaceEntry?(targetPath: string): Promise<boolean>;
+  listTrashEntries?(): Promise<TrashEntry[]>;
+  restoreTrashEntry?(id: string): Promise<{ restoredPath: string; renamed?: boolean } | null>;
+  permanentlyDeleteTrashEntry?(id: string): Promise<boolean>;
+  emptyTrash?(): Promise<number>;
   revealInFileManager?(targetPath: string): Promise<void>;
 
   // Legacy Self-Hosted Server Workspace Hooks (maintained for compatibility)
@@ -113,6 +135,20 @@ export interface PlatformAdapter {
   isAuthRequired?(): boolean;
   setAccessToken?(token: string): void;
   getAccessToken?(): string;
+
+  // WebDAV & Workspace Git Sync
+  testWebDavConnection?(config: WebDavConfig): Promise<WebDavTestResult>;
+  syncWebDav?(config: WebDavConfig): Promise<WebDavSyncResult>;
+  gitStatus?(): Promise<GitSyncStatus>;
+  gitInit?(): Promise<GitSyncResult>;
+  gitPull?(opts?: { remote?: string; branch?: string }): Promise<GitSyncResult>;
+  gitCommitAndPush?(opts: {
+    message: string;
+    push?: boolean;
+    remote?: string;
+    branch?: string;
+  }): Promise<GitSyncResult>;
+  gitLog?(limit?: number): Promise<GitCommitEntry[]>;
 
   // Multi-user Self-Hosted Auth Metadata
   getAuthMode?(): 'multi-user' | 'token' | 'none';

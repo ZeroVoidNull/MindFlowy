@@ -1,9 +1,12 @@
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
+import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 const ALLOWED_EXTS = ['.mm', '.xmind', '.mmap', '.opml', '.canvas', '.md', '.mmd', '.mermaid', '.mfenc'];
+const TRASH_DIR_NAME = '.trash';
+const SAFE_TRASH_ID_RE = /^[a-zA-Z0-9_-]{4,80}$/;
 
 export interface ElectronWorkspaceEntry {
   path: string;
@@ -13,6 +16,68 @@ export interface ElectronWorkspaceEntry {
   ext?: string;
   size: number;
   updatedAt: string;
+}
+
+export interface ElectronTrashEntry {
+  id: string;
+  originalRelPath: string;
+  name: string;
+  kind: 'file' | 'directory';
+  size: number;
+  deletedAt: string;
+}
+
+function isStrictlyInside(resolvedParent: string, candidate: string): boolean {
+  const resolvedCandidate = path.resolve(candidate);
+  return resolvedCandidate.startsWith(resolvedParent + path.sep);
+}
+
+function formatRestoreTimestamp(date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`;
+}
+
+function sanitizeRelSegmentsForRestore(rawRelPath: string): string[] | null {
+  const normalized = rawRelPath.trim().replace(/\\/g, '/');
+  if (!normalized || normalized.includes('\0') || normalized.startsWith('/') || normalized.endsWith('/')) {
+    return null;
+  }
+  const segs = normalized.split('/').map((s) => s.trim());
+  if (segs.length === 0) return null;
+  for (const seg of segs) {
+    if (!seg || seg === '.' || seg === '..' || seg.includes('..') || seg.startsWith('.') || seg === TRASH_DIR_NAME) {
+      return null;
+    }
+  }
+  return segs;
+}
+
+async function computePathSize(absPath: string): Promise<number> {
+  try {
+    const st = await stat(absPath);
+    if (!st.isDirectory()) return st.size;
+    let total = 0;
+    const entries = await readdir(absPath, { withFileTypes: true });
+    for (const ent of entries) {
+      total += await computePathSize(path.join(absPath, ent.name));
+    }
+    return total;
+  } catch {
+    return 0;
+  }
+}
+
+async function movePathSafely(src: string, dest: string): Promise<void> {
+  await mkdir(path.dirname(dest), { recursive: true });
+  try {
+    await rename(src, dest);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code !== 'EXDEV') {
+      throw err;
+    }
+    await cp(src, dest, { recursive: true });
+    await rm(src, { recursive: true, force: true });
+  }
 }
 
 function getRecentStorePath(): string {
@@ -349,17 +414,174 @@ export function registerFileHandlers(getWin: () => BrowserWindow | null): void {
   });
 
   ipcMain.handle('workspace:delete', async (_evt, targetPath: string) => {
-    const { absPath } = await resolveTargetInWorkspace(targetPath);
-    try {
-      await shell.trashItem(absPath);
-    } catch {
-      await rm(absPath, { recursive: true, force: true });
-    }
+    const { root, absPath } = await resolveTargetInWorkspace(targetPath);
+    const resolvedRoot = path.resolve(root);
+    const resolvedTrashRoot = path.resolve(resolvedRoot, TRASH_DIR_NAME);
+
+    if (!isStrictlyInside(resolvedRoot, absPath)) return false;
+    if (absPath === resolvedTrashRoot || isStrictlyInside(resolvedTrashRoot, absPath)) return false;
+    if (!existsSync(absPath)) return false;
+
+    const originalRelPath = path.relative(resolvedRoot, absPath).replace(/\\/g, '/');
+    const safeSegs = sanitizeRelSegmentsForRestore(originalRelPath);
+    if (!safeSegs) return false;
+
+    const st = await stat(absPath);
+    const kind: 'file' | 'directory' = st.isDirectory() ? 'directory' : 'file';
+    const size = await computePathSize(absPath);
+    const id = `tr_${Date.now().toString(36)}_${randomBytes(4).toString('hex')}`;
+    const trashItemDir = path.resolve(resolvedTrashRoot, id);
+    if (!isStrictlyInside(resolvedTrashRoot, trashItemDir)) return false;
+
+    const payloadPath = path.join(trashItemDir, 'payload');
+    const metaPath = path.join(trashItemDir, 'meta.json');
+    const meta: ElectronTrashEntry = {
+      id,
+      originalRelPath: safeSegs.join('/'),
+      name: path.basename(absPath),
+      kind,
+      size,
+      deletedAt: new Date().toISOString()
+    };
+
+    await mkdir(trashItemDir, { recursive: true });
+    await movePathSafely(absPath, payloadPath);
+    await writeFile(metaPath, JSON.stringify(meta, null, 2), 'utf8');
+
     const recent = await readRecentFiles();
-    if (recent.includes(absPath)) {
-      await writeRecentFiles(recent.filter((p) => p !== absPath));
+    const filteredRecent = recent.filter(
+      (p) => p !== absPath && !p.startsWith(absPath + path.sep)
+    );
+    if (filteredRecent.length !== recent.length) {
+      await writeRecentFiles(filteredRecent);
     }
     return true;
+  });
+
+  ipcMain.handle('workspace:trash-list', async (): Promise<ElectronTrashEntry[]> => {
+    const root = await getWorkspaceRoot();
+    const resolvedTrashRoot = path.resolve(root, TRASH_DIR_NAME);
+    if (!existsSync(resolvedTrashRoot)) return [];
+
+    let dirs;
+    try {
+      dirs = await readdir(resolvedTrashRoot, { withFileTypes: true });
+    } catch {
+      return [];
+    }
+
+    const items: ElectronTrashEntry[] = [];
+    for (const ent of dirs) {
+      if (!ent.isDirectory() || !SAFE_TRASH_ID_RE.test(ent.name)) continue;
+      const itemDir = path.resolve(resolvedTrashRoot, ent.name);
+      if (!isStrictlyInside(resolvedTrashRoot, itemDir)) continue;
+      const metaPath = path.join(itemDir, 'meta.json');
+      const payloadPath = path.join(itemDir, 'payload');
+      if (!existsSync(metaPath) || !existsSync(payloadPath)) continue;
+      try {
+        const raw = await readFile(metaPath, 'utf8');
+        const parsed = JSON.parse(raw) as Partial<ElectronTrashEntry>;
+        if (!parsed.originalRelPath || !parsed.name) continue;
+        items.push({
+          id: ent.name,
+          originalRelPath: parsed.originalRelPath,
+          name: parsed.name,
+          kind: parsed.kind === 'directory' ? 'directory' : 'file',
+          size: typeof parsed.size === 'number' && Number.isFinite(parsed.size) ? parsed.size : 0,
+          deletedAt: typeof parsed.deletedAt === 'string' ? parsed.deletedAt : new Date(0).toISOString()
+        });
+      } catch {
+        // skip corrupted trash entry
+      }
+    }
+
+    return items.sort((a, b) => b.deletedAt.localeCompare(a.deletedAt));
+  });
+
+  ipcMain.handle(
+    'workspace:trash-restore',
+    async (_evt, id: string): Promise<{ restoredPath: string; renamed: boolean } | null> => {
+      if (typeof id !== 'string' || !SAFE_TRASH_ID_RE.test(id)) return null;
+      const root = await getWorkspaceRoot();
+      const resolvedRoot = path.resolve(root);
+      const resolvedTrashRoot = path.resolve(resolvedRoot, TRASH_DIR_NAME);
+      const itemDir = path.resolve(resolvedTrashRoot, id);
+      if (!isStrictlyInside(resolvedTrashRoot, itemDir)) return null;
+
+      const metaPath = path.join(itemDir, 'meta.json');
+      const payloadPath = path.join(itemDir, 'payload');
+      if (!existsSync(metaPath) || !existsSync(payloadPath)) return null;
+
+      const raw = await readFile(metaPath, 'utf8');
+      const meta = JSON.parse(raw) as Partial<ElectronTrashEntry>;
+      if (!meta.originalRelPath) return null;
+
+      const safeSegs = sanitizeRelSegmentsForRestore(meta.originalRelPath);
+      if (!safeSegs) return null;
+
+      let destAbs = path.resolve(resolvedRoot, ...safeSegs);
+      if (!isStrictlyInside(resolvedRoot, destAbs) || isStrictlyInside(resolvedTrashRoot, destAbs)) {
+        return null;
+      }
+
+      let renamed = false;
+      if (existsSync(destAbs)) {
+        renamed = true;
+        const stamp = formatRestoreTimestamp();
+        const isDir = meta.kind === 'directory';
+        const parentDir = path.dirname(destAbs);
+        const origBase = path.basename(destAbs);
+        const ext = isDir ? '' : path.extname(origBase);
+        const stem = ext ? origBase.slice(0, -ext.length) : origBase;
+
+        let candidate = path.resolve(parentDir, `${stem}-restored-${stamp}${ext}`);
+        let counter = 2;
+        while (existsSync(candidate)) {
+          candidate = path.resolve(parentDir, `${stem}-restored-${stamp}-${counter}${ext}`);
+          counter += 1;
+        }
+        if (!isStrictlyInside(resolvedRoot, candidate) || isStrictlyInside(resolvedTrashRoot, candidate)) {
+          return null;
+        }
+        destAbs = candidate;
+      }
+
+      await movePathSafely(payloadPath, destAbs);
+      await rm(itemDir, { recursive: true, force: true });
+      return { restoredPath: destAbs, renamed };
+    }
+  );
+
+  ipcMain.handle('workspace:trash-delete', async (_evt, id: string): Promise<boolean> => {
+    if (typeof id !== 'string' || !SAFE_TRASH_ID_RE.test(id)) return false;
+    const root = await getWorkspaceRoot();
+    const resolvedTrashRoot = path.resolve(root, TRASH_DIR_NAME);
+    const itemDir = path.resolve(resolvedTrashRoot, id);
+    if (!isStrictlyInside(resolvedTrashRoot, itemDir)) return false;
+    if (!existsSync(itemDir)) return false;
+    await rm(itemDir, { recursive: true, force: true });
+    return true;
+  });
+
+  ipcMain.handle('workspace:trash-empty', async (): Promise<number> => {
+    const root = await getWorkspaceRoot();
+    const resolvedTrashRoot = path.resolve(root, TRASH_DIR_NAME);
+    if (!existsSync(resolvedTrashRoot)) return 0;
+    let dirs;
+    try {
+      dirs = await readdir(resolvedTrashRoot, { withFileTypes: true });
+    } catch {
+      return 0;
+    }
+    let deletedCount = 0;
+    for (const ent of dirs) {
+      if (!SAFE_TRASH_ID_RE.test(ent.name)) continue;
+      const itemDir = path.resolve(resolvedTrashRoot, ent.name);
+      if (!isStrictlyInside(resolvedTrashRoot, itemDir)) continue;
+      await rm(itemDir, { recursive: true, force: true });
+      deletedCount += 1;
+    }
+    return deletedCount;
   });
 
   ipcMain.handle('workspace:reveal', async (_evt, targetPath: string) => {

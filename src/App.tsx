@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { MindMapCanvas } from './components/canvas/MindMapCanvas';
+import { DocumentTabBar } from './components/layout/DocumentTabBar';
 import { EmptyDocumentState } from './components/layout/EmptyDocumentState';
 import { ErrorBoundary } from './components/layout/ErrorBoundary';
 import { LiveSyncBanner } from './components/layout/LiveSyncBanner';
@@ -12,6 +13,8 @@ import { OutlineView } from './components/outline/OutlineView';
 import { PitchOverlay } from './components/pitch/PitchOverlay';
 import { AIAssistantPanel } from './components/panels/AIAssistantPanel';
 import { AIGenerateModal } from './components/panels/AIGenerateModal';
+import { AIReorganizeModal } from './components/panels/AIReorganizeModal';
+import { CommentCenterDrawer } from './components/panels/CommentCenterDrawer';
 import { CommentPopover } from './components/panels/CommentPopover';
 import { CustomMarkerModal } from './components/panels/CustomMarkerModal';
 import { DecryptModal } from './components/panels/DecryptModal';
@@ -40,29 +43,41 @@ import { TemplateModal } from './components/welcome/TemplateModal';
 import { GanttView } from './components/views/GanttView';
 import { KanbanView } from './components/views/KanbanView';
 import { getLocaleMeta, t } from './core/i18n';
+import { exportToFreeMindMM } from './core/io/freemindIO';
 import {
   createDefaultSheet,
   createEmptyWorkbook,
   createWorkbookFromTemplate
 } from './core/model/factory';
 import {
+  computeSimpleContentHash,
+  shouldTakeAutoSnapshot
+} from './core/model/snapshotPolicy';
+import {
   parseMindFlowyDeepLink,
   parseWebQueryOpenParams,
   parseWebSsoTicket
 } from './core/sync/deepLink';
-import { computeSplitLayoutGeometry } from './core/ui/panelLayout';
+import { computeSplitLayoutGeometry, computeTopChromeOffset } from './core/ui/panelLayout';
 import type { RemoteSyncEvent } from './platform/remoteServerClient';
 import { useGlobalKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { useWindowWidth } from './hooks/useWindowWidth';
 import { initPlatformAdapter } from './platform';
 import { useAIStore } from './store/useAIStore';
+import { useCollabStore } from './store/useCollabStore';
 import { useMarkerStore } from './store/useMarkerStore';
 import { usePluginStore } from './store/usePluginStore';
 import { useRemoteServerStore } from './store/useRemoteServerStore';
 import { useUIStore, type ActiveModalKind } from './store/useUIStore';
 import { useUpdateStore } from './store/useUpdateStore';
-import { getActiveSheetFromWorkbook, useWorkbookStore } from './store/useWorkbookStore';
+import {
+  getActiveSheetFromWorkbook,
+  subscribeLocalWorkbookMutation,
+  useWorkbookStore
+} from './store/useWorkbookStore';
 import { useWorkspaceStore } from './store/useWorkspaceStore';
+import { getPlatformAdapter } from './platform';
+import { ServerPlatformAdapter } from './platform/serverAdapter';
 import {
   broadcastWindowSync,
   type MainWindowAction,
@@ -94,15 +109,29 @@ export const App: React.FC = () => {
   const openModalWindows = useUIStore((s) => s.openModalWindows);
   const platformKind = useUIStore((s) => s.platformKind);
   const accountFeaturesEnabled = useUIStore((s) => s.accountFeaturesEnabled);
+  const tabs = useWorkbookStore((s) => s.tabs);
+  const activeTabId = useWorkbookStore((s) => s.activeTabId);
+  const autoSnapshotIntervalMin = useUIStore((s) => s.autoSnapshotIntervalMin);
   const docTitle = useWorkbookStore((s) => s.docTitle);
   const hasOpenDocument = useWorkbookStore((s) => s.hasOpenDocument);
   const dirty = useWorkbookStore((s) => s.dirty);
   const workbookFilePath = useWorkbookStore((s) => s.workbook.filePath);
+  const activeSheetId = useWorkbookStore((s) => s.workbook.activeSheetId);
+  const selectedTopicIds = useWorkbookStore((s) => s.selectedTopicIds);
+  const editingTopicId = useWorkbookStore((s) => s.editingTopicId);
   const docOrigin = useWorkbookStore((s) => s.docOrigin);
+  const docTabBarOffset = computeTopChromeOffset(tabs.length >= 2, zenMode);
   const connectionStatus = useRemoteServerStore((s) => s.connectionStatus);
   const activeServerId = useRemoteServerStore((s) => s.activeServerId);
+  const collabEnabled = useCollabStore((s) => s.enabled);
+  const collabStatus = useCollabStore((s) => s.status);
   const appRef = useRef<HTMLDivElement | null>(null);
   const splitDragRef = useRef<{ startX: number; startW: number } | null>(null);
+  const autoSnapshotStateRef = useRef<{
+    docKey: string;
+    lastSnapshotAt: number | null;
+    lastHash: string | null;
+  }>({ docKey: '', lastSnapshotAt: null, lastHash: null });
 
   useGlobalKeyboardShortcuts();
 
@@ -199,6 +228,107 @@ export const App: React.FC = () => {
     };
   }, [connectionStatus, hasOpenDocument, docOrigin.scope, docOrigin.spaceId, docOrigin.readOnly, workbookFilePath]);
 
+  // Real-Time CRDT WebSocket Collaboration session for remote server documents
+  useEffect(() => {
+    const collab = useCollabStore.getState();
+    if (
+      !collabEnabled ||
+      connectionStatus !== 'connected' ||
+      !hasOpenDocument ||
+      docOrigin.scope !== 'remote' ||
+      !workbookFilePath
+    ) {
+      if (collab.roomKey) {
+        collab.leaveRoom();
+      }
+      return;
+    }
+
+    const remoteStore = useRemoteServerStore.getState();
+    const adapter = getPlatformAdapter();
+    let baseHttpUrl = '';
+    let authToken = '';
+
+    if (adapter instanceof ServerPlatformAdapter) {
+      baseHttpUrl = typeof window !== 'undefined' ? window.location.origin : '';
+      authToken = adapter.getAccessToken();
+    } else {
+      const profile = remoteStore.getActiveProfile();
+      if (profile?.url) {
+        baseHttpUrl = profile.url;
+      }
+    }
+
+    if (!baseHttpUrl) {
+      return;
+    }
+
+    let wsUrl = '';
+    try {
+      const parsed = new URL(baseHttpUrl);
+      parsed.protocol = parsed.protocol === 'https:' ? 'wss:' : 'ws:';
+      parsed.pathname = '/api/collab/ws';
+      parsed.search = '';
+      parsed.searchParams.set('filePath', workbookFilePath);
+      if (docOrigin.spaceId) {
+        parsed.searchParams.set('spaceId', docOrigin.spaceId);
+      }
+      if (docOrigin.readOnly) {
+        parsed.searchParams.set('readOnly', '1');
+      }
+      if (authToken) {
+        parsed.searchParams.set('token', authToken);
+      }
+      wsUrl = parsed.toString();
+    } catch {
+      return;
+    }
+
+    const curUser = remoteStore.currentUser;
+    const displayName =
+      curUser?.displayName || curUser?.username || t('collab.liveBadge');
+
+    collab.joinDocumentRoom({
+      wsUrl,
+      spaceId: docOrigin.spaceId ?? null,
+      filePath: workbookFilePath,
+      displayName,
+      userId: curUser?.id,
+      initialWorkbook: useWorkbookStore.getState().workbook,
+      onRemoteWorkbookApplied: (nextWb) => {
+        useWorkbookStore.getState().applyRemoteCollabWorkbook(nextWb);
+      }
+    });
+
+    const unsubMutation = subscribeLocalWorkbookMutation((prevWb, nextWb) => {
+      useCollabStore.getState().broadcastLocalWorkbookChange(prevWb, nextWb);
+    });
+
+    return () => {
+      unsubMutation();
+      useCollabStore.getState().leaveRoom();
+    };
+  }, [
+    collabEnabled,
+    connectionStatus,
+    activeServerId,
+    hasOpenDocument,
+    docOrigin.scope,
+    docOrigin.spaceId,
+    docOrigin.readOnly,
+    workbookFilePath
+  ]);
+
+  // Broadcast live peer presence (active sheet, selected topic, editing topic)
+  useEffect(() => {
+    if (collabStatus !== 'connected') return;
+    useCollabStore.getState().updateLocalPresence({
+      activeSheetId,
+      selectedTopicId: selectedTopicIds[0],
+      editingTopicId: editingTopicId || undefined
+    });
+  }, [collabStatus, activeSheetId, selectedTopicIds, editingTopicId]);
+
   // Open Web handoff URL (?mf_open=<path>&mf_space=<spaceId>&mf_topic=<topicId>) once connected
   useEffect(() => {
     if (connectionStatus !== 'connected' || typeof window === 'undefined') return;
@@ -220,6 +350,70 @@ export const App: React.FC = () => {
         }
       });
   }, [connectionStatus]);
+
+  // Non-intrusive scheduled auto-snapshot timer (records 'auto' snapshot when dirty & content changed)
+  useEffect(() => {
+    if (!hasOpenDocument || autoSnapshotIntervalMin <= 0) return;
+
+    const docKey = workbookFilePath || `${activeTabId || 'tab'}:${docTitle}`;
+    if (autoSnapshotStateRef.current.docKey !== docKey) {
+      const existingSnaps = useWorkspaceStore.getState().snapshots;
+      const latestForDoc = existingSnaps.find(
+        (s) =>
+          (workbookFilePath && s.filePath === workbookFilePath) ||
+          (!workbookFilePath && s.filePath === `${docTitle}.mm`)
+      );
+      autoSnapshotStateRef.current = {
+        docKey,
+        lastSnapshotAt: latestForDoc ? Date.parse(latestForDoc.createdAt) || Date.now() : Date.now(),
+        lastHash: latestForDoc ? computeSimpleContentHash(latestForDoc.xmlContent) : null
+      };
+    }
+
+    const tickMs = Math.min(60_000, Math.max(15_000, Math.floor((autoSnapshotIntervalMin * 60_000) / 4)));
+    const timer = window.setInterval(() => {
+      const wbState = useWorkbookStore.getState();
+      const intervalMin = useUIStore.getState().autoSnapshotIntervalMin;
+      if (!wbState.hasOpenDocument || !wbState.dirty || intervalMin <= 0) return;
+
+      try {
+        const mStore = useMarkerStore.getState();
+        const customGroups = [
+          ...(wbState.workbook.embeddedCustomMarkers || []),
+          ...mStore.userGroups,
+          ...mStore.pluginGroups
+        ];
+        const xml = exportToFreeMindMM(wbState.workbook, {
+          includeHook: true,
+          availableCustomGroups: customGroups
+        });
+        const currentHash = computeSimpleContentHash(xml);
+        const nowMs = Date.now();
+        const tracker = autoSnapshotStateRef.current;
+
+        if (
+          shouldTakeAutoSnapshot({
+            dirty: wbState.dirty,
+            lastSnapshotAt: tracker.lastSnapshotAt,
+            intervalMinutes: intervalMin,
+            currentHash,
+            lastHash: tracker.lastHash,
+            nowMs
+          })
+        ) {
+          useWorkspaceStore
+            .getState()
+            .recordSnapshot(wbState.workbook, wbState.docTitle, xml, { source: 'auto' });
+          tracker.lastSnapshotAt = nowMs;
+          tracker.lastHash = currentHash;
+        }
+      } catch {
+        // Auto-snapshot must never interrupt user editing
+      }
+    }, tickMs);
+
+    return () => window.clearInterval(timer);
+  }, [hasOpenDocument, autoSnapshotIntervalMin, activeTabId, workbookFilePath, docTitle]);
 
   // Keep independent Home window footer synced with current document title & dirty status
   useEffect(() => {
@@ -271,7 +465,7 @@ export const App: React.FC = () => {
 
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       if (window.electronAPI) return; // Handled by Electron app:before-close + in-app UnsavedGuardModal
-      if (useWorkbookStore.getState().dirty) {
+      if (useWorkbookStore.getState().hasAnyDirtyTabs()) {
         e.preventDefault();
         e.returnValue = '';
       }
@@ -469,54 +663,44 @@ export const App: React.FC = () => {
 
                   switch (action.type) {
                     case 'doc:open-workspace-file':
-                      ui.requestWithDirtyGuard(
-                        wb.dirty,
-                        t('unsaved.actionOpenFile', { name: action.name }),
-                        async () => {
-                          await useWorkbookStore.getState().openWorkspaceFile(action.targetPath);
+                      void useWorkbookStore
+                        .getState()
+                        .openWorkspaceFile(action.targetPath)
+                        .then(() => {
                           if (action.closeHome) void api.closeModalWindow?.('home');
-                        }
-                      );
+                        });
                       break;
-                    case 'doc:create-structure':
-                      ui.requestWithDirtyGuard(
-                        wb.dirty,
-                        t('unsaved.actionCreateStructure', { name: action.label }),
-                        () => {
-                          const newWb = createEmptyWorkbook(t('defaults.centralTopic'));
-                          newWb.sheets[0] = createDefaultSheet(action.label, action.structure);
-                          useWorkbookStore
-                            .getState()
-                            .loadWorkbook(newWb, t('home.untitledStructure', { label: action.label }));
-                          ui.closeAllModals();
-                          ui.showToast(t('toasts.createdQuickStructure', { name: action.label }));
-                          if (action.closeHome) void api.closeModalWindow?.('home');
-                        }
-                      );
+                    case 'doc:create-structure': {
+                      const newWb = createEmptyWorkbook(t('defaults.centralTopic'));
+                      newWb.sheets[0] = createDefaultSheet(action.label, action.structure);
+                      useWorkbookStore
+                        .getState()
+                        .openTabFromWorkbook(newWb, t('home.untitledStructure', { label: action.label }));
+                      ui.closeAllModals();
+                      ui.showToast(t('toasts.createdQuickStructure', { name: action.label }));
+                      if (action.closeHome) void api.closeModalWindow?.('home');
                       break;
-                    case 'doc:create-template':
-                      ui.requestWithDirtyGuard(
-                        wb.dirty,
-                        t('unsaved.actionFromTemplate', { name: action.templateName }),
-                        () => {
-                          const newWb = createWorkbookFromTemplate(action.templateId);
-                          useWorkbookStore.getState().loadWorkbook(newWb, action.templateName);
-                          ui.closeAllModals();
-                          ui.showToast(
-                            t('toasts.createdFromTemplate', { name: action.templateName })
-                          );
-                          if (action.closeHome) void api.closeModalWindow?.('home');
-                        }
+                    }
+                    case 'doc:create-template': {
+                      const newWb = createWorkbookFromTemplate(action.templateId);
+                      useWorkbookStore.getState().openTabFromWorkbook(newWb, action.templateName);
+                      ui.closeAllModals();
+                      ui.showToast(
+                        t('toasts.createdFromTemplate', { name: action.templateName })
                       );
+                      if (action.closeHome) void api.closeModalWindow?.('home');
                       break;
+                    }
                     case 'doc:open-picker':
-                      ui.requestWithDirtyGuard(wb.dirty, t('unsaved.actionOpenPicker'), async () => {
-                        const ok = await useWorkbookStore.getState().openWorkbookFromPicker();
-                        if (ok) {
-                          ui.closeAllModals();
-                          if (action.closeHome) void api.closeModalWindow?.('home');
-                        }
-                      });
+                      void useWorkbookStore
+                        .getState()
+                        .openWorkbookFromPicker()
+                        .then((ok) => {
+                          if (ok) {
+                            ui.closeAllModals();
+                            if (action.closeHome) void api.closeModalWindow?.('home');
+                          }
+                        });
                       break;
                     case 'marker:apply-to-selected':
                       void useMarkerStore
@@ -543,7 +727,7 @@ export const App: React.FC = () => {
             : []),
           api.onBeforeClose(() => {
             const wb = useWorkbookStore.getState();
-            if (!wb.dirty) {
+            if (!wb.hasAnyDirtyTabs()) {
               void api.forceClose();
               return;
             }
@@ -555,6 +739,8 @@ export const App: React.FC = () => {
             if (ui.activeModal === 'unsavedGuard' && ui.pendingDirtyAction?.variant === 'close') {
               return;
             }
+            const dirtyTabs = wb.getDirtyTabs();
+            const dirtyTabIds = dirtyTabs.map((tab) => tab.tabId);
             ui.requestWithDirtyGuard(
               true,
               t('unsaved.actionCloseApp'),
@@ -563,6 +749,12 @@ export const App: React.FC = () => {
               },
               {
                 variant: 'close',
+                docTitle: dirtyTabs.length === 1 ? dirtyTabs[0].docTitle : undefined,
+                dirtyCount: Math.max(1, dirtyTabs.length),
+                onSave: () =>
+                  dirtyTabIds.length > 0
+                    ? useWorkbookStore.getState().saveDocumentTabs(dirtyTabIds)
+                    : useWorkbookStore.getState().saveWorkbook(false),
                 onCancel: () => {
                   void api.cancelClose?.();
                 }
@@ -571,17 +763,15 @@ export const App: React.FC = () => {
           }),
           api.onOpenFile((filePath) => {
             openedFromExternal = true;
-            const wb = useWorkbookStore.getState();
-            const ui = useUIStore.getState();
             const name = filePath.split(/[/\\]/).pop() || 'document.mm';
-            ui.requestWithDirtyGuard(wb.dirty, t('unsaved.actionOpenFile', { name }), async () => {
+            void (async () => {
               const res = await api.readFile(filePath);
               await useWorkbookStore
                 .getState()
                 .openWorkbookFromBytes(res.data, name, res.filePath);
               await api.addRecentFile(res.filePath);
               void useWorkspaceStore.getState().refreshWorkspace();
-            });
+            })();
           }),
           api.onMenuAction((action) => {
             const wb = useWorkbookStore.getState();
@@ -606,20 +796,19 @@ export const App: React.FC = () => {
                 ui.openModal('versionHistory');
                 break;
               case 'file:new':
-                ui.requestWithDirtyGuard(wb.dirty, t('unsaved.actionNewBlank'), () => {
-                  wb.loadWorkbook(
-                    createEmptyWorkbook(t('defaults.centralTopic')),
-                    t('defaults.untitledMap')
-                  );
-                  ui.closeAllModals();
-                });
+                wb.openTabFromWorkbook(
+                  createEmptyWorkbook(t('defaults.centralTopic')),
+                  t('defaults.untitledMap'),
+                  undefined,
+                  { forceNew: true }
+                );
+                ui.closeAllModals();
                 break;
               case 'file:templates':
                 ui.openModal('templates');
                 break;
               case 'file:open':
-                ui.requestWithDirtyGuard(wb.dirty, t('unsaved.actionOpenPicker'), async () => {
-                  const ok = await wb.openWorkbookFromPicker();
+                void wb.openWorkbookFromPicker().then((ok) => {
                   if (ok) ui.closeAllModals();
                 });
                 break;
@@ -837,7 +1026,13 @@ export const App: React.FC = () => {
         data-workbench={workbench}
         data-glass={glassStyle}
         className="h-screen w-screen overflow-hidden relative select-none"
-        style={{ background: 'var(--wb-bg)', color: 'var(--wb-text)' }}
+        style={
+          {
+            background: 'var(--wb-bg)',
+            color: 'var(--wb-text)',
+            '--wb-doc-tabs-offset': `${docTabBarOffset}px`
+          } as React.CSSProperties
+        }
       >
         <main className="absolute inset-0 overflow-hidden">
           {!zenMode && <WorkspaceSidebar />}
@@ -940,9 +1135,11 @@ export const App: React.FC = () => {
             </>
           )}
           {!zenMode && <AIAssistantPanel />}
+          {!zenMode && <CommentCenterDrawer />}
         </main>
 
         {!zenMode && <TitleBar />}
+        {!zenMode && <DocumentTabBar />}
         <LiveSyncBanner />
         <ZenModeBar />
         <PitchOverlay />
@@ -950,6 +1147,7 @@ export const App: React.FC = () => {
         {/* Modals */}
         <HomeDashboardModal />
         <AIGenerateModal />
+        <AIReorganizeModal />
         <EquationModal />
         <ThemeEditorModal />
         <SettingsModal />

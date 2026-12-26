@@ -10,28 +10,26 @@ import {
   User
 } from 'lucide-react';
 import { useI18n } from '../../core/i18n';
+import {
+  KANBAN_UNASSIGNED_COL,
+  KANBAN_UNSET_PRIORITY_COL,
+  KANBAN_UNTAGGED_COL,
+  buildKanbanColumns,
+  collectKanbanCards,
+  computeKanbanDropMutation,
+  type KanbanGroupBy
+} from '../../core/model/kanbanGrouping';
 import { computeTaskRollupMap } from '../../core/model/taskRollup';
-import { walkTopics } from '../../core/model/treeUtils';
-import type { ResolvedTaskInfo, TaskStatus, Topic } from '../../core/model/types';
+import { findTopicWithParent } from '../../core/model/treeUtils';
+import type { TaskStatus } from '../../core/model/types';
 import { computeLayoutInsets } from '../../core/ui/panelLayout';
 import { useWindowWidth } from '../../hooks/useWindowWidth';
 import { useUIStore } from '../../store/useUIStore';
 import { getActiveSheetFromWorkbook, useWorkbookStore } from '../../store/useWorkbookStore';
 
-type KanbanGroupBy = 'status' | 'branch' | 'priority';
-
-interface KanbanCardItem {
-  topic: Topic;
-  parentTitle: string;
-  branchId: string;
-  taskInfo?: ResolvedTaskInfo;
-}
-
-interface KanbanColumnDef {
-  id: string;
-  title: string;
-  color: string;
-  cards: KanbanCardItem[];
+interface DraggingCardState {
+  topicId: string;
+  sourceColId: string;
 }
 
 export const KanbanView: React.FC = () => {
@@ -39,9 +37,9 @@ export const KanbanView: React.FC = () => {
   const workbook = useWorkbookStore((s) => s.workbook);
   const selectTopic = useWorkbookStore((s) => s.selectTopic);
   const setTopicTask = useWorkbookStore((s) => s.setTopicTask);
+  const setTopicLabels = useWorkbookStore((s) => s.setTopicLabels);
   const addChildTopic = useWorkbookStore((s) => s.addChildTopic);
   const updateTopicTitle = useWorkbookStore((s) => s.updateTopicTitle);
-  const moveNode = useWorkbookStore((s) => s.moveNode);
 
   const setViewMode = useUIStore((s) => s.setViewMode);
   const requestFocusNode = useUIStore((s) => s.requestFocusNode);
@@ -54,7 +52,7 @@ export const KanbanView: React.FC = () => {
   const windowWidth = useWindowWidth();
 
   const [groupBy, setGroupBy] = useState<KanbanGroupBy>('status');
-  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [draggingCard, setDraggingCard] = useState<DraggingCardState | null>(null);
   const [dragOverCol, setDragOverCol] = useState<string | null>(null);
   const [addingInCol, setAddingInCol] = useState<string | null>(null);
   const [newCardTitle, setNewCardTitle] = useState('');
@@ -62,89 +60,40 @@ export const KanbanView: React.FC = () => {
   const sheet = getActiveSheetFromWorkbook(workbook);
   const rollupMap = useMemo(() => computeTaskRollupMap(sheet.rootTopic), [sheet.rootTopic]);
 
-  const cards = useMemo<KanbanCardItem[]>(() => {
-    const out: KanbanCardItem[] = [];
-    const primaryBranches = sheet.rootTopic.children?.attached || [];
-    for (const branch of primaryBranches) {
-      if (groupBy === 'branch') {
-        for (const child of branch.children?.attached || []) {
-          out.push({
-            topic: child,
-            parentTitle: branch.title,
-            branchId: branch.id,
-            taskInfo: rollupMap.get(child.id)
-          });
-        }
-      } else {
-        walkTopics(branch, (topic, _d, parent) => {
-          const isLeaf = (topic.children?.attached?.length || 0) === 0;
-          if (topic.task || isLeaf) {
-            out.push({
-              topic,
-              parentTitle: parent?.title || sheet.rootTopic.title,
-              branchId: branch.id,
-              taskInfo: rollupMap.get(topic.id)
-            });
-          }
-        });
-      }
-    }
-    return out;
-  }, [sheet.rootTopic, rollupMap, groupBy]);
+  const cards = useMemo(
+    () => collectKanbanCards(sheet.rootTopic, rollupMap),
+    [sheet.rootTopic, rollupMap]
+  );
 
-  const columns = useMemo<KanbanColumnDef[]>(() => {
-    if (groupBy === 'status') {
-      const defs: Array<{ id: TaskStatus; title: string; color: string }> = [
-        { id: 'todo', title: t('task.statusTodo'), color: '#64748b' },
-        { id: 'in-progress', title: t('task.statusInProgress'), color: '#3b82f6' },
-        { id: 'blocked', title: t('task.statusBlocked'), color: '#ef4444' },
-        { id: 'done', title: t('task.statusDone'), color: '#10b981' }
-      ];
-      return defs.map((d) => ({
-        ...d,
-        cards: cards.filter((c) => (c.taskInfo?.status || 'todo') === d.id)
-      }));
-    }
+  const columns = useMemo(
+    () =>
+      buildKanbanColumns(cards, groupBy, {
+        statusTodo: t('task.statusTodo'),
+        statusInProgress: t('task.statusInProgress'),
+        statusBlocked: t('task.statusBlocked'),
+        statusDone: t('task.statusDone'),
+        unassigned: t('kanban.unassigned'),
+        untagged: t('kanban.untagged'),
+        priorityUnset: t('kanban.priorityUnset')
+      }),
+    [cards, groupBy, t]
+  );
 
-    if (groupBy === 'priority') {
-      const defs = [
-        { id: '1', title: 'P1', color: '#ef4444' },
-        { id: '2', title: 'P2', color: '#f59e0b' },
-        { id: '3', title: 'P3', color: '#3b82f6' },
-        { id: '4', title: 'P4 / —', color: '#64748b' }
-      ];
-      return defs.map((d) => ({
-        ...d,
-        cards: cards.filter((c) => {
-          const p = c.topic.task?.priority;
-          if (d.id === '4') return !p || p === 4;
-          return String(p) === d.id;
-        })
-      }));
-    }
-
-    // Group by primary branch
-    const palette = ['#2563eb', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6', '#0ea5e9'];
-    return (sheet.rootTopic.children?.attached || []).map((br, idx) => ({
-      id: br.id,
-      title: br.title,
-      color: palette[idx % palette.length],
-      cards: cards.filter((c) => c.branchId === br.id)
-    }));
-  }, [groupBy, cards, sheet.rootTopic.children.attached, t]);
-
-  const handleDropOnColumn = (colId: string) => {
+  const handleDropOnColumn = (targetColId: string) => {
     setDragOverCol(null);
-    if (!draggingId) return;
-    const topicId = draggingId;
-    setDraggingId(null);
+    if (!draggingCard) return;
+    const { topicId, sourceColId } = draggingCard;
+    setDraggingCard(null);
+    if (sourceColId === targetColId) return;
 
-    if (groupBy === 'status') {
-      setTopicTask(topicId, { status: colId as TaskStatus });
-    } else if (groupBy === 'priority') {
-      setTopicTask(topicId, { priority: Number(colId) as 1 | 2 | 3 | 4 });
+    const found = findTopicWithParent(sheet.rootTopic, topicId);
+    if (!found) return;
+
+    const mutation = computeKanbanDropMutation(groupBy, found.topic, targetColId, sourceColId);
+    if (mutation.kind === 'task') {
+      setTopicTask(topicId, mutation.patch);
     } else {
-      moveNode(topicId, colId, 'inside');
+      setTopicLabels(topicId, mutation.nextLabels);
     }
   };
 
@@ -155,21 +104,31 @@ export const KanbanView: React.FC = () => {
       return;
     }
     const primaryBranches = sheet.rootTopic.children?.attached || [];
-    const parentId =
-      groupBy === 'branch'
-        ? colId
-        : primaryBranches[0]?.id || sheet.rootTopic.id;
+    const parentId = primaryBranches[0]?.id || sheet.rootTopic.id;
 
     const newId = addChildTopic(parentId, false);
     if (newId) {
       updateTopicTitle(newId, clean);
       if (groupBy === 'status') {
         setTopicTask(newId, { status: colId as TaskStatus });
+      } else if (groupBy === 'assignee') {
+        setTopicTask(newId, {
+          status: 'todo',
+          assignee: colId === KANBAN_UNASSIGNED_COL ? undefined : colId
+        });
       } else if (groupBy === 'priority') {
         setTopicTask(newId, {
           status: 'todo',
-          priority: Number(colId) as 1 | 2 | 3 | 4
+          priority:
+            colId === KANBAN_UNSET_PRIORITY_COL
+              ? undefined
+              : (Number(colId) as 1 | 2 | 3 | 4)
         });
+      } else if (groupBy === 'label') {
+        setTopicTask(newId, { status: 'todo' });
+        if (colId !== KANBAN_UNTAGGED_COL) {
+          setTopicLabels(newId, [colId]);
+        }
       }
       showToast(t('toasts.kanbanCardCreated'));
     }
@@ -192,9 +151,10 @@ export const KanbanView: React.FC = () => {
   return (
     <section
       id="kanban-view"
-      className="absolute inset-0 pt-[60px] pb-4 flex flex-col overflow-hidden transition-[padding] duration-200"
+      className="absolute inset-0 pb-4 flex flex-col overflow-hidden transition-[padding] duration-200"
       style={{
         backgroundColor: 'var(--wb-canvas)',
+        paddingTop: 'calc(60px + var(--wb-doc-tabs-offset, 0px))',
         paddingLeft: `${Math.max(12, insets.outlinePaddingLeft - 8)}px`,
         paddingRight: `${Math.max(12, insets.outlinePaddingRight - 8)}px`
       }}
@@ -225,7 +185,8 @@ export const KanbanView: React.FC = () => {
             {(
               [
                 { id: 'status', label: t('kanban.groupStatus') },
-                { id: 'branch', label: t('kanban.groupBranch') },
+                { id: 'assignee', label: t('kanban.groupAssignee') },
+                { id: 'label', label: t('kanban.groupLabel') },
                 { id: 'priority', label: t('kanban.groupPriority') }
               ] as Array<{ id: KanbanGroupBy; label: string }>
             ).map((opt) => (
@@ -291,20 +252,24 @@ export const KanbanView: React.FC = () => {
                   {col.cards.map((card) => {
                     const ti = card.taskInfo;
                     const isDone = ti?.status === 'done' || (ti?.progress ?? 0) >= 100;
+                    const isBeingDragged =
+                      draggingCard?.topicId === card.topic.id && draggingCard?.sourceColId === col.id;
                     return (
                       <div
-                        key={card.topic.id}
+                        key={`${col.id}-${card.topic.id}`}
                         draggable
-                        onDragStart={() => setDraggingId(card.topic.id)}
+                        onDragStart={() =>
+                          setDraggingCard({ topicId: card.topic.id, sourceColId: col.id })
+                        }
                         onDragEnd={() => {
-                          setDraggingId(null);
+                          setDraggingCard(null);
                           setDragOverCol(null);
                         }}
                         className="p-3 rounded-card border space-y-2 cursor-grab active:cursor-grabbing transition-shadow hover:shadow-md"
                         style={{
                           background: 'var(--wb-surface)',
                           borderColor: 'var(--wb-border)',
-                          opacity: draggingId === card.topic.id ? 0.45 : 1
+                          opacity: isBeingDragged ? 0.45 : 1
                         }}
                       >
                         <div className="flex items-start justify-between gap-2">
@@ -331,6 +296,11 @@ export const KanbanView: React.FC = () => {
                                   isDone ? 'line-through opacity-60' : ''
                                 }`}
                               >
+                                {ti?.isMilestone && (
+                                  <span className="mr-1" style={{ color: 'var(--wb-accent)' }}>
+                                    ◆
+                                  </span>
+                                )}
                                 {card.topic.title}
                               </div>
                             </div>

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Calendar,
@@ -24,6 +24,7 @@ import {
   LayoutTemplate,
   ListTree,
   Maximize2,
+  MessagesSquare,
   Minus,
   Monitor,
   Moon,
@@ -45,6 +46,7 @@ import {
   X
 } from 'lucide-react';
 import { LOCALE_OPTIONS, useI18n } from '../../core/i18n';
+import { collectWorkbookComments } from '../../core/model/comments';
 import { createEmptyWorkbook } from '../../core/model/factory';
 import { isFilterActive } from '../../core/model/topicFilter';
 import { buildMindFlowyDeepLink, buildSelfHostedWebUrl } from '../../core/sync/deepLink';
@@ -56,6 +58,7 @@ import { useWorkbookStore } from '../../store/useWorkbookStore';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { BrandLogo } from '../common/BrandLogo';
 import { FluidSegmentedControl } from '../common/FluidSegmentedControl';
+import { CollabPresenceBar } from '../collab/CollabPresenceBar';
 
 export const TitleBar: React.FC = () => {
   const { locale, localePref, setLocalePreference, t } = useI18n();
@@ -71,7 +74,7 @@ export const TitleBar: React.FC = () => {
   const saveWorkbook = useWorkbookStore((s) => s.saveWorkbook);
   const openWorkbookFromPicker = useWorkbookStore((s) => s.openWorkbookFromPicker);
   const openWorkspaceFile = useWorkbookStore((s) => s.openWorkspaceFile);
-  const loadWorkbook = useWorkbookStore((s) => s.loadWorkbook);
+  const openTabFromWorkbook = useWorkbookStore((s) => s.openTabFromWorkbook);
   const closeCurrentDocument = useWorkbookStore((s) => s.closeCurrentDocument);
 
   const recentFiles = useWorkspaceStore((s) => s.recentFiles);
@@ -95,6 +98,8 @@ export const TitleBar: React.FC = () => {
   const setInspectorOpen = useUIStore((s) => s.setInspectorOpen);
   const aiPanelOpen = useUIStore((s) => s.aiPanelOpen);
   const toggleAiPanel = useUIStore((s) => s.toggleAiPanel);
+  const commentCenterOpen = useUIStore((s) => s.commentCenterOpen);
+  const toggleCommentCenter = useUIStore((s) => s.toggleCommentCenter);
   const openModal = useUIStore((s) => s.openModal);
   const openSettingsSection = useUIStore((s) => s.openSettingsSection);
   const toggleModal = useUIStore((s) => s.toggleModal);
@@ -214,6 +219,10 @@ export const TitleBar: React.FC = () => {
   const modSymbol = getModPrefix(osPlatform);
   const fmtKey = (spec: string) => formatShortcutLabel(spec, osPlatform);
   const hasActiveFilter = isFilterActive(filterCriteria);
+  const openCommentCount = useMemo(() => {
+    if (!hasOpenDocument) return 0;
+    return collectWorkbookComments(workbook).filter((entry) => !entry.comment.resolved).length;
+  }, [hasOpenDocument, workbook]);
   const hasMoreActiveModal =
     activeModal === 'settings' ||
     activeModal === 'licenses' ||
@@ -358,13 +367,13 @@ export const TitleBar: React.FC = () => {
                 <button
                   onClick={() => {
                     setFileMenuOpen(false);
-                    requestWithDirtyGuard(dirty, t('unsaved.actionNewBlank'), () => {
-                      loadWorkbook(
-                        createEmptyWorkbook(t('defaults.centralTopic')),
-                        t('defaults.untitledMap')
-                      );
-                      closeAllModals();
-                    });
+                    openTabFromWorkbook(
+                      createEmptyWorkbook(t('defaults.centralTopic')),
+                      t('defaults.untitledMap'),
+                      undefined,
+                      { forceNew: true }
+                    );
+                    closeAllModals();
                   }}
                   className={menuItemClass}
                 >
@@ -403,8 +412,7 @@ export const TitleBar: React.FC = () => {
                 <button
                   onClick={() => {
                     setFileMenuOpen(false);
-                    requestWithDirtyGuard(dirty, t('unsaved.actionOpenLocal'), async () => {
-                      const ok = await openWorkbookFromPicker();
+                    void openWorkbookFromPicker().then((ok) => {
                       if (ok) closeAllModals();
                     });
                   }}
@@ -550,9 +558,7 @@ export const TitleBar: React.FC = () => {
                           key={rf}
                           onClick={() => {
                             setFileMenuOpen(false);
-                            requestWithDirtyGuard(dirty, t('unsaved.actionOpenFile', { name }), async () => {
-                              await openWorkspaceFile(rf);
-                            });
+                            void openWorkspaceFile(rf);
                           }}
                           className="wb-btn w-full px-2.5 py-1.5 rounded-ctl text-[12.5px] flex items-center gap-2 text-left truncate"
                           title={rf}
@@ -763,6 +769,8 @@ export const TitleBar: React.FC = () => {
       {/* Right: Streamlined Primary Actions + More Menu + Inspector & Window Controls */}
       <div className="flex flex-1 items-center justify-end min-w-max">
         <div className="no-drag flex items-center gap-1 shrink-0">
+          <CollabPresenceBar />
+
           <button
             onClick={() => setSearchOpen(true)}
             className="wb-btn w-8 h-8 rounded-ctl flex items-center justify-center shrink-0"
@@ -790,6 +798,34 @@ export const TitleBar: React.FC = () => {
                   className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full"
                   style={{ background: 'var(--wb-accent)' }}
                 />
+              )}
+            </button>
+          )}
+
+          {hasOpenDocument && (
+            <button
+              onClick={toggleCommentCenter}
+              className="wb-btn relative w-8 h-8 rounded-ctl flex items-center justify-center shrink-0"
+              style={{
+                color: commentCenterOpen ? 'var(--wb-accent)' : 'var(--wb-text-secondary)',
+                background: commentCenterOpen ? 'var(--wb-accent-soft)' : undefined
+              }}
+              title={
+                openCommentCount > 0
+                  ? t('commentCenter.tooltip', { count: openCommentCount })
+                  : t('commentCenter.title')
+              }
+              aria-label={t('commentCenter.title')}
+              aria-pressed={commentCenterOpen}
+            >
+              <MessagesSquare size={15.5} />
+              {openCommentCount > 0 && (
+                <span
+                  className="absolute -top-0.5 -right-0.5 min-w-[15px] h-[15px] px-1 rounded-full text-[9.5px] font-bold leading-[15px] text-center text-white"
+                  style={{ background: 'var(--wb-accent)' }}
+                >
+                  {openCommentCount > 99 ? '99+' : openCommentCount}
+                </span>
               )}
             </button>
           )}

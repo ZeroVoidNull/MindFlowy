@@ -2,6 +2,7 @@ import { app, BrowserWindow, ipcMain, nativeTheme, screen } from 'electron';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { registerAIHandlers } from './ipc/aiHandlers';
+import { registerCloudSyncHandlers } from './ipc/cloudSyncHandlers';
 import { registerExportHandlers } from './ipc/exportHandlers';
 import { registerFileHandlers } from './ipc/fileHandlers';
 import { registerMarkerHandlers } from './ipc/markerHandlers';
@@ -210,6 +211,7 @@ if (!gotLock) {
     registerAIHandlers(() => mainWindow);
     registerRemoteServerHandlers(() => mainWindow);
     registerSyncEngineHandlers();
+    registerCloudSyncHandlers();
     registerUpdateHandlers();
 
     const resolveSenderWin = (evt: Electron.IpcMainInvokeEvent): BrowserWindow | null => {

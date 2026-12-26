@@ -2,6 +2,7 @@ import type {
   ExternalPluginPackage,
   OpenedFileResult,
   PlatformAdapter,
+  TrashEntry,
   WorkspaceEntry
 } from './adapter';
 import type {
@@ -15,7 +16,14 @@ import type {
 } from './remoteServerClient';
 import type { VersionSnapshot } from './adapter';
 import type { AppUpdateState } from '../core/meta/githubUpdater';
+import type {
+  GitCommitEntry,
+  GitSyncResult,
+  GitSyncStatus
+} from '../core/sync/gitSyncTypes';
 import type { SyncRunSummary } from '../core/sync/syncPlanner';
+import type { WebDavConfig, WebDavTestResult } from '../core/sync/webdavClient';
+import type { WebDavSyncResult } from '../core/sync/webdavSyncEngine';
 import type { RemoteSyncEvent } from './remoteServerClient';
 
 export interface ElectronWindowAPI {
@@ -49,6 +57,10 @@ export interface ElectronWindowAPI {
     targetPath: string
   ): Promise<{ newPath: string; newName: string } | null>;
   deleteWorkspaceEntry(targetPath: string): Promise<boolean>;
+  listTrashEntries(): Promise<TrashEntry[]>;
+  restoreTrashEntry(id: string): Promise<{ restoredPath: string; renamed: boolean } | null>;
+  permanentlyDeleteTrashEntry(id: string): Promise<boolean>;
+  emptyTrash(): Promise<number>;
   revealInFileManager(targetPath: string): Promise<void>;
 
   loadCustomMarkers(): Promise<string | null>;
@@ -193,7 +205,15 @@ export interface ElectronWindowAPI {
     payload: {
       serverId: string;
       config: Record<string, unknown>;
-      messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
+      messages: Array<{
+        role: 'system' | 'user' | 'assistant';
+        content:
+          | string
+          | Array<
+              | { type: 'text'; text: string }
+              | { type: 'image'; mimeType: string; base64: string }
+            >;
+      }>;
       protocol: 'openai' | 'anthropic';
     }
   ): Promise<void>;
@@ -205,6 +225,18 @@ export interface ElectronWindowAPI {
   ): () => void;
   syncRunMindmaps?(serverId: string, clientId?: string): Promise<SyncRunSummary>;
   syncGetLastSummary?(serverId: string): Promise<SyncRunSummary | null>;
+  webdavTest?(config: WebDavConfig): Promise<WebDavTestResult>;
+  webdavSync?(config: WebDavConfig): Promise<WebDavSyncResult>;
+  gitStatus?(): Promise<GitSyncStatus>;
+  gitInit?(): Promise<GitSyncResult>;
+  gitPull?(opts?: { remote?: string; branch?: string }): Promise<GitSyncResult>;
+  gitCommitAndPush?(opts: {
+    message: string;
+    push?: boolean;
+    remote?: string;
+    branch?: string;
+  }): Promise<GitSyncResult>;
+  gitLog?(limit?: number): Promise<GitCommitEntry[]>;
   openExternalUrl?(url: string): Promise<boolean>;
   onDeepLink?(cb: (url: string) => void): () => void;
 
@@ -402,6 +434,22 @@ export class ElectronPlatformAdapter implements PlatformAdapter {
     return this.api.deleteWorkspaceEntry(targetPath);
   }
 
+  async listTrashEntries(): Promise<TrashEntry[]> {
+    return this.api.listTrashEntries();
+  }
+
+  async restoreTrashEntry(id: string): Promise<{ restoredPath: string; renamed: boolean } | null> {
+    return this.api.restoreTrashEntry(id);
+  }
+
+  async permanentlyDeleteTrashEntry(id: string): Promise<boolean> {
+    return this.api.permanentlyDeleteTrashEntry(id);
+  }
+
+  async emptyTrash(): Promise<number> {
+    return this.api.emptyTrash();
+  }
+
   async revealInFileManager(targetPath: string): Promise<void> {
     return this.api.revealInFileManager(targetPath);
   }
@@ -425,5 +473,68 @@ export class ElectronPlatformAdapter implements PlatformAdapter {
 
   async writePluginStorage<T>(pluginId: string, key: string, value: T): Promise<void> {
     localStorage.setItem(`mf_plugin:${pluginId}:${key}`, JSON.stringify(value));
+  }
+
+  async testWebDavConnection(config: WebDavConfig): Promise<WebDavTestResult> {
+    if (!this.api.webdavTest) {
+      return { ok: false, latencyMs: 0, error: 'WebDAV bridge is unavailable' };
+    }
+    return this.api.webdavTest(config);
+  }
+
+  async syncWebDav(config: WebDavConfig): Promise<WebDavSyncResult> {
+    if (!this.api.webdavSync) {
+      throw new Error('WebDAV sync bridge is unavailable');
+    }
+    return this.api.webdavSync(config);
+  }
+
+  async gitStatus(): Promise<GitSyncStatus> {
+    if (!this.api.gitStatus) {
+      return {
+        isRepo: false,
+        gitAvailable: false,
+        branch: '',
+        remoteUrl: '',
+        ahead: 0,
+        behind: 0,
+        staged: [],
+        modified: [],
+        untracked: [],
+        clean: true
+      };
+    }
+    return this.api.gitStatus();
+  }
+
+  async gitInit(): Promise<GitSyncResult> {
+    if (!this.api.gitInit) {
+      return { ok: false, message: '', error: 'Git bridge is unavailable' };
+    }
+    return this.api.gitInit();
+  }
+
+  async gitPull(opts?: { remote?: string; branch?: string }): Promise<GitSyncResult> {
+    if (!this.api.gitPull) {
+      return { ok: false, message: '', error: 'Git bridge is unavailable' };
+    }
+    return this.api.gitPull(opts);
+  }
+
+  async gitCommitAndPush(opts: {
+    message: string;
+    push?: boolean;
+    remote?: string;
+    branch?: string;
+  }): Promise<GitSyncResult> {
+    if (!this.api.gitCommitAndPush) {
+      return { ok: false, message: '', error: 'Git bridge is unavailable' };
+    }
+    return this.api.gitCommitAndPush(opts);
+  }
+
+  async gitLog(limit?: number): Promise<GitCommitEntry[]> {
+    if (!this.api.gitLog) return [];
+    return this.api.gitLog(limit);
   }
 }

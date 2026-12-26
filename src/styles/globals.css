@@ -940,9 +940,19 @@ html[data-floating-dragging="move"] * {
   }
 }
 
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 @media print {
   header,
   aside,
+  #document-tab-bar,
   #floating-toolbar,
   #sheet-bar,
   #minimap-dock,

@@ -87,6 +87,7 @@ export interface LocalVersionSnapshotRecord {
   topicCount: number;
   size: number;
   xmlContent: string;
+  source?: 'manual' | 'auto';
 }
 
 const VALID_CATEGORIES: AssetCategory[] = ['mindmaps', 'markers', 'themes', 'templates', 'history'];
@@ -774,7 +775,8 @@ export function registerRemoteServerHandlers(getWin: () => BrowserWindow | null)
         docTitle: snap.docTitle,
         createdAt: snap.createdAt,
         topicCount: snap.topicCount,
-        size: snap.size
+        size: snap.size,
+        ...(snap.source ? { source: snap.source } : {})
       };
       const next = [meta, ...existing.filter((x) => x.id !== safeId)].slice(0, 60);
       await atomicWriteText(path.join(dir, 'index.json'), JSON.stringify(next, null, 2));
@@ -824,7 +826,15 @@ export function registerRemoteServerHandlers(getWin: () => BrowserWindow | null)
       payload: {
         serverId: string;
         config: Record<string, unknown>;
-        messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
+        messages: Array<{
+          role: 'system' | 'user' | 'assistant';
+          content:
+            | string
+            | Array<
+                | { type: 'text'; text: string }
+                | { type: 'image'; mimeType: string; base64: string }
+              >;
+        }>;
         protocol: 'openai' | 'anthropic';
       }
     ) => {

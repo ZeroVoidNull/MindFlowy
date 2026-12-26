@@ -77,7 +77,8 @@ export const FilterBar: React.FC = () => {
   return (
     <div
       id="filter-bar"
-      className="absolute top-[134px] left-1/2 -translate-x-1/2 z-30 wb-glass-strong rounded-panel p-3 w-[640px] max-w-[92vw] mf-animate-in space-y-2.5 text-[12px]"
+      className="absolute left-1/2 -translate-x-1/2 z-30 wb-glass-strong rounded-panel p-3 w-[640px] max-w-[92vw] mf-animate-in space-y-2.5 text-[12px] transition-[top] duration-150"
+      style={{ top: 'calc(134px + var(--wb-doc-tabs-offset, 0px))' }}
     >
       {/* Top Row: Query, Match Count, Mode Switch, Clear, Close */}
       <div className="flex items-center gap-2 flex-wrap">

@@ -13,7 +13,7 @@ export interface AppLicenseInfo {
 
 export const APP_LICENSE_INFO: AppLicenseInfo = {
   name: 'MindFlowy',
-  version: '1.1.0',
+  version: '2.0.0',
   spdx: 'Apache-2.0',
   licenseKey: 'Apache-2.0',
   licenseTitle: 'Apache License 2.0',

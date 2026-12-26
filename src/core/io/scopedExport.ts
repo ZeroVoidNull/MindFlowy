@@ -14,6 +14,7 @@ export const BRANCH_EXPORT_SUPPORTED_FORMATS = new Set<string>([
   'pptx',
   'opml',
   'csv',
+  'ics',
   'txt',
   'pdf'
 ]);
@@ -25,6 +26,7 @@ export const BATCH_ZIP_SUPPORTED_FORMATS = new Set<string>([
   'html',
   'txt',
   'csv',
+  'ics',
   'opml'
 ]);
 

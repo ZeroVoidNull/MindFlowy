@@ -15,7 +15,7 @@ export const DecryptModal: React.FC = () => {
   const clearPendingEncryptedFile = useUIStore((s) => s.clearPendingEncryptedFile);
   const showToast = useUIStore((s) => s.showToast);
 
-  const loadWorkbook = useWorkbookStore((s) => s.loadWorkbook);
+  const openTabFromWorkbook = useWorkbookStore((s) => s.openTabFromWorkbook);
 
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -44,7 +44,7 @@ export const DecryptModal: React.FC = () => {
       const xml = await decryptMindFlowyEnvelope(pending.raw, password);
       const wb = importFromFreeMindMM(xml, pending.filePath || pending.fileName);
       wb.filePath = pending.filePath || pending.fileName;
-      loadWorkbook(wb, pending.fileName.replace(/\.[^.]+$/, ''));
+      openTabFromWorkbook(wb, pending.fileName.replace(/\.[^.]+$/, ''));
       clearPendingEncryptedFile();
       closeModal();
       showToast(t('toasts.decryptedOpened', { name: pending.fileName }));

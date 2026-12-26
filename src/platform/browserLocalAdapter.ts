@@ -2,13 +2,79 @@ import type {
   ExternalPluginPackage,
   OpenedFileResult,
   PlatformAdapter,
+  TrashEntry,
   WorkspaceEntry
 } from './adapter';
+import {
+  createWebDavClient,
+  type WebDavConfig,
+  type WebDavTestResult
+} from '../core/sync/webdavClient';
+import {
+  executeWebDavSync,
+  type WebDavLocalEntry,
+  type WebDavSyncManifest,
+  type WebDavSyncResult
+} from '../core/sync/webdavSyncEngine';
 
 const VFS_INDEX_KEY = 'mf_vfs_index_v1';
 const VFS_CONTENT_PREFIX = 'mf_vfs_data:';
+const BROWSER_TRASH_KEY = 'mf_browser_trash_v1';
+const BROWSER_WEBDAV_MANIFEST_KEY = 'mf_webdav_manifest_v1';
 const IDB_NAME = 'mindflowy_local_fs';
 const IDB_STORE = 'files';
+const SAFE_TRASH_ID_RE = /^[a-zA-Z0-9_-]{4,80}$/;
+
+interface StoredBrowserTrashItem {
+  entry: WorkspaceEntry;
+  content?: string;
+}
+
+interface StoredBrowserTrashRecord extends TrashEntry {
+  items: StoredBrowserTrashItem[];
+}
+
+function sanitizeBrowserRelPath(rawRelPath: string): string | null {
+  const normalized = rawRelPath.trim().replace(/\\/g, '/');
+  if (!normalized || normalized.includes('\0') || normalized.startsWith('/') || normalized.endsWith('/')) {
+    return null;
+  }
+  const segs = normalized.split('/').map((s) => s.trim());
+  if (segs.length === 0) return null;
+  for (const seg of segs) {
+    if (!seg || seg === '.' || seg === '..' || seg.includes('..') || seg.startsWith('.')) {
+      return null;
+    }
+  }
+  return segs.join('/');
+}
+
+function formatRestoreTimestamp(date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`;
+}
+
+function readBrowserTrash(): StoredBrowserTrashRecord[] {
+  try {
+    if (typeof localStorage === 'undefined') return [];
+    const raw = localStorage.getItem(BROWSER_TRASH_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeBrowserTrash(records: StoredBrowserTrashRecord[]): boolean {
+  try {
+    if (typeof localStorage === 'undefined') return false;
+    localStorage.setItem(BROWSER_TRASH_KEY, JSON.stringify(records));
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export function triggerBrowserDownload(
   filename: string,
@@ -326,21 +392,186 @@ export class BrowserLocalPlatformAdapter implements PlatformAdapter {
   }
 
   async deleteWorkspaceEntry(targetPath: string): Promise<boolean> {
+    const cleanTarget = sanitizeBrowserRelPath(targetPath);
+    if (!cleanTarget) return false;
     const entries = readVfsIndex();
-    const toRemove = entries.filter(
-      (e) => e.relPath === targetPath || e.relPath.startsWith(`${targetPath}/`)
+    const targetEntry = entries.find(
+      (e) => e.relPath === cleanTarget || e.path === cleanTarget
     );
+    if (!targetEntry) return false;
+
+    const toRemove = entries.filter(
+      (e) => e.relPath === targetEntry.relPath || e.relPath.startsWith(`${targetEntry.relPath}/`)
+    );
+    const items: StoredBrowserTrashItem[] = [];
+    let totalSize = 0;
+
+    for (const item of toRemove) {
+      if (item.kind === 'file') {
+        const content = await idbRead(item.relPath);
+        items.push({ entry: { ...item }, content: content ?? undefined });
+        totalSize += item.size || (content ? new Blob([content]).size : 0);
+      } else {
+        items.push({ entry: { ...item } });
+      }
+    }
+
+    const record: StoredBrowserTrashRecord = {
+      id: `tr_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`,
+      originalRelPath: targetEntry.relPath,
+      name: targetEntry.name,
+      kind: targetEntry.kind,
+      size: totalSize,
+      deletedAt: new Date().toISOString(),
+      items
+    };
+    const trash = readBrowserTrash();
+    // Persist trash BEFORE deleting live payloads/index so quota errors never lose user data
+    if (!writeBrowserTrash([record, ...trash])) {
+      return false;
+    }
+
     for (const item of toRemove) {
       if (item.kind === 'file') {
         await idbDelete(item.relPath);
       }
     }
+
     const next = entries.filter(
-      (e) => e.relPath !== targetPath && !e.relPath.startsWith(`${targetPath}/`)
+      (e) => e.relPath !== targetEntry.relPath && !e.relPath.startsWith(`${targetEntry.relPath}/`)
     );
     writeVfsIndex(next);
-    await this.removeRecentFile(targetPath);
+
+    await this.removeRecentFile(targetEntry.relPath);
     return true;
+  }
+
+  async listTrashEntries(): Promise<TrashEntry[]> {
+    return readBrowserTrash()
+      .map(({ id, originalRelPath, name, kind, size, deletedAt }) => ({
+        id,
+        originalRelPath,
+        name,
+        kind,
+        size,
+        deletedAt
+      }))
+      .sort((a, b) => b.deletedAt.localeCompare(a.deletedAt));
+  }
+
+  async restoreTrashEntry(id: string): Promise<{ restoredPath: string; renamed: boolean } | null> {
+    if (typeof id !== 'string' || !SAFE_TRASH_ID_RE.test(id)) return null;
+    const trash = readBrowserTrash();
+    const idx = trash.findIndex((r) => r.id === id);
+    if (idx === -1) return null;
+
+    const record = trash[idx];
+    const safeOrigRel = sanitizeBrowserRelPath(record.originalRelPath);
+    if (!safeOrigRel) return null;
+
+    const entries = readVfsIndex();
+    const hasCollision = (candidateRel: string): boolean =>
+      entries.some(
+        (e) => e.relPath === candidateRel || e.relPath.startsWith(`${candidateRel}/`)
+      );
+    const hasAncestorFileConflict = (candidateRel: string): boolean => {
+      const segs = candidateRel.split('/').slice(0, -1);
+      let prefix = '';
+      for (const seg of segs) {
+        prefix = prefix ? `${prefix}/${seg}` : seg;
+        if (entries.some((e) => e.relPath === prefix && e.kind === 'file')) {
+          return true;
+        }
+      }
+      return false;
+    };
+
+    let finalRelPath = safeOrigRel;
+    let renamed = false;
+    const ancestorBlocked = hasAncestorFileConflict(finalRelPath);
+    if (ancestorBlocked || hasCollision(finalRelPath)) {
+      renamed = true;
+      const stamp = formatRestoreTimestamp();
+      const parts = safeOrigRel.split('/');
+      const origBase = parts[parts.length - 1];
+      // If an ancestor folder path is now occupied by a file, fall back safely to workspace root
+      const parentRel = ancestorBlocked ? '' : parts.slice(0, -1).join('/');
+      const dotIdx = record.kind === 'directory' ? -1 : origBase.lastIndexOf('.');
+      const ext = dotIdx > 0 ? origBase.slice(dotIdx) : '';
+      const stem = dotIdx > 0 ? origBase.slice(0, dotIdx) : origBase;
+
+      let candidateLeaf = `${stem}-restored-${stamp}${ext}`;
+      let candidateRel = parentRel ? `${parentRel}/${candidateLeaf}` : candidateLeaf;
+      let counter = 2;
+      while (hasCollision(candidateRel) || hasAncestorFileConflict(candidateRel)) {
+        candidateLeaf = `${stem}-restored-${stamp}-${counter}${ext}`;
+        candidateRel = parentRel ? `${parentRel}/${candidateLeaf}` : candidateLeaf;
+        counter += 1;
+      }
+      finalRelPath = candidateRel;
+    }
+
+    // Ensure ancestor folder entries exist in VFS index
+    const parentSegments = finalRelPath.split('/').slice(0, -1);
+    const nowIso = new Date().toISOString();
+    let curPrefix = '';
+    for (const seg of parentSegments) {
+      curPrefix = curPrefix ? `${curPrefix}/${seg}` : seg;
+      if (!entries.some((e) => e.relPath === curPrefix)) {
+        entries.push({
+          path: curPrefix,
+          relPath: curPrefix,
+          name: seg,
+          kind: 'directory',
+          size: 0,
+          updatedAt: nowIso
+        });
+      }
+    }
+
+    const oldRootRel = record.originalRelPath;
+    for (const item of record.items) {
+      let mappedRel: string;
+      if (item.entry.relPath === oldRootRel) {
+        mappedRel = finalRelPath;
+      } else if (item.entry.relPath.startsWith(`${oldRootRel}/`)) {
+        mappedRel = `${finalRelPath}${item.entry.relPath.slice(oldRootRel.length)}`;
+      } else {
+        continue;
+      }
+      const mappedName = mappedRel.split('/').pop() || item.entry.name;
+      if (item.entry.kind === 'file' && item.content !== undefined) {
+        await idbWrite(mappedRel, item.content);
+      }
+      entries.push({
+        ...item.entry,
+        path: mappedRel,
+        relPath: mappedRel,
+        name: mappedName,
+        updatedAt: nowIso
+      });
+    }
+
+    writeVfsIndex(entries);
+    const remaining = trash.filter((r) => r.id !== id);
+    writeBrowserTrash(remaining);
+    return { restoredPath: finalRelPath, renamed };
+  }
+
+  async permanentlyDeleteTrashEntry(id: string): Promise<boolean> {
+    if (typeof id !== 'string' || !SAFE_TRASH_ID_RE.test(id)) return false;
+    const trash = readBrowserTrash();
+    const next = trash.filter((r) => r.id !== id);
+    if (next.length === trash.length) return false;
+    writeBrowserTrash(next);
+    return true;
+  }
+
+  async emptyTrash(): Promise<number> {
+    const trash = readBrowserTrash();
+    const count = trash.length;
+    writeBrowserTrash([]);
+    return count;
   }
 
   async openFile(): Promise<OpenedFileResult | null> {
@@ -489,5 +720,140 @@ export class BrowserLocalPlatformAdapter implements PlatformAdapter {
 
   async writePluginStorage<T>(pluginId: string, key: string, value: T): Promise<void> {
     localStorage.setItem(`mf_plugin:${pluginId}:${key}`, JSON.stringify(value));
+  }
+
+  async testWebDavConnection(config: WebDavConfig): Promise<WebDavTestResult> {
+    const started = Date.now();
+    try {
+      const client = createWebDavClient(config);
+      return await client.testConnection();
+    } catch (err) {
+      return {
+        ok: false,
+        latencyMs: Date.now() - started,
+        error: err instanceof Error ? err.message : String(err)
+      };
+    }
+  }
+
+  async syncWebDav(config: WebDavConfig): Promise<WebDavSyncResult> {
+    const client = createWebDavClient(config);
+    let prevManifest: WebDavSyncManifest | null = null;
+    try {
+      const raw = localStorage.getItem(BROWSER_WEBDAV_MANIFEST_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as WebDavSyncManifest;
+        if (parsed && parsed.version === 1 && parsed.entries) {
+          prevManifest = parsed;
+        }
+      }
+    } catch {
+      prevManifest = null;
+    }
+
+    const hashBytes = async (bytes: Uint8Array): Promise<string> => {
+      if (typeof crypto !== 'undefined' && crypto.subtle) {
+        const copy = new Uint8Array(bytes.byteLength);
+        copy.set(bytes);
+        const digest = await crypto.subtle.digest('SHA-256', copy.buffer);
+        return Array.from(new Uint8Array(digest))
+          .map((b) => b.toString(16).padStart(2, '0'))
+          .join('');
+      }
+      // Fallback deterministic 64-bit FNV-1a hex when WebCrypto is unavailable (e.g. non-secure context)
+      let h1 = 0x811c9dc5;
+      let h2 = 0x01000193;
+      for (let i = 0; i < bytes.length; i++) {
+        h1 ^= bytes[i];
+        h1 = Math.imul(h1, 0x01000193);
+        h2 ^= bytes[i] ^ (i & 0xff);
+        h2 = Math.imul(h2, 0x01000193);
+      }
+      return `${(h1 >>> 0).toString(16).padStart(8, '0')}${(h2 >>> 0).toString(16).padStart(8, '0')}`;
+    };
+
+    const result = await executeWebDavSync(
+      {
+        listLocalFiles: async (): Promise<WebDavLocalEntry[]> => {
+          const vfs = readVfsIndex().filter((e) => e.kind === 'file');
+          const entries: WebDavLocalEntry[] = [];
+          for (const item of vfs) {
+            const text = await idbRead(item.relPath);
+            if (text === null) continue;
+            const bytes = new TextEncoder().encode(text);
+            entries.push({
+              relPath: item.relPath,
+              hash: await hashBytes(bytes),
+              size: bytes.byteLength,
+              updatedAt: item.updatedAt
+            });
+          }
+          return entries;
+        },
+        readLocalFile: async (relPath: string): Promise<Uint8Array> => {
+          const text = await idbRead(relPath);
+          if (text === null) throw new Error(`File not found: ${relPath}`);
+          return new TextEncoder().encode(text);
+        },
+        writeLocalFile: async (relPath: string, content: Uint8Array): Promise<void> => {
+          const clean = sanitizeBrowserRelPath(relPath);
+          if (!clean) throw new Error(`Unsafe browser path: ${relPath}`);
+          const text = new TextDecoder().decode(content);
+          await idbWrite(clean, text);
+          const vfs = readVfsIndex();
+          const now = new Date().toISOString();
+          const parts = clean.split('/');
+          // Ensure parent directories exist in VFS index
+          for (let i = 0; i < parts.length - 1; i++) {
+            const dirPath = parts.slice(0, i + 1).join('/');
+            if (!vfs.some((e) => e.relPath === dirPath)) {
+              vfs.push({
+                path: dirPath,
+                relPath: dirPath,
+                name: parts[i],
+                kind: 'directory',
+                size: 0,
+                updatedAt: now
+              });
+            }
+          }
+          const leaf = parts[parts.length - 1];
+          const dotIdx = leaf.lastIndexOf('.');
+          const ext = dotIdx >= 0 ? leaf.slice(dotIdx).toLowerCase() : '.mm';
+          const existing = vfs.find((e) => e.relPath === clean);
+          if (existing) {
+            existing.size = content.byteLength;
+            existing.updatedAt = now;
+          } else {
+            vfs.push({
+              path: clean,
+              relPath: clean,
+              name: leaf,
+              kind: 'file',
+              ext,
+              size: content.byteLength,
+              updatedAt: now
+            });
+          }
+          writeVfsIndex(vfs);
+        },
+        deleteLocalFile: async (relPath: string): Promise<void> => {
+          await idbDelete(relPath);
+          const vfs = readVfsIndex().filter((e) => e.relPath !== relPath);
+          writeVfsIndex(vfs);
+        },
+        hashContent: hashBytes
+      },
+      client,
+      prevManifest
+    );
+
+    try {
+      localStorage.setItem(BROWSER_WEBDAV_MANIFEST_KEY, JSON.stringify(result.nextManifest));
+    } catch {
+      // ignore quota error
+    }
+
+    return result;
   }
 }

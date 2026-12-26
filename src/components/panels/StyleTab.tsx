@@ -1,9 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import {
+  ArrowUpRight,
   Bold,
   BoxSelect,
   Braces,
   ClipboardPaste,
+  CornerUpLeft,
   Italic,
   Layers,
   Minus,
@@ -22,6 +24,7 @@ import {
   MAX_NODE_MAX_WIDTH,
   MIN_NODE_MAX_WIDTH
 } from '../../core/layout/measure';
+import { collectTopicBacklinks } from '../../core/model/backlinks';
 import { findTopicWithParent } from '../../core/model/treeUtils';
 import type {
   Boundary,
@@ -184,10 +187,17 @@ export const StyleTab: React.FC = () => {
   const deleteSelected = useWorkbookStore((s) => s.deleteSelected);
   const addLabel = useWorkbookStore((s) => s.addLabel);
   const removeLabel = useWorkbookStore((s) => s.removeLabel);
+  const navigateToTopicLink = useWorkbookStore((s) => s.navigateToTopicLink);
 
   const [labelInput, setLabelInput] = useState('');
   const [lineStyleScope, setLineStyleScope] = useState<'global' | 'node'>('global');
   const sheet = getActiveSheetFromWorkbook(workbook);
+
+  const primaryTopicId = selectedTopicIds[0] || sheet.rootTopic.id;
+  const backlinks = useMemo(
+    () => collectTopicBacklinks(workbook, primaryTopicId, sheet.id),
+    [workbook, primaryTopicId, sheet.id]
+  );
 
   const nodeLineStyleOverrideCount = useMemo(() => {
     let count = 0;
@@ -1152,6 +1162,65 @@ export const StyleTab: React.FC = () => {
           </button>
         </div>
       </CollapsibleSection>
+
+      {/* Incoming Backlinks */}
+      {backlinks.length > 0 && (
+        <CollapsibleSection
+          sectionId="style.backlinks"
+          title={t('styleTab.backlinksSection', { count: backlinks.length })}
+          defaultCollapsed={false}
+          summary={String(backlinks.length)}
+          bodyClassName="pt-2 space-y-1"
+        >
+          <div className="max-h-44 overflow-y-auto space-y-1 pr-0.5">
+            {backlinks.map((bl) => {
+              const pathLabel =
+                bl.breadcrumb.length > 0
+                  ? `${bl.sourceSheetTitle} › ${bl.breadcrumb.join(' › ')}`
+                  : bl.sourceSheetTitle;
+              return (
+                <button
+                  key={`${bl.sourceSheetId}::${bl.sourceTopicId}`}
+                  type="button"
+                  onClick={() =>
+                    navigateToTopicLink(`${bl.sourceSheetId}#${bl.sourceTopicId}`)
+                  }
+                  title={t('styleTab.backlinksJumpHint')}
+                  className="wb-btn w-full px-2.5 py-1.5 rounded-ctl border text-left flex items-center justify-between gap-2 transition-colors"
+                  style={{
+                    borderColor: 'var(--wb-border)',
+                    background: 'var(--wb-well)'
+                  }}
+                >
+                  <div className="flex items-start gap-2 min-w-0">
+                    <CornerUpLeft
+                      size={13}
+                      className="shrink-0 mt-0.5"
+                      style={{ color: 'var(--wb-accent)' }}
+                    />
+                    <div className="min-w-0">
+                      <div className="text-[12.5px] font-medium truncate">
+                        {bl.sourceTitle}
+                      </div>
+                      <div
+                        className="text-[11px] truncate"
+                        style={{ color: 'var(--wb-text-muted)' }}
+                      >
+                        {pathLabel}
+                      </div>
+                    </div>
+                  </div>
+                  <ArrowUpRight
+                    size={13}
+                    className="shrink-0 opacity-60"
+                    style={{ color: 'var(--wb-text-secondary)' }}
+                  />
+                </button>
+              );
+            })}
+          </div>
+        </CollapsibleSection>
+      )}
     </div>
   );
 };
