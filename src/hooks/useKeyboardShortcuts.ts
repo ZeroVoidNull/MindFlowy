@@ -4,6 +4,12 @@ import { getAdjacentDocumentTabId } from '../core/model/documentTabs';
 import { createEmptyWorkbook } from '../core/model/factory';
 import { findNearestNodeInDirection } from '../core/model/treeUtils';
 import type { LayoutResult } from '../core/model/types';
+import {
+  getEffectiveShortcutSpec,
+  isSafeInTextInputShortcut,
+  matchesResolvedShortcut,
+  type ShortcutActionId
+} from '../core/ui/shortcutRegistry';
 import { useUIStore } from '../store/useUIStore';
 import { getActiveSheetFromWorkbook, useWorkbookStore } from '../store/useWorkbookStore';
 
@@ -72,7 +78,11 @@ export function formatShortcutLabel(key: string, osPlatform: string): string {
 
   let out = key
     .replace(/Mod\+Redo/g, redoLabel)
-    .replace(/\bDeleteKey\b/g, deleteLabel);
+    .replace(/\bDeleteKey\b/g, deleteLabel)
+    .replace(/\bArrowUp\b/g, '↑')
+    .replace(/\bArrowDown\b/g, '↓')
+    .replace(/\bArrowLeft\b/g, '←')
+    .replace(/\bArrowRight\b/g, '→');
 
   if (apple) {
     // Spaced or gesture combinations (e.g. "Shift + 左键拖拽", "Mod+滚轮", "Shift+Wheel")
@@ -116,10 +126,10 @@ export type ShortcutDisplayToken =
   | { kind: 'text'; label: string };
 
 const MAC_MOD_SET = new Set(['⌘', '⇧', '⌥', '⌃']);
-const SINGLE_KEY_SYMBOL_RE = /^[⌘⇧⌥⌃⌫⌦↩⇥⎋↑↓←→/\\,\][=+-]$/;
-const NAMED_KEY_RE = /^(?:Ctrl|Shift|Alt|Cmd|Option|Space|Tab|Enter|Return|Esc|Escape|Delete|Backspace|Del|F[1-9]|F1[0-2]|[A-Z0-9])$/;
-const WIN_CHORD_RE = /^(?:Ctrl|Shift|Alt)\+(?:(?:Ctrl|Shift|Alt)\+)*(?:F[1-9]|F1[0-2]|Enter|Tab|Esc|Space|Delete|Backspace|Del|[0-9][–-][0-9]|[A-Z0-9↑↓←→/\\,\][=+-])$/;
-const MAC_CHORD_RE = /^[⌘⇧⌥⌃]+(?:F[1-9]|F1[0-2]|Space|[0-9][–-][0-9]|[A-Z0-9⌫⌦↩⇥⎋↑↓←→/\\,\][=+-])$/;
+const SINGLE_KEY_SYMBOL_RE = /^[⌘⇧⌥⌃⌫⌦↩⇥⎋↑↓←→/\\,\][=+.;'`-]$/;
+const NAMED_KEY_RE = /^(?:Ctrl|Shift|Alt|Cmd|Option|Space|Tab|Enter|Return|Esc|Escape|Delete|Backspace|Del|Home|End|PageUp|PageDown|F[1-9]|F1[0-2]|[A-Z0-9])$/;
+const WIN_CHORD_RE = /^(?:Ctrl|Shift|Alt)\+(?:(?:Ctrl|Shift|Alt)\+)*(?:F[1-9]|F1[0-2]|Enter|Tab|Esc|Space|Delete|Backspace|Del|Home|End|PageUp|PageDown|[0-9][–-][0-9]|[A-Z0-9↑↓←→/\\,\][=+.;'`-])$/;
+const MAC_CHORD_RE = /^[⌘⇧⌥⌃]+(?:F[1-9]|F1[0-2]|Space|Home|End|PageUp|PageDown|[0-9][–-][0-9]|[A-Z0-9⌫⌦↩⇥⎋↑↓←→/\\,\][=+.;'`-])$/;
 
 function tokenizeShortcutSegment(segment: string): ShortcutDisplayToken[] {
   const trimmed = segment.trim();
@@ -228,13 +238,6 @@ export function useGlobalKeyboardShortcuts(): void {
       if (ui.activeModal === 'authModal') return;
       if (ui.pitchModeOpen) return;
 
-      if (e.key === 'F5') {
-        if (!useWorkbookStore.getState().hasOpenDocument) return;
-        e.preventDefault();
-        ui.openPitchMode(0);
-        return;
-      }
-
       if (e.key === 'Escape') {
         if (ui.activeModal !== 'none') {
           e.preventDefault();
@@ -243,21 +246,152 @@ export function useGlobalKeyboardShortcuts(): void {
         return;
       }
 
-      const isMod = isPrimaryModKey(e, ui.osPlatform);
-      if (!isMod || e.altKey) return;
+      const active = document.activeElement;
+      const isInputFocused =
+        active instanceof HTMLInputElement ||
+        active instanceof HTMLTextAreaElement ||
+        (active instanceof HTMLElement && active.isContentEditable);
 
       const wb = useWorkbookStore.getState();
+      const overrides = ui.customShortcuts;
+      const os = ui.osPlatform;
 
-      if (matchesShortcutKey(e, 'k', 'KeyK') && !e.shiftKey) {
+      const matchGlobalAction = (actionId: ShortcutActionId): boolean => {
+        const spec = getEffectiveShortcutSpec(actionId, overrides);
+        if (isInputFocused && !isSafeInTextInputShortcut(spec)) {
+          return false;
+        }
+        return matchesResolvedShortcut(e, actionId, overrides, os);
+      };
+
+      if (matchGlobalAction('pitchMode')) {
+        if (!wb.hasOpenDocument) return;
+        e.preventDefault();
+        ui.openPitchMode(0);
+        return;
+      }
+      if (matchGlobalAction('commandPalette')) {
         e.preventDefault();
         ui.openCommandPalette();
         return;
       }
-      if (matchesShortcutKey(e, 'f', 'KeyF') && e.shiftKey) {
+      if (matchGlobalAction('quickSwitcher')) {
+        e.preventDefault();
+        ui.toggleModal('quickSwitcher');
+        return;
+      }
+      if (matchGlobalAction('zenMode')) {
         e.preventDefault();
         ui.toggleZenMode();
         return;
       }
+      if (matchGlobalAction('toggleWorkspace')) {
+        e.preventDefault();
+        ui.toggleWorkspaceSidebar();
+        return;
+      }
+      if (matchGlobalAction('toggleAiPanel')) {
+        e.preventDefault();
+        ui.toggleAiPanel();
+        return;
+      }
+      if (matchGlobalAction('newDoc')) {
+        e.preventDefault();
+        wb.openTabFromWorkbook(
+          createEmptyWorkbook(t('defaults.centralTopic')),
+          t('defaults.untitledMap'),
+          undefined,
+          { forceNew: true }
+        );
+        ui.closeAllModals();
+        return;
+      }
+      if (matchGlobalAction('saveDoc')) {
+        if (!wb.hasOpenDocument) return;
+        e.preventDefault();
+        void wb.saveWorkbook(false);
+        return;
+      }
+
+      const closeDocCustomized = Boolean(overrides.closeDoc);
+      const matchedCloseDoc = closeDocCustomized
+        ? matchGlobalAction('closeDoc')
+        : (ui.platformKind === 'electron' && matchGlobalAction('closeDoc')) ||
+          (isPrimaryModKey(e, os) &&
+            !e.altKey &&
+            e.shiftKey &&
+            matchesShortcutKey(e, 'w', 'KeyW'));
+      if (matchedCloseDoc) {
+        if (!wb.hasOpenDocument) return;
+        e.preventDefault();
+        ui.requestWithDirtyGuard(
+          wb.dirty,
+          t('unsaved.actionCloseDoc'),
+          () => {
+            useWorkbookStore.getState().closeCurrentDocument();
+            ui.closeAllModals();
+            ui.showToast(t('toasts.docClosed'));
+          },
+          { variant: 'close' }
+        );
+        return;
+      }
+
+      if (matchGlobalAction('prevDocTab')) {
+        if (wb.tabs.length >= 2) {
+          e.preventDefault();
+          const prevId = getAdjacentDocumentTabId(wb.tabs, wb.activeTabId, -1);
+          if (prevId) wb.switchDocumentTab(prevId);
+        }
+        return;
+      }
+      if (matchGlobalAction('nextDocTab')) {
+        if (wb.tabs.length >= 2) {
+          e.preventDefault();
+          const nextId = getAdjacentDocumentTabId(wb.tabs, wb.activeTabId, 1);
+          if (nextId) wb.switchDocumentTab(nextId);
+        }
+        return;
+      }
+      if (matchGlobalAction('viewMindmap')) {
+        e.preventDefault();
+        ui.setViewMode('mindmap');
+        return;
+      }
+      if (matchGlobalAction('viewSplit')) {
+        e.preventDefault();
+        ui.setViewMode('split');
+        return;
+      }
+      if (matchGlobalAction('viewOutline')) {
+        e.preventDefault();
+        ui.setViewMode('outline');
+        return;
+      }
+      if (matchGlobalAction('viewGantt')) {
+        e.preventDefault();
+        ui.setViewMode('gantt');
+        return;
+      }
+      if (matchGlobalAction('viewKanban')) {
+        e.preventDefault();
+        ui.setViewMode('kanban');
+        return;
+      }
+      if (matchGlobalAction('shortcuts')) {
+        e.preventDefault();
+        ui.toggleModal('shortcuts');
+        return;
+      }
+      if (matchGlobalAction('settings')) {
+        e.preventDefault();
+        ui.toggleModal('settings');
+        return;
+      }
+
+      const isMod = isPrimaryModKey(e, ui.osPlatform);
+      if (!isMod || e.altKey) return;
+
       if (matchesShortcutKey(e, 'o', 'KeyO') && e.shiftKey) {
         e.preventDefault();
         const order: Array<'mindmap' | 'split' | 'outline' | 'gantt' | 'kanban'> = [
@@ -276,51 +410,10 @@ export function useGlobalKeyboardShortcuts(): void {
         ui.setFilterOpen(!ui.filterOpen);
         return;
       }
-
-      if (
-        e.shiftKey &&
-        (matchesShortcutKey(e, '[', 'BracketLeft') || e.key === '{')
-      ) {
-        if (wb.tabs.length >= 2) {
-          e.preventDefault();
-          const prevId = getAdjacentDocumentTabId(wb.tabs, wb.activeTabId, -1);
-          if (prevId) wb.switchDocumentTab(prevId);
-        }
-        return;
-      }
-      if (
-        e.shiftKey &&
-        (matchesShortcutKey(e, ']', 'BracketRight') || e.key === '}')
-      ) {
-        if (wb.tabs.length >= 2) {
-          e.preventDefault();
-          const nextId = getAdjacentDocumentTabId(wb.tabs, wb.activeTabId, 1);
-          if (nextId) wb.switchDocumentTab(nextId);
-        }
-        return;
-      }
-      if (matchesShortcutKey(e, 's', 'KeyS')) {
+      if (matchesShortcutKey(e, 's', 'KeyS') && e.shiftKey) {
         if (!wb.hasOpenDocument) return;
         e.preventDefault();
-        void wb.saveWorkbook(e.shiftKey);
-        return;
-      }
-      if (
-        matchesShortcutKey(e, 'w', 'KeyW') &&
-        (e.shiftKey || ui.platformKind === 'electron')
-      ) {
-        if (!wb.hasOpenDocument) return;
-        e.preventDefault();
-        ui.requestWithDirtyGuard(
-          wb.dirty,
-          t('unsaved.actionCloseDoc'),
-          () => {
-            useWorkbookStore.getState().closeCurrentDocument();
-            ui.closeAllModals();
-            ui.showToast(t('toasts.docClosed'));
-          },
-          { variant: 'close' }
-        );
+        void wb.saveWorkbook(true);
         return;
       }
       if (matchesShortcutKey(e, 'o', 'KeyO') && !e.shiftKey) {
@@ -330,24 +423,9 @@ export function useGlobalKeyboardShortcuts(): void {
         });
         return;
       }
-      if (matchesShortcutKey(e, 'j', 'KeyJ') && !e.shiftKey) {
-        e.preventDefault();
-        ui.toggleAiPanel();
-        return;
-      }
       if (matchesShortcutKey(e, 'g', 'KeyG') && e.shiftKey) {
         e.preventDefault();
         ui.openModal('aiGenerate');
-        return;
-      }
-      if (matchesShortcutKey(e, 'p', 'KeyP') && !e.shiftKey) {
-        e.preventDefault();
-        ui.toggleModal('quickSwitcher');
-        return;
-      }
-      if (matchesShortcutKey(e, '\\', 'Backslash') && !e.shiftKey) {
-        e.preventDefault();
-        ui.toggleWorkspaceSidebar();
         return;
       }
       if (matchesShortcutKey(e, 'h', 'KeyH') && e.shiftKey) {
@@ -355,31 +433,10 @@ export function useGlobalKeyboardShortcuts(): void {
         ui.toggleModal('home');
         return;
       }
-      if (matchesShortcutKey(e, 'n', 'KeyN') && !e.shiftKey) {
-        e.preventDefault();
-        wb.openTabFromWorkbook(
-          createEmptyWorkbook(t('defaults.centralTopic')),
-          t('defaults.untitledMap'),
-          undefined,
-          { forceNew: true }
-        );
-        ui.closeAllModals();
-        return;
-      }
       if (matchesShortcutKey(e, 'e', 'KeyE') && !e.shiftKey) {
         if (!wb.hasOpenDocument) return;
         e.preventDefault();
         ui.openModal('exportCenter');
-        return;
-      }
-      if (matchesShortcutKey(e, '/', 'Slash') && !e.shiftKey) {
-        e.preventDefault();
-        ui.toggleModal('shortcuts');
-        return;
-      }
-      if (matchesShortcutKey(e, ',', 'Comma') && !e.shiftKey) {
-        e.preventDefault();
-        ui.toggleModal('settings');
       }
     };
 
@@ -464,33 +521,41 @@ export function useKeyboardShortcuts(
         return;
       }
 
-      // Canvas-level Mod shortcuts
-      if (isMod && !e.altKey) {
-        if (matchesShortcutKey(e, 'f', 'KeyF') && !e.shiftKey) {
-          e.preventDefault();
-          ui.setSearchOpen(true);
-          return;
+      // Canvas-level customizable viewport & search shortcuts
+      const overrides = ui.customShortcuts;
+      const os = ui.osPlatform;
+      const matchCanvasAction = (actionId: ShortcutActionId): boolean => {
+        const spec = getEffectiveShortcutSpec(actionId, overrides);
+        if (isInputFocused && !isSafeInTextInputShortcut(spec)) {
+          return false;
         }
-        if (matchesShortcutKey(e, '0', 'Digit0') && !e.shiftKey) {
-          e.preventDefault();
-          ui.setViewport({ panX: 0, panY: 0, scale: 1 });
-          return;
-        }
-        if (matchesShortcutKey(e, '1', 'Digit1') && !e.shiftKey) {
-          e.preventDefault();
-          onFitCanvas();
-          return;
-        }
-        if (e.key === '=' || e.key === '+' || e.code === 'Equal' || e.code === 'NumpadAdd') {
-          e.preventDefault();
-          ui.setViewport({ scale: ui.viewport.scale * 1.15 });
-          return;
-        }
-        if (e.key === '-' || e.code === 'Minus' || e.code === 'NumpadSubtract') {
-          e.preventDefault();
-          ui.setViewport({ scale: ui.viewport.scale / 1.15 });
-          return;
-        }
+        return matchesResolvedShortcut(e, actionId, overrides, os);
+      };
+
+      if (matchCanvasAction('search')) {
+        e.preventDefault();
+        ui.setSearchOpen(true);
+        return;
+      }
+      if (matchCanvasAction('zoomReset')) {
+        e.preventDefault();
+        ui.setViewport({ panX: 0, panY: 0, scale: 1 });
+        return;
+      }
+      if (matchCanvasAction('fitView')) {
+        e.preventDefault();
+        onFitCanvas();
+        return;
+      }
+      if (matchCanvasAction('zoomIn')) {
+        e.preventDefault();
+        ui.setViewport({ scale: ui.viewport.scale * 1.15 });
+        return;
+      }
+      if (matchCanvasAction('zoomOut')) {
+        e.preventDefault();
+        ui.setViewport({ scale: ui.viewport.scale / 1.15 });
+        return;
       }
 
       if (
@@ -505,6 +570,37 @@ export function useKeyboardShortcuts(
 
       const sheet = getActiveSheetFromWorkbook(wb.workbook);
       const selectedId = wb.selectedTopicIds[0] || sheet.rootTopic.id;
+
+      // Customizable topic editing shortcuts
+      if (ui.viewMode === 'mindmap' || ui.viewMode === 'split') {
+        if (matchesResolvedShortcut(e, 'addParent', overrides, os)) {
+          e.preventDefault();
+          wb.addParentTopic(selectedId);
+          return;
+        }
+        if (matchesResolvedShortcut(e, 'addFloating', overrides, os)) {
+          e.preventDefault();
+          wb.addFloatingTopic(undefined, true);
+          return;
+        }
+        if (matchesResolvedShortcut(e, 'addChild', overrides, os)) {
+          e.preventDefault();
+          wb.addChildTopic(selectedId, true);
+          return;
+        }
+        if (matchesResolvedShortcut(e, 'addSibling', overrides, os)) {
+          e.preventDefault();
+          wb.addSiblingTopic(selectedId, false, true);
+          return;
+        }
+        if (matchesResolvedShortcut(e, 'toggleFold', overrides, os)) {
+          e.preventDefault();
+          if (selectedId !== sheet.rootTopic.id) {
+            wb.toggleFold(selectedId);
+          }
+          return;
+        }
+      }
 
       if (isMod) {
         // Format painter uses Mod+Alt+C / V; use e.code fallback because macOS Option+C/V emits 'ç'/'√'
@@ -609,11 +705,6 @@ export function useKeyboardShortcuts(
           ui.setRelationDraftFromId(selectedId);
           return;
         }
-        if (e.key === 'Enter' && !e.shiftKey) {
-          e.preventDefault();
-          wb.addParentTopic(selectedId);
-          return;
-        }
       }
 
       if (ui.viewMode !== 'mindmap' && ui.viewMode !== 'split') return;
@@ -625,29 +716,15 @@ export function useKeyboardShortcuts(
         return;
       }
 
-      if (e.key === 'Tab') {
+      if (e.key === 'Enter' && e.shiftKey) {
         e.preventDefault();
-        wb.addChildTopic(selectedId, true);
-        return;
-      }
-
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        wb.addSiblingTopic(selectedId, e.shiftKey, true);
+        wb.addSiblingTopic(selectedId, true, true);
         return;
       }
 
       if (e.key === ' ' || e.key === 'F2') {
         e.preventDefault();
         wb.setEditingTopic(selectedId);
-        return;
-      }
-
-      if (e.key === '/' && !isMod) {
-        e.preventDefault();
-        if (selectedId !== sheet.rootTopic.id) {
-          wb.toggleFold(selectedId);
-        }
         return;
       }
 

@@ -25,6 +25,12 @@ import {
   writeStoredPanelWidth,
   type ResizablePanelId
 } from '../core/ui/panelLayout';
+import {
+  getShortcutDefinition,
+  isShortcutActionId,
+  normalizeShortcutSpec,
+  type ShortcutActionId
+} from '../core/ui/shortcutRegistry';
 import type { PlatformKind } from '../platform/adapter';
 import { broadcastWindowSync, type UIPrefsSyncPatch } from '../window/windowSync';
 
@@ -235,6 +241,7 @@ interface UIState {
   autoSnapshotIntervalMin: AutoSnapshotIntervalMin;
   autoSnapshotMaxCount: AutoSnapshotMaxCount;
   accountFeaturesEnabled: boolean;
+  customShortcuts: Record<string, string>;
   activeModal: ModalKind;
   modalStack: ActiveModalKind[];
   searchOpen: boolean;
@@ -324,6 +331,9 @@ interface UIState {
   setAutoSnapshotIntervalMin: (minutes: AutoSnapshotIntervalMin) => void;
   setAutoSnapshotMaxCount: (count: AutoSnapshotMaxCount) => void;
   setAccountFeaturesEnabled: (enabled: boolean) => void;
+  setCustomShortcut: (actionId: ShortcutActionId, spec: string) => void;
+  resetCustomShortcut: (actionId: ShortcutActionId) => void;
+  resetAllCustomShortcuts: () => void;
   resetPreferences: () => void;
   openModal: (modal: ModalKind, options?: { push?: boolean; inline?: boolean }) => void;
   toggleModal: (modal: ActiveModalKind) => void;
@@ -435,6 +445,34 @@ const initialWorkspaceSidebarWidth = readStoredPanelWidth('workspaceSidebar');
 const initialInspectorWidth = readStoredPanelWidth('inspector');
 const initialAiPanelWidth = readStoredPanelWidth('aiPanel');
 const INSPECTOR_COLLAPSED_KEY = 'mf_inspector_collapsed_v1';
+const CUSTOM_SHORTCUTS_KEY = 'mf_custom_shortcuts_v1';
+
+function sanitizeCustomShortcuts(raw: unknown): Record<string, string> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (!isShortcutActionId(k) || typeof v !== 'string') continue;
+    const normalized = normalizeShortcutSpec(v);
+    if (!normalized) continue;
+    const defSpec = normalizeShortcutSpec(getShortcutDefinition(k).defaultSpec);
+    if (normalized !== defSpec) {
+      out[k] = normalized;
+    }
+  }
+  return out;
+}
+
+function readCustomShortcuts(): Record<string, string> {
+  try {
+    const raw = readStringPref(CUSTOM_SHORTCUTS_KEY);
+    if (!raw) return {};
+    return sanitizeCustomShortcuts(JSON.parse(raw));
+  } catch {
+    return {};
+  }
+}
+
+const initialCustomShortcuts = readCustomShortcuts();
 
 function readCollapsedInspectorSections(): Record<string, boolean> {
   try {
@@ -515,6 +553,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   autoSnapshotIntervalMin: initialAutoSnapshotIntervalMin,
   autoSnapshotMaxCount: initialAutoSnapshotMaxCount,
   accountFeaturesEnabled: initialAccountFeaturesEnabled,
+  customShortcuts: initialCustomShortcuts,
   activeModal: 'none',
   modalStack: [],
   searchOpen: false,
@@ -684,6 +723,7 @@ export const useUIStore = create<UIState>((set, get) => ({
       writePref('mf_auto_save', 'true');
       writePref('mf_auto_snapshot_interval_min', '10');
       writePref('mf_auto_snapshot_max_count', '30');
+      writePref(CUSTOM_SHORTCUTS_KEY, '{}');
       clearStoredFloatingGeometry();
       setActiveLocale(nextLocale, 'system');
       set({
@@ -704,6 +744,7 @@ export const useUIStore = create<UIState>((set, get) => ({
         autoSaveEnabled: true,
         autoSnapshotIntervalMin: 10,
         autoSnapshotMaxCount: 30,
+        customShortcuts: {},
         workspaceSidebarWidth: PANEL_WIDTH_SPECS.workspaceSidebar.defaultWidth,
         inspectorWidth: PANEL_WIDTH_SPECS.inspector.defaultWidth,
         aiPanelWidth: PANEL_WIDTH_SPECS.aiPanel.defaultWidth
@@ -781,6 +822,11 @@ export const useUIStore = create<UIState>((set, get) => ({
     if (patch.accountFeaturesEnabled !== undefined) {
       writePref('mf_account_features_enabled', String(patch.accountFeaturesEnabled));
       next.accountFeaturesEnabled = patch.accountFeaturesEnabled;
+    }
+    if (patch.customShortcuts !== undefined) {
+      const sanitized = sanitizeCustomShortcuts(patch.customShortcuts);
+      writePref(CUSTOM_SHORTCUTS_KEY, JSON.stringify(sanitized));
+      next.customShortcuts = sanitized;
     }
     if (Object.keys(next).length > 0) {
       set(next);
@@ -922,6 +968,34 @@ export const useUIStore = create<UIState>((set, get) => ({
     set({ accountFeaturesEnabled: enabled });
     broadcastWindowSync({ domain: 'ui-prefs', patch: { accountFeaturesEnabled: enabled } });
   },
+  setCustomShortcut: (actionId, spec) => {
+    const normalized = normalizeShortcutSpec(spec);
+    if (!normalized) return;
+    const defSpec = normalizeShortcutSpec(getShortcutDefinition(actionId).defaultSpec);
+    const next = { ...get().customShortcuts };
+    if (normalized === defSpec) {
+      delete next[actionId];
+    } else {
+      next[actionId] = normalized;
+    }
+    writePref(CUSTOM_SHORTCUTS_KEY, JSON.stringify(next));
+    set({ customShortcuts: next });
+    broadcastWindowSync({ domain: 'ui-prefs', patch: { customShortcuts: next } });
+  },
+  resetCustomShortcut: (actionId) => {
+    const cur = get().customShortcuts;
+    if (!(actionId in cur)) return;
+    const next = { ...cur };
+    delete next[actionId];
+    writePref(CUSTOM_SHORTCUTS_KEY, JSON.stringify(next));
+    set({ customShortcuts: next });
+    broadcastWindowSync({ domain: 'ui-prefs', patch: { customShortcuts: next } });
+  },
+  resetAllCustomShortcuts: () => {
+    writePref(CUSTOM_SHORTCUTS_KEY, '{}');
+    set({ customShortcuts: {} });
+    broadcastWindowSync({ domain: 'ui-prefs', patch: { customShortcuts: {} } });
+  },
   resetPreferences: () => {
     const nextWb = resolveWorkbenchMode('system');
     const nextLocale = resolveLocale('system');
@@ -942,6 +1016,7 @@ export const useUIStore = create<UIState>((set, get) => ({
     writePref('mf_auto_snapshot_interval_min', '10');
     writePref('mf_auto_snapshot_max_count', '30');
     writePref(INSPECTOR_COLLAPSED_KEY, '{}');
+    writePref(CUSTOM_SHORTCUTS_KEY, '{}');
     clearStoredFloatingGeometry();
     setActiveLocale(nextLocale, 'system');
     set({
@@ -965,7 +1040,8 @@ export const useUIStore = create<UIState>((set, get) => ({
       workspaceSidebarWidth: PANEL_WIDTH_SPECS.workspaceSidebar.defaultWidth,
       inspectorWidth: PANEL_WIDTH_SPECS.inspector.defaultWidth,
       aiPanelWidth: PANEL_WIDTH_SPECS.aiPanel.defaultWidth,
-      collapsedInspectorSections: {}
+      collapsedInspectorSections: {},
+      customShortcuts: {}
     });
     broadcastWindowSync({ domain: 'ui-prefs', patch: { resetAll: true } });
   },
