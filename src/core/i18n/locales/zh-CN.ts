@@ -1934,7 +1934,30 @@ export const zhCN = {
   'ai.reorgUnderParent': '归属「{title}」下',
   'ai.reorgNoTask': '无任务属性',
   'ai.reorgNoLabels': '无标签',
-  'ai.reorgReasonLabel': 'AI 建议理由'
+  'ai.reorgReasonLabel': 'AI 建议理由',
+
+  // Gantt Dependencies, Milestones, ICS & Kanban Grouping
+  'gantt.criticalPath': '关键路径',
+  'gantt.criticalPathCount': '关键路径 ({count})',
+  'gantt.exportIcs': '导出 .ics',
+  'gantt.milestoneBadge': '里程碑',
+  'gantt.dependencyViolated': '依赖排期冲突：开始日期早于前置任务截止日期',
+  'toasts.icsExported': '已导出日历文件：{name}',
+  'toasts.icsNoTasks': '当前画布暂无已排期的任务可导出',
+  'task.milestoneToggle': '标记为里程碑（单日菱形节点）',
+  'task.dependenciesSection': '前置任务依赖',
+  'task.addDependencyPlaceholder': '添加前置依赖任务...',
+  'task.dependenciesEmpty': '暂无可选的前置任务（已自动排除自身与循环依赖）',
+  'task.removeDependency': '移除此依赖',
+  'task.dependencyConflictBadge': '排期冲突',
+  'kanban.groupAssignee': '按负责人',
+  'kanban.groupLabel': '按标签',
+  'kanban.unassigned': '未分配',
+  'kanban.untagged': '无标签',
+  'kanban.priorityUnset': '未设优先级',
+  'exporters.ics.name': 'iCalendar 日历 (.ics)',
+  'exporters.ics.badge': 'RFC 5545',
+  'exporters.ics.desc': '标准 RFC 5545 日历文件，导出已排期任务与里程碑，兼容 Apple 日历、Google Calendar 与 Outlook。'
 } as const;
 
 export type TranslationKey = keyof typeof zhCN;

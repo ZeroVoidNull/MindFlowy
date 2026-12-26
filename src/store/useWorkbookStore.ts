@@ -313,12 +313,33 @@ function applyTaskPatchToTopic(topic: Topic, patch: Partial<TopicTask> | null): 
   }
   if (!next.status) next.status = 'todo';
 
+  if (Array.isArray(next.dependsOn)) {
+    const cleanDeps = Array.from(
+      new Set(next.dependsOn.filter((id): id is string => typeof id === 'string' && id.trim().length > 0))
+    );
+    if (cleanDeps.length > 0) {
+      next.dependsOn = cleanDeps;
+    } else {
+      delete next.dependsOn;
+    }
+  }
+  if (next.isMilestone === false) {
+    delete next.isMilestone;
+  }
+
   if (prev) {
     const prevKeys = Object.keys(prev) as Array<keyof TopicTask>;
     const nextKeys = Object.keys(next) as Array<keyof TopicTask>;
+    const valuesEqual = (a: unknown, b: unknown): boolean => {
+      if (a === b) return true;
+      if (Array.isArray(a) && Array.isArray(b)) {
+        return a.length === b.length && a.every((v, i) => v === b[i]);
+      }
+      return false;
+    };
     if (
       prevKeys.length === nextKeys.length &&
-      nextKeys.every((k) => prev[k] === next[k])
+      nextKeys.every((k) => valuesEqual(prev[k], next[k]))
     ) {
       return;
     }
@@ -434,6 +455,7 @@ interface WorkbookState {
   cycleMarker: (topicId: string, markerId: string) => string | null;
   addLabel: (topicId: string, label: string) => void;
   removeLabel: (topicId: string, index: number) => void;
+  setTopicLabels: (topicId: string, labels: string[]) => void;
   setNotes: (topicId: string, plain: string, markdown?: string) => void;
   setHref: (topicId: string, href: string) => void;
   setTopicLink: (topicId: string, targetRef: string | null) => void;
@@ -1641,6 +1663,22 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
       const found = findTopicWithParent(ds.rootTopic, topicId);
       if (found?.topic.labels) {
         found.topic.labels.splice(index, 1);
+      }
+    });
+  },
+
+  setTopicLabels: (topicId, labels) => {
+    const cleaned = Array.from(
+      new Set(labels.map((l) => l.trim()).filter(Boolean))
+    );
+    get().mutate(t('mutations.addLabel'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      const found = findTopicWithParent(ds.rootTopic, topicId);
+      if (!found) return;
+      if (cleaned.length > 0) {
+        found.topic.labels = cleaned;
+      } else {
+        delete found.topic.labels;
       }
     });
   },

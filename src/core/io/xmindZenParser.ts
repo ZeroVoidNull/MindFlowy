@@ -259,7 +259,28 @@ export async function parseXMindZenZip(zip: JSZip, filePath?: string): Promise<W
             equation = { latex: latex.trim(), displayMode: true };
           }
         } else if (ext.provider === 'mindflowy.task' && ext.content && typeof ext.content === 'object') {
-          task = ext.content as Topic['task'];
+          const rawTask = ext.content as Record<string, unknown>;
+          const normalizedTask: NonNullable<Topic['task']> = { ...(rawTask as NonNullable<Topic['task']>) };
+          if (Array.isArray(rawTask.dependsOn)) {
+            const cleanDeps = Array.from(
+              new Set(
+                rawTask.dependsOn.filter((d): d is string => typeof d === 'string' && d.trim().length > 0)
+              )
+            );
+            if (cleanDeps.length > 0) {
+              normalizedTask.dependsOn = cleanDeps;
+            } else {
+              delete normalizedTask.dependsOn;
+            }
+          }
+          if (typeof rawTask.isMilestone === 'boolean') {
+            if (rawTask.isMilestone) {
+              normalizedTask.isMilestone = true;
+            } else {
+              delete normalizedTask.isMilestone;
+            }
+          }
+          task = normalizedTask;
         }
       }
     }

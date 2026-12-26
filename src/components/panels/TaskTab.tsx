@@ -6,21 +6,27 @@ import {
   Clock,
   Flag,
   Layers,
+  Link2,
   Trash2,
-  User
+  User,
+  X
 } from 'lucide-react';
 import { useI18n } from '../../core/i18n';
 import {
   collectSheetAssignees,
+  computeTaskDependencies,
   computeTaskRollupMap,
+  dependencyEdgeKey,
   getTodayIsoDate,
-  shiftIsoDate
+  shiftIsoDate,
+  wouldCreateDependencyCycle
 } from '../../core/model/taskRollup';
-import { findTopicWithParent } from '../../core/model/treeUtils';
+import { findTopicWithParent, walkTopics } from '../../core/model/treeUtils';
 import type { TaskStatus, Topic, TopicTask } from '../../core/model/types';
 import { useUIStore } from '../../store/useUIStore';
 import { getActiveSheetFromWorkbook, useWorkbookStore } from '../../store/useWorkbookStore';
 import { CollapsibleSection } from '../common/CollapsibleSection';
+import { SwitchControl } from '../common/SwitchControl';
 
 const STATUS_OPTIONS: Array<{ id: TaskStatus; color: string }> = [
   { id: 'todo', color: '#64748b' },
@@ -58,7 +64,30 @@ export const TaskTab: React.FC = () => {
   );
 
   const rollupMap = useMemo(() => computeTaskRollupMap(sheet.rootTopic), [sheet.rootTopic]);
+  const depGraph = useMemo(
+    () => computeTaskDependencies(sheet.rootTopic, rollupMap),
+    [sheet.rootTopic, rollupMap]
+  );
   const existingAssignees = useMemo(() => collectSheetAssignees(sheet.rootTopic), [sheet.rootTopic]);
+  const allSheetTopics = useMemo(() => {
+    const list: Topic[] = [];
+    walkTopics(sheet.rootTopic, (tp) => {
+      list.push(tp);
+    });
+    return list;
+  }, [sheet.rootTopic]);
+  const topicById = useMemo(() => {
+    const map = new Map<string, Topic>();
+    for (const tp of allSheetTopics) map.set(tp.id, tp);
+    return map;
+  }, [allSheetTopics]);
+  const violatedEdgeKeys = useMemo(() => {
+    const set = new Set<string>();
+    for (const edge of depGraph.edges) {
+      if (edge.violated) set.add(dependencyEdgeKey(edge.fromId, edge.toId));
+    }
+    return set;
+  }, [depGraph.edges]);
 
   if (selectedTopics.length === 0) return null;
 
@@ -101,6 +130,17 @@ export const TaskTab: React.FC = () => {
   const sharedAssignee = getSharedValue((tp) => tp.task?.assignee);
   const sharedPriority = getSharedValue((tp) => tp.task?.priority);
   const sharedEffort = getSharedValue((tp) => tp.task?.effortHours);
+  const sharedMilestone = getSharedValue((tp) => Boolean(tp.task?.isMilestone));
+
+  const currentDependsOn = !isMulti ? explicit?.dependsOn || [] : [];
+  const candidatePredecessors = !isMulti
+    ? allSheetTopics.filter((cand) => {
+        if (cand.id === topic.id) return false;
+        if (currentDependsOn.includes(cand.id)) return false;
+        if (wouldCreateDependencyCycle(sheet.rootTopic, topic.id, cand.id)) return false;
+        return Boolean(cand.task || cand.id !== sheet.rootTopic.id);
+      })
+    : [];
 
   const effectiveStatus: TaskStatus | undefined = isMulti
     ? sharedStatus.mixed
@@ -356,7 +396,125 @@ export const TaskTab: React.FC = () => {
                 />
               </div>
             </div>
+
+            {/* Milestone Toggle */}
+            <div
+              className="mt-2.5 pt-2.5 border-t flex items-center justify-between gap-2"
+              style={{ borderColor: 'var(--wb-border)' }}
+            >
+              <span className="text-[12px] font-medium flex items-center gap-1.5" style={{ color: 'var(--wb-text-secondary)' }}>
+                <span style={{ color: 'var(--wb-accent)' }}>◆</span>
+                <span>{t('task.milestoneToggle')}</span>
+              </span>
+              <SwitchControl
+                size="sm"
+                checked={!sharedMilestone.mixed && Boolean(sharedMilestone.value)}
+                onChange={(checked) => {
+                  if (checked) {
+                    const fallbackDate = !isMulti
+                      ? explicit?.dueDate || explicit?.startDate || getTodayIsoDate()
+                      : undefined;
+                    applyTaskPatch({
+                      isMilestone: true,
+                      ...(!isMulti && !explicit?.dueDate && fallbackDate
+                        ? { startDate: fallbackDate, dueDate: fallbackDate }
+                        : {})
+                    });
+                  } else {
+                    applyTaskPatch({ isMilestone: undefined });
+                  }
+                }}
+                ariaLabel={t('task.milestoneToggle')}
+              />
+            </div>
           </CollapsibleSection>
+
+          {/* Predecessor Dependencies */}
+          {!isMulti && (
+            <CollapsibleSection
+              sectionId="task.dependencies"
+              title={t('task.dependenciesSection')}
+              defaultCollapsed={currentDependsOn.length === 0}
+              summary={currentDependsOn.length > 0 ? String(currentDependsOn.length) : undefined}
+              bodyClassName="pt-2 space-y-2"
+            >
+              {currentDependsOn.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {currentDependsOn.map((predId) => {
+                    const predTopic = topicById.get(predId);
+                    const isViolated = violatedEdgeKeys.has(dependencyEdgeKey(predId, topic.id));
+                    return (
+                      <span
+                        key={predId}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-chip border text-[11.5px] max-w-full"
+                        style={{
+                          borderColor: isViolated ? 'rgba(239,68,68,0.45)' : 'var(--wb-border)',
+                          background: isViolated ? 'rgba(239,68,68,0.1)' : 'var(--wb-well)',
+                          color: isViolated ? '#ef4444' : 'var(--wb-text)'
+                        }}
+                      >
+                        <Link2 size={11} className="shrink-0 opacity-75" />
+                        <span className="truncate max-w-[140px]">
+                          {predTopic?.title || predId}
+                        </span>
+                        {isViolated && (
+                          <span className="text-[10px] font-semibold shrink-0">
+                            ({t('task.dependencyConflictBadge')})
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const nextDeps = currentDependsOn.filter((id) => id !== predId);
+                            setTopicTask(topic.id, {
+                              dependsOn: nextDeps.length > 0 ? nextDeps : undefined
+                            });
+                          }}
+                          className="opacity-65 hover:opacity-100 cursor-pointer shrink-0"
+                          title={t('task.removeDependency')}
+                          aria-label={t('task.removeDependency')}
+                        >
+                          <X size={11} />
+                        </button>
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
+
+              {candidatePredecessors.length > 0 ? (
+                <select
+                  value=""
+                  onChange={(e) => {
+                    const predId = e.target.value;
+                    if (!predId) return;
+                    if (wouldCreateDependencyCycle(sheet.rootTopic, topic.id, predId)) return;
+                    setTopicTask(topic.id, {
+                      dependsOn: [...currentDependsOn, predId]
+                    });
+                  }}
+                  className="wb-input w-full h-8 px-2 text-[12px]"
+                  aria-label={t('task.addDependencyPlaceholder')}
+                >
+                  <option value="">{t('task.addDependencyPlaceholder')}</option>
+                  {candidatePredecessors.map((cand) => {
+                    const cInfo = rollupMap.get(cand.id);
+                    const dateSuffix = cInfo?.dueDate ? ` (${cInfo.dueDate})` : '';
+                    return (
+                      <option key={cand.id} value={cand.id}>
+                        {cand.title}
+                        {dateSuffix}
+                      </option>
+                    );
+                  })}
+                </select>
+              ) : (
+                <p className="text-[11.5px]" style={{ color: 'var(--wb-text-muted)' }}>
+                  {t('task.dependenciesEmpty')}
+                </p>
+              )}
+            </CollapsibleSection>
+          )}
 
           {/* Assignee, Priority & Effort */}
           <CollapsibleSection

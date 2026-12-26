@@ -122,7 +122,11 @@ export function computeTaskRollupMap(
         effortHours,
         totalSubtasks,
         completedSubtasks,
-        isOverdue
+        isOverdue,
+        ...(explicit?.dependsOn && explicit.dependsOn.length > 0
+          ? { dependsOn: [...explicit.dependsOn] }
+          : {}),
+        ...(explicit?.isMilestone ? { isMilestone: true } : {})
       };
       map.set(topic.id, resolved);
       return resolved;
@@ -155,7 +159,11 @@ export function computeTaskRollupMap(
         effortHours: explicit.effortHours || 0,
         totalSubtasks: 0,
         completedSubtasks: 0,
-        isOverdue
+        isOverdue,
+        ...(explicit.dependsOn && explicit.dependsOn.length > 0
+          ? { dependsOn: [...explicit.dependsOn] }
+          : {}),
+        ...(explicit.isMilestone ? { isMilestone: true } : {})
       };
       map.set(topic.id, resolved);
       return resolved;
@@ -175,4 +183,239 @@ export function collectSheetAssignees(root: Topic): string[] {
     if (a) set.add(a);
   });
   return Array.from(set).sort();
+}
+
+export interface TaskDependencyEdge {
+  fromId: string;
+  toId: string;
+  violated: boolean;
+}
+
+export interface TaskDependencyGraphResult {
+  edges: TaskDependencyEdge[];
+  criticalTopicIds: Set<string>;
+  criticalEdgeKeys: Set<string>;
+}
+
+export function dependencyEdgeKey(fromId: string, toId: string): string {
+  return `${fromId}->${toId}`;
+}
+
+/**
+ * Checks whether adding `predecessorId` to `topicId`'s `dependsOn` list would
+ * create a self-dependency or a direct/transitive dependency cycle.
+ */
+export function wouldCreateDependencyCycle(
+  rootTopic: Topic,
+  topicId: string,
+  predecessorId: string
+): boolean {
+  if (!topicId || !predecessorId) return false;
+  if (topicId === predecessorId) return true;
+
+  const topicMap = new Map<string, Topic>();
+  walkTopics(rootTopic, (t) => {
+    topicMap.set(t.id, t);
+  });
+
+  // Adding edge predecessorId -> topicId forms a cycle iff predecessorId
+  // already depends (directly or transitively) on topicId.
+  const visited = new Set<string>();
+  const queue: string[] = [predecessorId];
+
+  while (queue.length > 0) {
+    const curId = queue.shift()!;
+    if (visited.has(curId)) continue;
+    visited.add(curId);
+
+    const curTopic = topicMap.get(curId);
+    const deps = curTopic?.task?.dependsOn;
+    if (!deps || deps.length === 0) continue;
+
+    for (const depId of deps) {
+      if (depId === topicId) return true;
+      if (!visited.has(depId)) {
+        queue.push(depId);
+      }
+    }
+  }
+
+  return false;
+}
+
+function getTaskDurationDays(info: ResolvedTaskInfo | undefined): number {
+  if (!info) return 1;
+  if (info.isMilestone) return 1;
+  if (info.startDate && info.dueDate) {
+    return Math.max(1, diffIsoDays(info.startDate, info.dueDate) + 1);
+  }
+  return 1;
+}
+
+/**
+ * Computes all task dependency edges, detects schedule violations
+ * (`successor.startDate < predecessor.dueDate`), and identifies the critical path
+ * via cycle-safe DAG longest-duration dynamic programming.
+ */
+export function computeTaskDependencies(
+  rootTopic: Topic,
+  rollupMap: Map<string, ResolvedTaskInfo>
+): TaskDependencyGraphResult {
+  const topicMap = new Map<string, Topic>();
+  walkTopics(rootTopic, (t) => {
+    topicMap.set(t.id, t);
+  });
+
+  const edges: TaskDependencyEdge[] = [];
+  const seenEdgeKeys = new Set<string>();
+
+  for (const topic of topicMap.values()) {
+    const rawDeps = topic.task?.dependsOn ?? rollupMap.get(topic.id)?.dependsOn;
+    if (!rawDeps || rawDeps.length === 0) continue;
+
+    for (const fromId of rawDeps) {
+      if (!fromId || fromId === topic.id || !topicMap.has(fromId)) continue;
+      const key = dependencyEdgeKey(fromId, topic.id);
+      if (seenEdgeKeys.has(key)) continue;
+      seenEdgeKeys.add(key);
+
+      const predInfo = rollupMap.get(fromId);
+      const succInfo = rollupMap.get(topic.id);
+      const predEnd = predInfo?.dueDate ?? (predInfo?.isMilestone ? predInfo?.startDate : undefined);
+      const succStart = succInfo?.startDate ?? (succInfo?.isMilestone ? succInfo?.dueDate : undefined);
+      const violated = Boolean(predEnd && succStart && succStart < predEnd);
+
+      edges.push({ fromId, toId: topic.id, violated });
+    }
+  }
+
+  const criticalTopicIds = new Set<string>();
+  const criticalEdgeKeys = new Set<string>();
+
+  if (edges.length === 0) {
+    return { edges, criticalTopicIds, criticalEdgeKeys };
+  }
+
+  // Build cycle-safe DAG adjacency lists so malformed cyclic data never loops infinitely.
+  const adj = new Map<string, string[]>();
+  const incoming = new Map<string, string[]>();
+  const inDegree = new Map<string, number>();
+  const nodes = new Set<string>();
+
+  const canReach = (startId: string, targetId: string): boolean => {
+    const seen = new Set<string>();
+    const stack = [startId];
+    while (stack.length > 0) {
+      const cur = stack.pop()!;
+      if (cur === targetId) return true;
+      if (seen.has(cur)) continue;
+      seen.add(cur);
+      const nexts = adj.get(cur);
+      if (nexts) {
+        for (const n of nexts) {
+          if (!seen.has(n)) stack.push(n);
+        }
+      }
+    }
+    return false;
+  };
+
+  for (const edge of edges) {
+    nodes.add(edge.fromId);
+    nodes.add(edge.toId);
+    if (!inDegree.has(edge.fromId)) inDegree.set(edge.fromId, 0);
+    if (!inDegree.has(edge.toId)) inDegree.set(edge.toId, 0);
+
+    // Skip back-edge that would introduce a cycle into the DP DAG
+    if (canReach(edge.toId, edge.fromId)) continue;
+
+    const outList = adj.get(edge.fromId) || [];
+    outList.push(edge.toId);
+    adj.set(edge.fromId, outList);
+
+    const inList = incoming.get(edge.toId) || [];
+    inList.push(edge.fromId);
+    incoming.set(edge.toId, inList);
+
+    inDegree.set(edge.toId, (inDegree.get(edge.toId) || 0) + 1);
+  }
+
+  // Kahn's topological sort
+  const queue: string[] = [];
+  for (const id of nodes) {
+    if ((inDegree.get(id) || 0) === 0) {
+      queue.push(id);
+    }
+  }
+
+  const topoOrder: string[] = [];
+  while (queue.length > 0) {
+    const u = queue.shift()!;
+    topoOrder.push(u);
+    for (const v of adj.get(u) || []) {
+      const nextDeg = (inDegree.get(v) || 0) - 1;
+      inDegree.set(v, nextDeg);
+      if (nextDeg === 0) queue.push(v);
+    }
+  }
+
+  // Longest-duration DP on the DAG
+  const dp = new Map<string, number>();
+  const bestPreds = new Map<string, string[]>();
+
+  for (const u of topoOrder) {
+    const dur = getTaskDurationDays(rollupMap.get(u));
+    const preds = incoming.get(u) || [];
+    let bestPrev = 0;
+    const chosen: string[] = [];
+
+    for (const p of preds) {
+      const pScore = dp.get(p) ?? 0;
+      if (pScore > bestPrev) {
+        bestPrev = pScore;
+        chosen.length = 0;
+        chosen.push(p);
+      } else if (pScore === bestPrev && bestPrev > 0) {
+        chosen.push(p);
+      }
+    }
+
+    dp.set(u, dur + bestPrev);
+    if (chosen.length > 0) {
+      bestPreds.set(u, chosen);
+    }
+  }
+
+  let maxDuration = 0;
+  for (const score of dp.values()) {
+    if (score > maxDuration) maxDuration = score;
+  }
+
+  if (maxDuration > 0) {
+    const backtrackStack: string[] = [];
+    for (const [id, score] of dp.entries()) {
+      if (score === maxDuration) {
+        backtrackStack.push(id);
+      }
+    }
+
+    const visitedCrit = new Set<string>();
+    while (backtrackStack.length > 0) {
+      const cur = backtrackStack.pop()!;
+      criticalTopicIds.add(cur);
+      if (visitedCrit.has(cur)) continue;
+      visitedCrit.add(cur);
+
+      const preds = bestPreds.get(cur) || [];
+      for (const p of preds) {
+        criticalEdgeKeys.add(dependencyEdgeKey(p, cur));
+        criticalTopicIds.add(p);
+        if (!visitedCrit.has(p)) {
+          backtrackStack.push(p);
+        }
+      }
+    }
+  }
+
+  return { edges, criticalTopicIds, criticalEdgeKeys };
 }

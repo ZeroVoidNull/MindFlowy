@@ -1933,5 +1933,28 @@ export const en: Record<TranslationKey, string> = {
   'ai.reorgUnderParent': 'Under "{title}"',
   'ai.reorgNoTask': 'No task',
   'ai.reorgNoLabels': 'No labels',
-  'ai.reorgReasonLabel': 'AI Rationale'
+  'ai.reorgReasonLabel': 'AI Rationale',
+
+  // Gantt Dependencies, Milestones, ICS & Kanban Grouping
+  'gantt.criticalPath': 'Critical Path',
+  'gantt.criticalPathCount': 'Critical Path ({count})',
+  'gantt.exportIcs': 'Export .ics',
+  'gantt.milestoneBadge': 'Milestone',
+  'gantt.dependencyViolated': 'Dependency conflict: starts before predecessor finishes',
+  'toasts.icsExported': 'Exported iCalendar: {name}',
+  'toasts.icsNoTasks': 'No scheduled tasks with dates to export',
+  'task.milestoneToggle': 'Mark as Milestone (single-day diamond)',
+  'task.dependenciesSection': 'Predecessor Dependencies',
+  'task.addDependencyPlaceholder': 'Add predecessor task...',
+  'task.dependenciesEmpty': 'No eligible predecessor tasks (self & cycles excluded)',
+  'task.removeDependency': 'Remove dependency',
+  'task.dependencyConflictBadge': 'Conflict',
+  'kanban.groupAssignee': 'By Assignee',
+  'kanban.groupLabel': 'By Label',
+  'kanban.unassigned': 'Unassigned',
+  'kanban.untagged': 'Untagged',
+  'kanban.priorityUnset': 'No Priority',
+  'exporters.ics.name': 'iCalendar (.ics)',
+  'exporters.ics.badge': 'RFC 5545',
+  'exporters.ics.desc': 'Standard RFC 5545 calendar file for scheduled tasks and milestones, compatible with Apple Calendar, Google Calendar, and Outlook.'
 };
