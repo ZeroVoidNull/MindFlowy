@@ -1,7 +1,13 @@
 import React from 'react';
 import { Moon, Palette, Plus, SlidersHorizontal } from 'lucide-react';
 import { getLocalizedStructureName, getLocalizedThemeMeta, useI18n } from '../../core/i18n';
-import type { LayoutDensity, LineStyle, NumberingFormat, StructureType } from '../../core/model/types';
+import type {
+  LayoutDensity,
+  LineStyle,
+  NodeShape,
+  NumberingFormat,
+  StructureType
+} from '../../core/model/types';
 import { getAllThemes } from '../../core/themes/presets';
 import { useUIStore } from '../../store/useUIStore';
 import { getActiveSheetFromWorkbook, useWorkbookStore } from '../../store/useWorkbookStore';
@@ -117,6 +123,29 @@ export const MapTab: React.FC = () => {
               checked={Boolean(sheet.sketchMode)}
               onChange={(next) => setSheetConfig({ sketchMode: next })}
               ariaLabel={t('mapTab.sketchMode')}
+            />
+          </div>
+          <div className="flex items-center justify-between gap-2 pt-2.5 border-t" style={{ borderColor: 'var(--wb-border)' }}>
+            <span className="font-medium shrink-0">{t('mapTab.defaultNodeShape')}</span>
+            <SelectControl
+              value={sheet.nodeShape || 'inherit'}
+              onChange={(val) =>
+                setSheetConfig({ nodeShape: val === 'inherit' ? undefined : (val as NodeShape) })
+              }
+              className="h-7 px-2 text-[12px] max-w-[144px]"
+              ariaLabel={t('mapTab.defaultNodeShape')}
+              align="right"
+              menuMinWidth={148}
+              options={[
+                { value: 'inherit', label: t('mapTab.lineStyleFollowTheme') },
+                { value: 'rounded-rect', label: t('styleTab.shapeRounded') },
+                { value: 'capsule', label: t('styleTab.shapeCapsule') },
+                { value: 'rect', label: t('styleTab.shapeRect') },
+                { value: 'ellipse', label: t('styleTab.shapeEllipse') },
+                { value: 'diamond', label: t('styleTab.shapeDiamond') },
+                { value: 'underline', label: t('styleTab.shapeUnderline') },
+                { value: 'none', label: t('styleTab.shapeNone') }
+              ]}
             />
           </div>
           <div className="flex items-center justify-between gap-2 pt-2.5 border-t" style={{ borderColor: 'var(--wb-border)' }}>

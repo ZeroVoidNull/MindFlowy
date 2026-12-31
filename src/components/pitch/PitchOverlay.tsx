@@ -143,7 +143,7 @@ function renderStrokeElement(stroke: PitchStroke): React.ReactNode {
 }
 
 export const PitchOverlay: React.FC = () => {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const pitchModeOpen = useUIStore((s) => s.pitchModeOpen);
   const pitchSlideIndex = useUIStore((s) => s.pitchSlideIndex);
   const pitchDisplayMode = useUIStore((s) => s.pitchDisplayMode);
@@ -1019,7 +1019,7 @@ export const PitchOverlay: React.FC = () => {
                             <div className="min-w-0 flex-1 space-y-1">
                               <div className="text-[17px] font-semibold leading-snug flex items-center flex-wrap gap-1.5">
                                 {(item.markers || []).map((mId) => {
-                                  const info = getMarkerRenderInfo(mId, customMarkerMap, 18);
+                                  const info = getMarkerRenderInfo(mId, customMarkerMap, 18, locale);
                                   if (!info) return null;
                                   return (
                                     <span

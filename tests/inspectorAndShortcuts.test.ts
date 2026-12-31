@@ -1,13 +1,14 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { applyCollabOps, createCollabDocState, diffWorkbookToCollabOps } from '../src/core/collab/crdtEngine';
 import { LOCALE_DICTIONARIES, type LocaleId, type TranslationKey } from '../src/core/i18n';
 import { exportToFreeMindMM, importFromFreeMindMM } from '../src/core/io/freemindIO';
 import { exportToXMind } from '../src/core/io/xmindExporter';
 import { importFromXMind } from '../src/core/io/xmindImporter';
 import { computeSheetLayout } from '../src/core/layout/engine';
 import { createEmptyWorkbook } from '../src/core/model/factory';
-import type { LineStyle, StructureType } from '../src/core/model/types';
+import type { LineStyle, NodeShape, StructureType } from '../src/core/model/types';
 import {
   formatShortcutLabel,
   parseShortcutTokens,
@@ -17,6 +18,16 @@ import { useUIStore } from '../src/store/useUIStore';
 import { getActiveSheetFromWorkbook, useWorkbookStore } from '../src/store/useWorkbookStore';
 
 const ROOT_DIR = path.resolve(__dirname, '..');
+
+const ALL_NODE_SHAPES: NodeShape[] = [
+  'rounded-rect',
+  'capsule',
+  'rect',
+  'ellipse',
+  'diamond',
+  'underline',
+  'none'
+];
 
 const ALL_LINE_STYLES: LineStyle[] = [
   'bezier',
@@ -123,6 +134,116 @@ describe('1. Global-default branch line style & single-node overrides', () => {
     const xmindBytes = await exportToXMind(currentWb);
     const importedXMind = await importFromXMind(xmindBytes);
     expect(importedXMind.sheets[0].lineStyle).toBe('chamfer');
+  });
+});
+
+describe('1b. Global-default node shape & single-node overrides', () => {
+  beforeEach(() => {
+    const wb = createEmptyWorkbook('Root Topic');
+    useWorkbookStore.getState().loadWorkbook(wb, 'Node Shape Regression');
+  });
+
+  it('applies global sheet.nodeShape across root, branches, subtopics, and keeps underline/none text readable', () => {
+    const store = useWorkbookStore.getState();
+    const sheet0 = getActiveSheetFromWorkbook(store.workbook);
+    const childA = sheet0.rootTopic.children.attached[0].id;
+    store.addChildTopic(childA, false);
+    store.addFloatingTopic({ x: 180, y: -120 }, false);
+
+    for (const shape of ALL_NODE_SHAPES) {
+      store.setSheetConfig({ nodeShape: shape });
+      const sheet = getActiveSheetFromWorkbook(useWorkbookStore.getState().workbook);
+      const layout = computeSheetLayout(sheet);
+      expect(layout.nodes.length).toBeGreaterThanOrEqual(5);
+      for (const n of layout.nodes) {
+        expect(n.style.shape, `node ${n.id} under global shape ${shape}`).toBe(shape);
+      }
+      if (shape === 'underline' || shape === 'none') {
+        // Light canvas root text must remain dark and readable instead of white-on-white
+        const rootNode = layout.nodeMap[sheet.rootTopic.id];
+        expect(rootNode.style.textColor).not.toBe('#ffffff');
+      }
+    }
+  });
+
+  it('honors single-node shape overrides, clears all overrides cleanly with undo/redo, and preserves unrelated styles', () => {
+    const store = useWorkbookStore.getState();
+    const sheet0 = getActiveSheetFromWorkbook(store.workbook);
+    const rootId = sheet0.rootTopic.id;
+    const childA = sheet0.rootTopic.children.attached[0].id;
+    const childB = sheet0.rootTopic.children.attached[1].id;
+
+    store.setSheetConfig({ nodeShape: 'capsule' });
+    store.setTopicStyle([rootId], { shape: 'diamond' });
+    store.setTopicStyle([childA], { fill: '#2563eb', shape: 'ellipse', lineStyle: 'dashed' });
+    store.setTopicStyle([childB], { shape: 'rect' });
+
+    const beforeClear = computeSheetLayout(
+      getActiveSheetFromWorkbook(useWorkbookStore.getState().workbook)
+    );
+    expect(beforeClear.nodeMap[rootId].style.shape).toBe('diamond');
+    expect(beforeClear.nodeMap[childA].style.shape).toBe('ellipse');
+    expect(beforeClear.nodeMap[childB].style.shape).toBe('rect');
+
+    const cleared = useWorkbookStore.getState().clearAllNodeShapes();
+    expect(cleared).toBe(3);
+
+    const afterClearSheet = getActiveSheetFromWorkbook(useWorkbookStore.getState().workbook);
+    expect(afterClearSheet.nodeShape).toBe('capsule');
+    expect(afterClearSheet.rootTopic.style).toBeUndefined();
+    expect(afterClearSheet.rootTopic.children.attached[0].style?.shape).toBeUndefined();
+    expect(afterClearSheet.rootTopic.children.attached[0].style?.fill).toBe('#2563eb');
+    expect(afterClearSheet.rootTopic.children.attached[0].style?.lineStyle).toBe('dashed');
+    expect(afterClearSheet.rootTopic.children.attached[1].style).toBeUndefined();
+
+    const afterClearLayout = computeSheetLayout(afterClearSheet);
+    for (const n of afterClearLayout.nodes) {
+      expect(n.style.shape).toBe('capsule');
+    }
+
+    // Undo restores single-node shape overrides
+    useWorkbookStore.getState().undo();
+    const afterUndo = getActiveSheetFromWorkbook(useWorkbookStore.getState().workbook);
+    expect(afterUndo.rootTopic.style?.shape).toBe('diamond');
+    expect(afterUndo.rootTopic.children.attached[0].style?.shape).toBe('ellipse');
+    expect(afterUndo.rootTopic.children.attached[1].style?.shape).toBe('rect');
+
+    // Redo reapplies unified global shape
+    useWorkbookStore.getState().redo();
+    const afterRedo = getActiveSheetFromWorkbook(useWorkbookStore.getState().workbook);
+    expect(afterRedo.rootTopic.style?.shape).toBeUndefined();
+    expect(afterRedo.rootTopic.children.attached[0].style?.shape).toBeUndefined();
+    expect(afterRedo.rootTopic.children.attached[1].style?.shape).toBeUndefined();
+  });
+
+  it('round-trips global sheet.nodeShape through .mm, .xmind, and CRDT collaboration ops', async () => {
+    const store = useWorkbookStore.getState();
+    const prevWb = structuredClone(store.workbook);
+    const sheet0 = getActiveSheetFromWorkbook(store.workbook);
+    const childA = sheet0.rootTopic.children.attached[0].id;
+
+    store.setSheetConfig({ nodeShape: 'capsule' });
+    store.setTopicStyle([childA], { shape: 'diamond' });
+
+    const currentWb = useWorkbookStore.getState().workbook;
+
+    // FreeMind (.mm) lossless hook round-trip
+    const mmXml = exportToFreeMindMM(currentWb, { includeHook: true });
+    const importedMm = importFromFreeMindMM(mmXml);
+    expect(importedMm.sheets[0].nodeShape).toBe('capsule');
+    expect(importedMm.sheets[0].rootTopic.children.attached[0].style?.shape).toBe('diamond');
+
+    // XMind (.xmind) round-trip
+    const xmindBytes = await exportToXMind(currentWb);
+    const importedXMind = await importFromXMind(xmindBytes);
+    expect(importedXMind.sheets[0].nodeShape).toBe('capsule');
+
+    // CRDT sync round-trip
+    const stateA = createCollabDocState(prevWb, 'peer-a');
+    const stateB = createCollabDocState(prevWb, 'peer-b');
+    const ops = diffWorkbookToCollabOps(prevWb, currentWb, 'peer-a', stateA);
+    applyCollabOps(stateB, ops);
+    expect(stateB.workbook.sheets[0].nodeShape).toBe('capsule');
   });
 });
 

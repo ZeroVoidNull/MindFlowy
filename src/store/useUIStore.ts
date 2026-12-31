@@ -36,6 +36,8 @@ import { broadcastWindowSync, type UIPrefsSyncPatch } from '../window/windowSync
 
 export type { CanvasLeftDragMode, CanvasMiddleDragMode, CanvasRightClickMode };
 
+export type SidebarTab = 'files' | 'git';
+
 export type ModalKind =
   | 'none'
   | 'home'
@@ -219,6 +221,7 @@ interface UIState {
   quickSwitcherInitialMode: QuickSwitcherInitialMode;
   workspaceSidebarOpen: boolean;
   workspaceSidebarWidth: number;
+  sidebarTab: SidebarTab;
   inspectorOpen: boolean;
   inspectorWidth: number;
   inspectorTab: string;
@@ -300,6 +303,9 @@ interface UIState {
   openCommandPalette: () => void;
   setWorkspaceSidebarOpen: (open: boolean) => void;
   toggleWorkspaceSidebar: () => void;
+  setSidebarTab: (tab: SidebarTab) => void;
+  openGitSidebar: () => void;
+  toggleGitSidebar: () => void;
   setPanelWidth: (panel: ResizablePanelId, width: number, viewportWidth?: number) => void;
   resetPanelWidth: (panel: ResizablePanelId) => void;
   setActiveResizingPanel: (panel: ResizablePanelId | null) => void;
@@ -436,6 +442,9 @@ function detectInitialPlatform(): {
 
 const initialPlatform = detectInitialPlatform();
 const initialWorkspaceSidebarOpen = readBoolPref('mf_workspace_sidebar', false);
+const rawSidebarTab = readStringPref('mf_sidebar_tab');
+const initialSidebarTab: SidebarTab =
+  rawSidebarTab === 'git' && initialPlatform.platformKind === 'electron' ? 'git' : 'files';
 const initialSplitOutlineWidth = (() => {
   const raw = readStringPref('mf_split_outline_width');
   const parsed = raw ? Number(raw) : NaN;
@@ -534,6 +543,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   quickSwitcherInitialMode: 'all',
   workspaceSidebarOpen: initialWorkspaceSidebarOpen,
   workspaceSidebarWidth: initialWorkspaceSidebarWidth,
+  sidebarTab: initialSidebarTab,
   inspectorOpen: true,
   inspectorWidth: initialInspectorWidth,
   inspectorTab: 'style',
@@ -682,6 +692,30 @@ export const useUIStore = create<UIState>((set, get) => ({
   toggleWorkspaceSidebar: () => {
     const next = !get().workspaceSidebarOpen;
     get().setWorkspaceSidebarOpen(next);
+  },
+  setSidebarTab: (tab) => {
+    const resolved: SidebarTab =
+      tab === 'git' && get().platformKind === 'electron' ? 'git' : 'files';
+    writePref('mf_sidebar_tab', resolved);
+    set({ sidebarTab: resolved });
+  },
+  openGitSidebar: () => {
+    if (get().platformKind !== 'electron') return;
+    writePref('mf_workspace_sidebar', 'true');
+    writePref('mf_sidebar_tab', 'git');
+    set({ workspaceSidebarOpen: true, sidebarTab: 'git' });
+  },
+  toggleGitSidebar: () => {
+    if (get().platformKind !== 'electron') return;
+    const { workspaceSidebarOpen, sidebarTab } = get();
+    if (workspaceSidebarOpen && sidebarTab === 'git') {
+      writePref('mf_workspace_sidebar', 'false');
+      set({ workspaceSidebarOpen: false });
+    } else {
+      writePref('mf_workspace_sidebar', 'true');
+      writePref('mf_sidebar_tab', 'git');
+      set({ workspaceSidebarOpen: true, sidebarTab: 'git' });
+    }
   },
   setPanelWidth: (panel, width, viewportWidth) => {
     const clamped = clampPanelWidth(panel, width, viewportWidth);
@@ -1297,7 +1331,12 @@ export const useUIStore = create<UIState>((set, get) => ({
       set({ toast: null });
     }, 2800);
   },
-  setPlatformInfo: (platformKind, osPlatform) => set({ platformKind, osPlatform }),
+  setPlatformInfo: (platformKind, osPlatform) =>
+    set((s) => ({
+      platformKind,
+      osPlatform,
+      sidebarTab: platformKind === 'electron' ? s.sidebarTab : 'files'
+    })),
   setIsMaximized: (isMaximized) => set({ isMaximized }),
   setIsFullScreen: (isFullScreen) => set({ isFullScreen })
 }));

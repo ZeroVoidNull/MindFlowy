@@ -21,6 +21,7 @@ import { DecryptModal } from './components/panels/DecryptModal';
 import { EquationModal } from './components/panels/EquationModal';
 import { ExportModal } from './components/panels/ExportModal';
 import { FilterBar } from './components/panels/FilterBar';
+import { GitDiffModal } from './components/panels/GitDiffModal';
 import { HomeDashboardModal } from './components/panels/HomeDashboardModal';
 import { ImageModal } from './components/panels/ImageModal';
 import { InspectorPanel } from './components/panels/InspectorPanel';
@@ -719,6 +720,13 @@ export const App: React.FC = () => {
                     case 'modal:open-in-main':
                       ui.openModal(action.modal);
                       break;
+                    case 'sidebar:open-git':
+                      ui.openGitSidebar();
+                      void api.focusMainWindow?.();
+                      if (action.closeSettings) {
+                        void api.closeModalWindow?.('settings');
+                      }
+                      break;
                     default:
                       break;
                   }
@@ -1166,6 +1174,7 @@ export const App: React.FC = () => {
         <SyncConflictModal />
         <TeamSpacesModal />
         <ServerFilesDrawer />
+        <GitDiffModal />
 
         {/* Compact Status Toast */}
         {toast && (

@@ -3,6 +3,7 @@ import { KeyRound, Lock } from 'lucide-react';
 import { useI18n } from '../../core/i18n';
 import { decryptMindFlowyEnvelope } from '../../core/io/cryptoIO';
 import { importFromFreeMindMM } from '../../core/io/freemindIO';
+import { isImeComposingKeyEvent } from '../../hooks/useKeyboardShortcuts';
 import { useUIStore } from '../../store/useUIStore';
 import { useWorkbookStore } from '../../store/useWorkbookStore';
 import { ModalFooter, ModalHeader, ModalShell } from '../common/ModalShell';
@@ -91,7 +92,12 @@ export const DecryptModal: React.FC = () => {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') void handleUnlock();
+              if (isImeComposingKeyEvent(e)) return;
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                e.stopPropagation();
+                void handleUnlock();
+              }
             }}
             placeholder={t('crypto.passwordPlaceholder')}
             className="wb-input w-full h-9 px-3 text-[13px]"

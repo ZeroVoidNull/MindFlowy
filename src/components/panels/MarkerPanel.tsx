@@ -1,11 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { Download, Plus, Search, Upload, X } from 'lucide-react';
 import {
+  getLocalizedMarkerBadgeLabel,
   getLocalizedMarkerGroupName,
   getLocalizedMarkerName,
   useI18n
 } from '../../core/i18n';
-import { BUILTIN_MARKER_GROUPS } from '../../core/markers/builtins';
+import { BUILTIN_MARKER_GROUPS, renderBuiltinMarkerSvg } from '../../core/markers/builtins';
 import { mergeMarkerGroups } from '../../core/markers/customMarkerStore';
 import { renderCustomMarkerSvg } from '../../core/markers/markerSvg';
 import { findTopicWithParent } from '../../core/model/treeUtils';
@@ -121,13 +122,22 @@ export const MarkerPanel: React.FC = () => {
       <div className="space-y-3">
         {filterTab !== 'builtin' &&
           customGroups.map((grp, idx) => {
-            const items = q ? grp.markers.filter((m) => m.name.toLowerCase().includes(q)) : grp.markers;
+            const items = q
+              ? grp.markers.filter(
+                  (m) =>
+                    m.name.toLowerCase().includes(q) ||
+                    getLocalizedMarkerName(m.id, m.name, locale).toLowerCase().includes(q) ||
+                    getLocalizedMarkerBadgeLabel(m.id, m.badge?.label || '', locale)
+                      .toLowerCase()
+                      .includes(q)
+                )
+              : grp.markers;
             if (items.length === 0) return null;
             return (
               <CollapsibleSection
                 key={grp.id}
                 sectionId={`marker.custom.${grp.id}`}
-                title={grp.name}
+                title={getLocalizedMarkerGroupName(grp.id, grp.name, locale)}
                 defaultCollapsed={idx >= 2}
                 forceExpanded={q.length > 0}
                 noDivider={idx === 0}
@@ -144,13 +154,13 @@ export const MarkerPanel: React.FC = () => {
                 <div className="flex flex-wrap gap-1.5">
                   {items.map((m) => {
                     const active = activeMarkers.has(m.id);
-                    const { svg } = renderCustomMarkerSvg(m, 22);
+                    const { svg } = renderCustomMarkerSvg(m, 22, locale);
                     return (
                       <button
                         key={m.id}
-                        title={m.name}
+                        title={getLocalizedMarkerName(m.id, m.name, locale)}
                         onClick={() => toggleMarker(targetId, m.id)}
-                        className="wb-btn w-9 h-9 rounded-ctl border flex items-center justify-center"
+                        className="wb-btn min-w-9 h-9 px-1.5 rounded-ctl border flex items-center justify-center"
                         style={{
                           borderColor: active ? 'var(--wb-accent)' : 'var(--wb-border)',
                           background: active ? 'var(--wb-accent-soft)' : 'transparent'
@@ -171,7 +181,8 @@ export const MarkerPanel: React.FC = () => {
               ? grp.items.filter(
                   (m) =>
                     m.name.toLowerCase().includes(q) ||
-                    getLocalizedMarkerName(m.id, m.name, locale).toLowerCase().includes(q)
+                    getLocalizedMarkerName(m.id, m.name, locale).toLowerCase().includes(q) ||
+                    getLocalizedMarkerBadgeLabel(m.id, m.name, locale).toLowerCase().includes(q)
                 )
               : grp.items;
             if (items.length === 0) return null;
@@ -198,18 +209,19 @@ export const MarkerPanel: React.FC = () => {
                 <div className="flex flex-wrap gap-1.5">
                   {items.map((m) => {
                     const active = activeMarkers.has(m.id);
+                    const { svg } = renderBuiltinMarkerSvg(m, locale, 18);
                     return (
                       <button
                         key={m.id}
                         title={getLocalizedMarkerName(m.id, m.name, locale)}
                         onClick={() => toggleMarker(targetId, m.id)}
-                        className="wb-btn w-9 h-9 rounded-ctl border flex items-center justify-center"
+                        className="wb-btn min-w-9 h-9 px-1.5 rounded-ctl border flex items-center justify-center"
                         style={{
                           borderColor: active ? 'var(--wb-accent)' : 'var(--wb-border)',
                           background: active ? 'var(--wb-accent-soft)' : 'transparent'
                         }}
                       >
-                        <span dangerouslySetInnerHTML={{ __html: m.svg }} />
+                        <span dangerouslySetInnerHTML={{ __html: svg }} />
                       </button>
                     );
                   })}

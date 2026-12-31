@@ -143,6 +143,7 @@ export async function parseXMindZenZip(zip: JSZip, filePath?: string): Promise<W
     string,
     {
       themeId?: string;
+      nodeShape?: NodeShape;
       lineStyle?: LineStyle;
       rainbowBranches?: boolean;
       taperedLines?: boolean;
@@ -159,6 +160,7 @@ export async function parseXMindZenZip(zip: JSZip, filePath?: string): Promise<W
             string,
             {
               themeId?: string;
+              nodeShape?: NodeShape;
               lineStyle?: LineStyle;
               rainbowBranches?: boolean;
               taperedLines?: boolean;
@@ -411,12 +413,24 @@ export async function parseXMindZenZip(zip: JSZip, filePath?: string): Promise<W
       extra.layoutDensity === 'relaxed'
         ? extra.layoutDensity
         : undefined;
+    const validShapes: ReadonlySet<string> = new Set<NodeShape>([
+      'rounded-rect',
+      'capsule',
+      'rect',
+      'ellipse',
+      'diamond',
+      'underline',
+      'none'
+    ]);
+    const parsedNodeShape: NodeShape | undefined =
+      extra.nodeShape && validShapes.has(extra.nodeShape) ? extra.nodeShape : undefined;
     return {
       id,
       title: String(rawSheet.title || `画布 ${idx + 1}`),
       rootTopic: parseTopic(rootRaw, true),
       relationships,
       themeId: extra.themeId || 'sky-minimal',
+      ...(parsedNodeShape ? { nodeShape: parsedNodeShape } : {}),
       ...(extra.lineStyle ? { lineStyle: extra.lineStyle } : {}),
       ...(parsedDensity ? { layoutDensity: parsedDensity } : {}),
       rainbowBranches: extra.rainbowBranches ?? true,

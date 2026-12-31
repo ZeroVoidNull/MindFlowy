@@ -15,6 +15,60 @@ import { getActiveSheetFromWorkbook, useWorkbookStore } from '../store/useWorkbo
 
 export type EffectiveOS = 'darwin' | 'win32' | 'linux';
 
+export interface EditableElementLike {
+  tagName?: string;
+  isContentEditable?: boolean;
+  closest?: (selector: string) => unknown;
+}
+
+export function isEditableElement(el: unknown): boolean {
+  if (!el || typeof el !== 'object') return false;
+  const candidate = el as EditableElementLike;
+  const tag = typeof candidate.tagName === 'string' ? candidate.tagName.toUpperCase() : '';
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+    return true;
+  }
+  if (candidate.isContentEditable) {
+    return true;
+  }
+  if (typeof candidate.closest === 'function') {
+    try {
+      if (candidate.closest('[contenteditable="true"], [contenteditable=""]')) {
+        return true;
+      }
+    } catch {
+      // ignore selector errors on non-standard nodes
+    }
+  }
+  return false;
+}
+
+export function isEditableKeyboardEvent(
+  e: Pick<Event, 'target'> | null | undefined,
+  activeElement?: unknown
+): boolean {
+  const active =
+    activeElement !== undefined
+      ? activeElement
+      : typeof document !== 'undefined'
+        ? document.activeElement
+        : null;
+  return isEditableElement(active) || isEditableElement(e?.target);
+}
+
+export function isImeComposingKeyEvent(e: {
+  isComposing?: boolean;
+  keyCode?: number;
+  nativeEvent?: { isComposing?: boolean; keyCode?: number };
+}): boolean {
+  return Boolean(
+    e.isComposing ||
+      e.keyCode === 229 ||
+      e.nativeEvent?.isComposing ||
+      e.nativeEvent?.keyCode === 229
+  );
+}
+
 export function resolveEffectiveOS(osPlatform: string): EffectiveOS {
   if (osPlatform === 'darwin' || osPlatform === 'win32' || osPlatform === 'linux') {
     return osPlatform;
@@ -229,28 +283,23 @@ export function parseShortcutTokens(key: string, osPlatform: string): ShortcutDi
   return tokens;
 }
 
-export function useGlobalKeyboardShortcuts(): void {
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.isComposing || e.keyCode === 229) return;
+export function handleGlobalKeyDown(e: KeyboardEvent): void {
+  if (e.defaultPrevented || isImeComposingKeyEvent(e)) return;
 
-      const ui = useUIStore.getState();
-      if (ui.activeModal === 'authModal') return;
-      if (ui.pitchModeOpen) return;
+  const ui = useUIStore.getState();
+  if (ui.activeModal === 'authModal') return;
+  if (ui.pitchModeOpen) return;
 
-      if (e.key === 'Escape') {
-        if (ui.activeModal !== 'none') {
-          e.preventDefault();
-          ui.closeModal();
-        }
-        return;
-      }
+  if (e.key === 'Escape') {
+    if (ui.activeModal !== 'none') {
+      e.preventDefault();
+      e.stopImmediatePropagation?.();
+      ui.closeModal();
+    }
+    return;
+  }
 
-      const active = document.activeElement;
-      const isInputFocused =
-        active instanceof HTMLInputElement ||
-        active instanceof HTMLTextAreaElement ||
-        (active instanceof HTMLElement && active.isContentEditable);
+  const isInputFocused = isEditableKeyboardEvent(e);
 
       const wb = useWorkbookStore.getState();
       const overrides = ui.customShortcuts;
@@ -433,140 +482,163 @@ export function useGlobalKeyboardShortcuts(): void {
         ui.toggleModal('home');
         return;
       }
-      if (matchesShortcutKey(e, 'e', 'KeyE') && !e.shiftKey) {
-        if (!wb.hasOpenDocument) return;
-        e.preventDefault();
-        ui.openModal('exportCenter');
-      }
-    };
+    if (matchesShortcutKey(e, 'e', 'KeyE') && !e.shiftKey) {
+      if (!wb.hasOpenDocument) return;
+      e.preventDefault();
+      ui.openModal('exportCenter');
+    }
+}
 
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+export function useGlobalKeyboardShortcuts(): void {
+  useEffect(() => {
+    window.addEventListener('keydown', handleGlobalKeyDown);
+    return () => window.removeEventListener('keydown', handleGlobalKeyDown);
   }, []);
 }
 
-export function useKeyboardShortcuts(
+export function handleCanvasKeyDown(
+  e: KeyboardEvent,
   getLayout: () => LayoutResult | null,
   onFitCanvas: () => void
 ): void {
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.isComposing || e.keyCode === 229) return;
+  if (e.defaultPrevented || isImeComposingKeyEvent(e)) return;
 
-      const ui = useUIStore.getState();
-      if (ui.activeModal !== 'none' || ui.pitchModeOpen) return;
-      const wb = useWorkbookStore.getState();
-      if (!wb.hasOpenDocument) return;
+  const ui = useUIStore.getState();
+  if (ui.activeModal !== 'none' || ui.pitchModeOpen) return;
+  const wb = useWorkbookStore.getState();
+  if (!wb.hasOpenDocument) return;
 
-      const active = document.activeElement;
-      const isInputFocused =
-        active instanceof HTMLInputElement ||
-        active instanceof HTMLTextAreaElement ||
-        (active instanceof HTMLElement && active.isContentEditable);
+  const isInputFocused = isEditableKeyboardEvent(e);
 
-      const isMod = isPrimaryModKey(e, ui.osPlatform);
+  const isMod = isPrimaryModKey(e, ui.osPlatform);
 
-      if (e.key === 'Escape') {
-        if (ui.notePopoverTopicId) {
-          ui.setNotePopoverTopicId(null);
-          return;
-        }
-        if (ui.linkPopoverTopicId) {
-          ui.setLinkPopoverTopicId(null);
-          return;
-        }
-        if (ui.commentPopoverTopicId) {
-          ui.setCommentPopoverTopicId(null);
-          return;
-        }
-        if (ui.editingRelationshipId) {
-          ui.setEditingRelationshipId(null);
-          return;
-        }
-        if (ui.editingBoundary) {
-          ui.setEditingBoundary(null);
-          return;
-        }
-        if (ui.searchOpen) {
-          ui.setSearchOpen(false);
-          return;
-        }
-        if (ui.filterOpen) {
-          ui.setFilterOpen(false);
-          return;
-        }
-        if (ui.relationDraftFromId) {
-          ui.setRelationDraftFromId(null);
-          return;
-        }
-        if (ui.contextMenu) {
-          ui.setContextMenu(null);
-          return;
-        }
-        if (wb.editingTopicId) {
-          wb.setEditingTopic(null);
-          return;
-        }
-        if (wb.selectedTopicIds.length > 0) {
-          wb.clearSelection();
-          return;
-        }
-        if (ui.drillRootTopicId) {
-          ui.setDrillRootTopicId(null);
-          return;
-        }
-        if (ui.zenMode) {
-          ui.setZenMode(false);
-        }
-        return;
-      }
-
-      // Canvas-level customizable viewport & search shortcuts
-      const overrides = ui.customShortcuts;
-      const os = ui.osPlatform;
-      const matchCanvasAction = (actionId: ShortcutActionId): boolean => {
-        const spec = getEffectiveShortcutSpec(actionId, overrides);
-        if (isInputFocused && !isSafeInTextInputShortcut(spec)) {
-          return false;
-        }
-        return matchesResolvedShortcut(e, actionId, overrides, os);
-      };
-
-      if (matchCanvasAction('search')) {
+  if (e.key === 'Escape') {
+    if (ui.notePopoverTopicId) {
+      e.preventDefault();
+      ui.setNotePopoverTopicId(null);
+      return;
+    }
+    if (ui.linkPopoverTopicId) {
+      e.preventDefault();
+      ui.setLinkPopoverTopicId(null);
+      return;
+    }
+    if (ui.commentPopoverTopicId) {
+      e.preventDefault();
+      ui.setCommentPopoverTopicId(null);
+      return;
+    }
+    if (ui.commentCenterOpen) {
+      if (!isInputFocused) {
         e.preventDefault();
-        ui.setSearchOpen(true);
-        return;
+        ui.setCommentCenterOpen(false);
       }
-      if (matchCanvasAction('zoomReset')) {
-        e.preventDefault();
-        ui.setViewport({ panX: 0, panY: 0, scale: 1 });
-        return;
-      }
-      if (matchCanvasAction('fitView')) {
-        e.preventDefault();
-        onFitCanvas();
-        return;
-      }
-      if (matchCanvasAction('zoomIn')) {
-        e.preventDefault();
-        ui.setViewport({ scale: ui.viewport.scale * 1.15 });
-        return;
-      }
-      if (matchCanvasAction('zoomOut')) {
-        e.preventDefault();
-        ui.setViewport({ scale: ui.viewport.scale / 1.15 });
-        return;
-      }
+      return;
+    }
+    if (ui.editingRelationshipId) {
+      e.preventDefault();
+      ui.setEditingRelationshipId(null);
+      return;
+    }
+    if (ui.editingBoundary) {
+      e.preventDefault();
+      ui.setEditingBoundary(null);
+      return;
+    }
+    if (ui.editingCalloutTopicId) {
+      e.preventDefault();
+      ui.setEditingCalloutTopicId(null);
+      return;
+    }
+    if (ui.searchOpen) {
+      e.preventDefault();
+      ui.setSearchOpen(false);
+      return;
+    }
+    if (ui.filterOpen) {
+      e.preventDefault();
+      ui.setFilterOpen(false);
+      return;
+    }
+    if (ui.relationDraftFromId) {
+      e.preventDefault();
+      ui.setRelationDraftFromId(null);
+      return;
+    }
+    if (ui.contextMenu) {
+      e.preventDefault();
+      ui.setContextMenu(null);
+      return;
+    }
+    if (wb.editingTopicId) {
+      e.preventDefault();
+      wb.setEditingTopic(null);
+      return;
+    }
+    if (wb.selectedTopicIds.length > 0) {
+      e.preventDefault();
+      wb.clearSelection();
+      return;
+    }
+    if (ui.drillRootTopicId) {
+      e.preventDefault();
+      ui.setDrillRootTopicId(null);
+      return;
+    }
+    if (ui.zenMode) {
+      e.preventDefault();
+      ui.setZenMode(false);
+    }
+    return;
+  }
 
-      if (
-        isInputFocused ||
-        wb.editingTopicId ||
-        ui.editingRelationshipId ||
-        ui.editingBoundary ||
-        ui.activeModal !== 'none'
-      ) {
-        return;
-      }
+  // Canvas-level customizable viewport & search shortcuts
+  const overrides = ui.customShortcuts;
+  const os = ui.osPlatform;
+  const matchCanvasAction = (actionId: ShortcutActionId): boolean => {
+    const spec = getEffectiveShortcutSpec(actionId, overrides);
+    if (isInputFocused && !isSafeInTextInputShortcut(spec)) {
+      return false;
+    }
+    return matchesResolvedShortcut(e, actionId, overrides, os);
+  };
+
+  if (matchCanvasAction('search')) {
+    e.preventDefault();
+    ui.setSearchOpen(true);
+    return;
+  }
+  if (matchCanvasAction('zoomReset')) {
+    e.preventDefault();
+    ui.setViewport({ panX: 0, panY: 0, scale: 1 });
+    return;
+  }
+  if (matchCanvasAction('fitView')) {
+    e.preventDefault();
+    onFitCanvas();
+    return;
+  }
+  if (matchCanvasAction('zoomIn')) {
+    e.preventDefault();
+    ui.setViewport({ scale: ui.viewport.scale * 1.15 });
+    return;
+  }
+  if (matchCanvasAction('zoomOut')) {
+    e.preventDefault();
+    ui.setViewport({ scale: ui.viewport.scale / 1.15 });
+    return;
+  }
+
+  if (
+    isInputFocused ||
+    wb.editingTopicId ||
+    ui.editingRelationshipId ||
+    ui.editingBoundary ||
+    ui.editingCalloutTopicId ||
+    ui.activeModal !== 'none'
+  ) {
+    return;
+  }
 
       const sheet = getActiveSheetFromWorkbook(wb.workbook);
       const selectedId = wb.selectedTopicIds[0] || sheet.rootTopic.id;
@@ -761,18 +833,32 @@ export function useKeyboardShortcuts(
       if (!isMod && !e.altKey && e.key.length === 1 && !/^\s$/.test(e.key)) {
         wb.setEditingTopic(selectedId);
       }
+}
+
+export function useKeyboardShortcuts(
+  getLayout: () => LayoutResult | null,
+  onFitCanvas: () => void
+): void {
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      handleCanvasKeyDown(e, getLayout, onFitCanvas);
     };
 
     const onPaste = (e: ClipboardEvent) => {
       const ui = useUIStore.getState();
       const wb = useWorkbookStore.getState();
-      const active = document.activeElement;
-      const isInputFocused =
-        active instanceof HTMLInputElement ||
-        active instanceof HTMLTextAreaElement ||
-        (active instanceof HTMLElement && active.isContentEditable);
+      const isInputFocused = isEditableKeyboardEvent(e);
 
-      if (isInputFocused || wb.editingTopicId || ui.activeModal !== 'none') return;
+      if (
+        isInputFocused ||
+        wb.editingTopicId ||
+        ui.editingRelationshipId ||
+        ui.editingBoundary ||
+        ui.editingCalloutTopicId ||
+        ui.activeModal !== 'none'
+      ) {
+        return;
+      }
 
       const files = e.clipboardData?.files;
       if (files && files.length > 0) {

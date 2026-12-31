@@ -66,7 +66,8 @@ export type MainWindowAction =
       markerName: string;
       closeMarkerStudio?: boolean;
     }
-  | { type: 'modal:open-in-main'; modal: ActiveModalKind };
+  | { type: 'modal:open-in-main'; modal: ActiveModalKind }
+  | { type: 'sidebar:open-git'; closeSettings?: boolean };
 
 export interface ModalWindowParams {
   section?: SettingsSectionId;

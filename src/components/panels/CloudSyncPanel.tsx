@@ -15,12 +15,15 @@ import {
   Upload
 } from 'lucide-react';
 import { useI18n } from '../../core/i18n';
+import { isImeComposingKeyEvent } from '../../hooks/useKeyboardShortcuts';
 import type { GitCommitEntry, GitSyncStatus } from '../../core/sync/gitSyncTypes';
 import type { WebDavConfig, WebDavTestResult } from '../../core/sync/webdavClient';
 import type { WebDavSyncResult } from '../../core/sync/webdavSyncEngine';
 import { getPlatformAdapter } from '../../platform';
 import { useUIStore } from '../../store/useUIStore';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
+import { dispatchMainWindowAction } from '../../window/windowSync';
+import { useModalWindowContext } from '../common/ModalWindowContext';
 
 const WEBDAV_CONFIG_KEY = 'mf_webdav_config_v1';
 const WEBDAV_LAST_SYNC_KEY = 'mf_webdav_last_sync_v1';
@@ -98,8 +101,11 @@ function writeStoredWebDavSummary(summary: StoredWebDavSummary): void {
 
 export const CloudSyncPanel: React.FC = () => {
   const { t, formatDate } = useI18n();
+  const { isStandaloneWindow } = useModalWindowContext();
   const platformKind = useUIStore((s) => s.platformKind);
   const showToast = useUIStore((s) => s.showToast);
+  const openGitSidebar = useUIStore((s) => s.openGitSidebar);
+  const closeAllModals = useUIStore((s) => s.closeAllModals);
   const refreshWorkspace = useWorkspaceStore((s) => s.refreshWorkspace);
 
   // WebDAV state
@@ -516,15 +522,32 @@ export const CloudSyncPanel: React.FC = () => {
             </p>
           </div>
           {platformKind === 'electron' && (
-            <button
-              type="button"
-              disabled={gitLoading || gitBusyAction !== null}
-              onClick={() => void loadGitState()}
-              className="wb-secondary-btn h-8 px-2.5 rounded-ctl text-[12px] font-medium flex items-center gap-1.5 shrink-0 disabled:opacity-50"
-            >
-              <RefreshCw size={13} className={gitLoading ? 'animate-spin' : ''} />
-              <span>{t('cloudSync.gitRefreshBtn')}</span>
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  if (isStandaloneWindow) {
+                    dispatchMainWindowAction({ type: 'sidebar:open-git', closeSettings: true });
+                  } else {
+                    closeAllModals();
+                    openGitSidebar();
+                  }
+                }}
+                className="wb-secondary-btn h-8 px-2.5 rounded-ctl text-[12px] font-medium flex items-center gap-1.5"
+              >
+                <GitBranch size={13} />
+                <span>{t('cloudSync.openGitSidebarBtn')}</span>
+              </button>
+              <button
+                type="button"
+                disabled={gitLoading || gitBusyAction !== null}
+                onClick={() => void loadGitState()}
+                className="wb-secondary-btn h-8 px-2.5 rounded-ctl text-[12px] font-medium flex items-center gap-1.5 shrink-0 disabled:opacity-50"
+              >
+                <RefreshCw size={13} className={gitLoading ? 'animate-spin' : ''} />
+                <span>{t('cloudSync.gitRefreshBtn')}</span>
+              </button>
+            </div>
           )}
         </div>
 
@@ -632,7 +655,10 @@ export const CloudSyncPanel: React.FC = () => {
                   value={commitMessage}
                   onChange={(e) => setCommitMessage(e.target.value)}
                   onKeyDown={(e) => {
+                    if (isImeComposingKeyEvent(e)) return;
                     if (e.key === 'Enter' && !gitBusyAction) {
+                      e.preventDefault();
+                      e.stopPropagation();
                       void handleGitCommitAndPush();
                     }
                   }}

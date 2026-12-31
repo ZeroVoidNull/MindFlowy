@@ -228,11 +228,19 @@ export function resolveTopicStyle(
     custom.stroke ??
     (depth === 1 && !opts.isDetached && !opts.isSummary ? branchColor : levelTheme.stroke);
 
+  const effectiveShape = custom.shape ?? sheet.nodeShape ?? levelTheme.shape;
+  const isCanvasDark = sheet.backgroundColor
+    ? isColorDark(sheet.backgroundColor)
+    : Boolean(theme.isDarkCanvas);
+
   let textColor = custom.textColor;
   if (!textColor) {
-    const effectiveShape = custom.shape ?? levelTheme.shape;
     if (effectiveShape === 'underline' || effectiveShape === 'none') {
-      textColor = theme.isDarkCanvas ? '#e2e8f0' : levelTheme.textColor;
+      if (isCanvasDark) {
+        textColor = isColorDark(levelTheme.textColor) ? '#e2e8f0' : levelTheme.textColor;
+      } else {
+        textColor = isColorDark(levelTheme.textColor) ? levelTheme.textColor : '#0f172a';
+      }
     } else if (custom.fill && custom.fill !== 'transparent') {
       textColor = isColorDark(custom.fill) ? '#ffffff' : '#0f172a';
     } else {
@@ -241,7 +249,7 @@ export function resolveTopicStyle(
   }
 
   return {
-    shape: custom.shape ?? levelTheme.shape,
+    shape: effectiveShape,
     fill,
     stroke,
     strokeWidth: custom.strokeWidth ?? levelTheme.strokeWidth,

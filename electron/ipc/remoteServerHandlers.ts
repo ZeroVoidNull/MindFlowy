@@ -1,4 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, safeStorage, shell } from 'electron';
+import { tMain } from '../i18n';
 import { randomBytes } from 'node:crypto';
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -358,7 +359,7 @@ function sanitizeTemplateFileName(rawName: string): string {
     .trim()
     .replace(/[/\\:*?"<>|\0]/g, '_')
     .replace(/^\.+/, '');
-  if (!clean) throw new Error('无效的模板名称');
+  if (!clean) throw new Error(tMain('remote.invalidTemplateName'));
   return clean.toLowerCase().endsWith('.mm') ? clean : `${clean}.mm`;
 }
 
@@ -441,7 +442,7 @@ export function registerRemoteServerHandlers(getWin: () => BrowserWindow | null)
   ipcMain.handle('remote:profile-set-active', async (_evt, serverId: string | null) => {
     const store = await readRemoteStore();
     if (serverId && !store.servers.some((s) => s.id === serverId)) {
-      throw new Error('目标服务器配置不存在');
+      throw new Error(tMain('remote.profileNotFound'));
     }
     store.activeServerId = serverId;
     await writeRemoteStore(store);
@@ -481,7 +482,7 @@ export function registerRemoteServerHandlers(getWin: () => BrowserWindow | null)
         }
         const json = (await res.json()) as { ok?: boolean; mode?: string };
         if (!json?.ok || json.mode !== 'self-hosted') {
-          return { ok: false, latencyMs, error: '目标地址不是有效的 MindFlowy 自部署服务端' };
+          return { ok: false, latencyMs, error: tMain('remote.invalidServerEndpoint') };
         }
         return { ok: true, latencyMs, health: json };
       } finally {
@@ -507,14 +508,14 @@ export function registerRemoteServerHandlers(getWin: () => BrowserWindow | null)
           const store = await readRemoteStore();
           const profile = store.servers.find((s) => s.id === payload.serverId);
           if (!profile) {
-            return { ok: false, status: 0, headers: {}, error: '未找到对应的自部署服务器配置' };
+            return { ok: false, status: 0, headers: {}, error: tMain('remote.profileNotFound') };
           }
           baseUrl = normalizeServerUrl(profile.url);
           if (!token) token = decryptToken(profile);
         } else if (payload.baseUrl) {
           baseUrl = normalizeServerUrl(payload.baseUrl);
         } else {
-          return { ok: false, status: 0, headers: {}, error: '缺少服务端地址或连接标识' };
+          return { ok: false, status: 0, headers: {}, error: tMain('remote.missingServerOrUrl') };
         }
 
         const relPath = payload.path.startsWith('/') ? payload.path : `/${payload.path}`;
@@ -625,7 +626,7 @@ export function registerRemoteServerHandlers(getWin: () => BrowserWindow | null)
     const win = BrowserWindow.fromWebContents(evt.sender) ?? getWin();
     const curDir = await resolveAssetDirectory(category);
     const opts: Electron.OpenDialogOptions = {
-      title: '选择本地资产存储目录',
+      title: tMain('dialog.chooseAssetDirTitle'),
       defaultPath: curDir,
       properties: ['openDirectory', 'createDirectory']
     };
@@ -862,7 +863,7 @@ export function registerRemoteServerHandlers(getWin: () => BrowserWindow | null)
       try {
         const creds = await getDecryptedServerCredentials(payload.serverId);
         if (!creds) {
-          sendEvent({ requestId, type: 'error', error: '未找到对应的自部署服务器配置' });
+          sendEvent({ requestId, type: 'error', error: tMain('remote.profileNotFound') });
           return;
         }
         const headers: Record<string, string> = {

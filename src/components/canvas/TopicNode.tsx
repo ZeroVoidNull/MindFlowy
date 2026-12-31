@@ -407,7 +407,7 @@ export const TopicNode: React.FC<Props> = React.memo(
 
         {/* Clickable Markers */}
         {markerIds.map((mId) => {
-          const info = getMarkerRenderInfo(mId, customMarkerMap, 18);
+          const info = getMarkerRenderInfo(mId, customMarkerMap, 18, locale);
           if (!info) return null;
           const xPos = markerCurX;
           markerCurX += info.width + 4;

@@ -18,6 +18,7 @@ import {
   type TopicSearchOptions,
   type TopicSearchScope
 } from '../../core/model/topicSearch';
+import { isImeComposingKeyEvent } from '../../hooks/useKeyboardShortcuts';
 import { useUIStore } from '../../store/useUIStore';
 import { useWorkbookStore } from '../../store/useWorkbookStore';
 
@@ -243,9 +244,13 @@ export const SearchReplaceBar: React.FC = () => {
           value={searchQuery}
           onChange={(e) => handleQueryChange(e.target.value)}
           onKeyDown={(e) => {
+            if (isImeComposingKeyEvent(e)) return;
             if (e.key === 'Enter') {
+              e.preventDefault();
+              e.stopPropagation();
               handleStep(e.shiftKey ? -1 : 1);
             } else if (e.key === 'Escape') {
+              e.preventDefault();
               e.stopPropagation();
               setSearchOpen(false);
             }
@@ -387,14 +392,17 @@ export const SearchReplaceBar: React.FC = () => {
             value={replaceText}
             onChange={(e) => setReplaceText(e.target.value)}
             onKeyDown={(e) => {
+              if (isImeComposingKeyEvent(e)) return;
               if (e.key === 'Enter') {
                 e.preventDefault();
+                e.stopPropagation();
                 if (e.metaKey || e.ctrlKey) {
                   handleReplaceAll();
                 } else {
                   handleReplaceSingle();
                 }
               } else if (e.key === 'Escape') {
+                e.preventDefault();
                 e.stopPropagation();
                 setSearchOpen(false);
               }
