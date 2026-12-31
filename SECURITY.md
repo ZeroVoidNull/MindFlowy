@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Only the latest release is supported with security updates.
+Only the latest release receives security updates.
 
 | Version | Supported |
 |---|---|
@@ -17,7 +17,7 @@ Report vulnerabilities privately using [GitHub Private Vulnerability Reporting](
 
 Include the following details:
 
-- Affected component (desktop app, self-hosted server, web UI, or plugin system) and version
+- Affected component (desktop app, self-hosted server, web UI, MCP server, or plugin system) and version
 - Steps to reproduce or a proof of concept
 - Expected security impact
 
@@ -35,16 +35,17 @@ A malicious plugin can read and modify documents and invoke any API exposed to t
 
 **Only install plugins from trusted sources.** Plugin sandboxing is not currently implemented.
 
-### Self-hosted server authentication is opt-in
+### Self-hosted server authentication and transport
 
-- If `MINDFLOWY_ACCESS_TOKEN` is **not** set, the server accepts all API requests without authentication.
-- The token is a single shared secret; user accounts and per-document permissions are not supported.
-- The server serves plain HTTP only. Deploy it behind a TLS-terminating reverse proxy (see [docs/self-hosting.md](docs/self-hosting.md)) before exposing it beyond localhost.
+- **Multi-user mode (`MINDFLOWY_AUTH_MODE=multi-user`, default)**: each user has an isolated data space, with optional team shared spaces (Owner / Admin / Editor / Viewer roles), invite codes, TOTP 2FA, OIDC/OAuth2 SSO, and an append-only audit log.
+- **Single-token mode (`MINDFLOWY_AUTH_MODE=token`, or when `MINDFLOWY_ACCESS_TOKEN` is set without `MINDFLOWY_AUTH_MODE`)**: uses one shared bearer secret for all `/api/*` requests, without per-user isolation.
+- **Account-free mode (`MINDFLOWY_AUTH_MODE=none`)**: accepts all API requests without authentication. Only use this mode on trusted personal LAN/NAS networks; never expose it to the public internet.
+- The server serves plain HTTP only. Always deploy it behind a TLS-terminating reverse proxy (see [docs/self-hosting.md](docs/self-hosting.md)) before exposing it beyond localhost.
 
 ### AI API keys
 
-- **Client-configured keys** are stored locally in `localStorage` on the user's device and sent directly to the configured AI endpoint.
-- **Server-managed keys** (`MINDFLOWY_AI_API_KEY`) are never sent to clients; the server proxies requests instead, meaning any client authorized to access the server can use the configured key.
+- **Client-configured keys** are stored locally on the user's device and sent directly to the configured AI endpoint.
+- **Server-managed keys** (`MINDFLOWY_AI_API_KEY`) are never sent to clients; the server proxies requests instead, meaning any authorized user (with AI permission enabled) can use the configured key.
 
 ### Encrypted documents (`.mfenc`)
 

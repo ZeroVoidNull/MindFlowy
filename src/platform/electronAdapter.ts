@@ -17,7 +17,11 @@ import type {
 import type { VersionSnapshot } from './adapter';
 import type { AppUpdateState } from '../core/meta/githubUpdater';
 import type {
+  GitBranchInfo,
+  GitCommitDetail,
   GitCommitEntry,
+  GitDiffResult,
+  GitStashEntry,
   GitSyncResult,
   GitSyncStatus
 } from '../core/sync/gitSyncTypes';
@@ -229,14 +233,44 @@ export interface ElectronWindowAPI {
   webdavSync?(config: WebDavConfig): Promise<WebDavSyncResult>;
   gitStatus?(): Promise<GitSyncStatus>;
   gitInit?(): Promise<GitSyncResult>;
+  gitFetch?(opts?: { remote?: string }): Promise<GitSyncResult>;
   gitPull?(opts?: { remote?: string; branch?: string }): Promise<GitSyncResult>;
+  gitPush?(opts?: {
+    remote?: string;
+    branch?: string;
+    setUpstream?: boolean;
+  }): Promise<GitSyncResult>;
   gitCommitAndPush?(opts: {
     message: string;
     push?: boolean;
     remote?: string;
     branch?: string;
+    files?: string[];
+    amend?: boolean;
   }): Promise<GitSyncResult>;
-  gitLog?(limit?: number): Promise<GitCommitEntry[]>;
+  gitDiscard?(files: string[]): Promise<GitSyncResult>;
+  gitDiff?(opts: {
+    filePath?: string;
+    commitHash?: string;
+    stashRef?: string;
+    staged?: boolean;
+  }): Promise<GitDiffResult>;
+  gitLog?(limit?: number, opts?: { search?: string; branch?: string }): Promise<GitCommitEntry[]>;
+  gitCommitDetail?(hash: string): Promise<GitCommitDetail | null>;
+  gitBranches?(): Promise<GitBranchInfo[]>;
+  gitCheckout?(opts: {
+    branch: string;
+    create?: boolean;
+    isRemote?: boolean;
+    startPoint?: string;
+  }): Promise<GitSyncResult>;
+  gitDeleteBranch?(opts: { branch: string; force?: boolean }): Promise<GitSyncResult>;
+  gitMergeBranch?(opts: { branch: string }): Promise<GitSyncResult>;
+  gitSetRemote?(opts: { name?: string; url: string }): Promise<GitSyncResult>;
+  gitStashList?(): Promise<GitStashEntry[]>;
+  gitStashCreate?(message?: string): Promise<GitSyncResult>;
+  gitStashApply?(stashRef: string, pop?: boolean): Promise<GitSyncResult>;
+  gitStashDrop?(stashRef: string): Promise<GitSyncResult>;
   openExternalUrl?(url: string): Promise<boolean>;
   onDeepLink?(cb: (url: string) => void): () => void;
 
@@ -501,6 +535,7 @@ export class ElectronPlatformAdapter implements PlatformAdapter {
         staged: [],
         modified: [],
         untracked: [],
+        changes: [],
         clean: true
       };
     }
@@ -514,6 +549,13 @@ export class ElectronPlatformAdapter implements PlatformAdapter {
     return this.api.gitInit();
   }
 
+  async gitFetch(opts?: { remote?: string }): Promise<GitSyncResult> {
+    if (!this.api.gitFetch) {
+      return { ok: false, message: '', error: 'Git bridge is unavailable' };
+    }
+    return this.api.gitFetch(opts);
+  }
+
   async gitPull(opts?: { remote?: string; branch?: string }): Promise<GitSyncResult> {
     if (!this.api.gitPull) {
       return { ok: false, message: '', error: 'Git bridge is unavailable' };
@@ -521,11 +563,24 @@ export class ElectronPlatformAdapter implements PlatformAdapter {
     return this.api.gitPull(opts);
   }
 
+  async gitPush(opts?: {
+    remote?: string;
+    branch?: string;
+    setUpstream?: boolean;
+  }): Promise<GitSyncResult> {
+    if (!this.api.gitPush) {
+      return { ok: false, message: '', error: 'Git bridge is unavailable' };
+    }
+    return this.api.gitPush(opts);
+  }
+
   async gitCommitAndPush(opts: {
     message: string;
     push?: boolean;
     remote?: string;
     branch?: string;
+    files?: string[];
+    amend?: boolean;
   }): Promise<GitSyncResult> {
     if (!this.api.gitCommitAndPush) {
       return { ok: false, message: '', error: 'Git bridge is unavailable' };
@@ -533,8 +588,107 @@ export class ElectronPlatformAdapter implements PlatformAdapter {
     return this.api.gitCommitAndPush(opts);
   }
 
-  async gitLog(limit?: number): Promise<GitCommitEntry[]> {
+  async gitDiscard(files: string[]): Promise<GitSyncResult> {
+    if (!this.api.gitDiscard) {
+      return { ok: false, message: '', error: 'Git bridge is unavailable' };
+    }
+    return this.api.gitDiscard(files);
+  }
+
+  async gitDiff(opts: {
+    filePath?: string;
+    commitHash?: string;
+    stashRef?: string;
+    staged?: boolean;
+  }): Promise<GitDiffResult> {
+    if (!this.api.gitDiff) {
+      return {
+        path: opts.filePath || '',
+        raw: '',
+        lines: [],
+        additions: 0,
+        deletions: 0,
+        isBinary: false,
+        truncated: false
+      };
+    }
+    return this.api.gitDiff(opts);
+  }
+
+  async gitLog(
+    limit?: number,
+    opts?: { search?: string; branch?: string }
+  ): Promise<GitCommitEntry[]> {
     if (!this.api.gitLog) return [];
-    return this.api.gitLog(limit);
+    return this.api.gitLog(limit, opts);
+  }
+
+  async gitCommitDetail(hash: string): Promise<GitCommitDetail | null> {
+    if (!this.api.gitCommitDetail) return null;
+    return this.api.gitCommitDetail(hash);
+  }
+
+  async gitBranches(): Promise<GitBranchInfo[]> {
+    if (!this.api.gitBranches) return [];
+    return this.api.gitBranches();
+  }
+
+  async gitCheckout(opts: {
+    branch: string;
+    create?: boolean;
+    isRemote?: boolean;
+    startPoint?: string;
+  }): Promise<GitSyncResult> {
+    if (!this.api.gitCheckout) {
+      return { ok: false, message: '', error: 'Git bridge is unavailable' };
+    }
+    return this.api.gitCheckout(opts);
+  }
+
+  async gitDeleteBranch(opts: { branch: string; force?: boolean }): Promise<GitSyncResult> {
+    if (!this.api.gitDeleteBranch) {
+      return { ok: false, message: '', error: 'Git bridge is unavailable' };
+    }
+    return this.api.gitDeleteBranch(opts);
+  }
+
+  async gitMergeBranch(opts: { branch: string }): Promise<GitSyncResult> {
+    if (!this.api.gitMergeBranch) {
+      return { ok: false, message: '', error: 'Git bridge is unavailable' };
+    }
+    return this.api.gitMergeBranch(opts);
+  }
+
+  async gitSetRemote(opts: { name?: string; url: string }): Promise<GitSyncResult> {
+    if (!this.api.gitSetRemote) {
+      return { ok: false, message: '', error: 'Git bridge is unavailable' };
+    }
+    return this.api.gitSetRemote(opts);
+  }
+
+  async gitStashList(): Promise<GitStashEntry[]> {
+    if (!this.api.gitStashList) return [];
+    return this.api.gitStashList();
+  }
+
+  async gitStashCreate(message?: string): Promise<GitSyncResult> {
+    if (!this.api.gitStashCreate) {
+      return { ok: false, message: '', error: 'Git bridge is unavailable' };
+    }
+    return this.api.gitStashCreate(message);
+  }
+
+  async gitStashApply(stashRef: string, pop?: boolean): Promise<GitSyncResult> {
+    if (!this.api.gitStashApply) {
+      return { ok: false, message: '', error: 'Git bridge is unavailable' };
+    }
+    return this.api.gitStashApply(stashRef, pop);
+  }
+
+  async gitStashDrop(stashRef: string): Promise<GitSyncResult> {
+    if (!this.api.gitStashDrop) {
+      return { ok: false, message: '', error: 'Git bridge is unavailable' };
+    }
+    return this.api.gitStashDrop(stashRef);
   }
 }

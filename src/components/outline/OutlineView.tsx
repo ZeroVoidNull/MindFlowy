@@ -27,6 +27,7 @@ import {
 } from '../../core/ui/panelLayout';
 import {
   formatShortcutLabel,
+  isImeComposingKeyEvent,
   isPrimaryModKey,
   matchesShortcutKey
 } from '../../hooks/useKeyboardShortcuts';
@@ -95,7 +96,7 @@ const OutlineRowInput: React.FC<OutlineRowInputProps> = ({
         }
       }}
       onKeyDown={(e) => {
-        if (isComposingRef.current || e.nativeEvent.isComposing) return;
+        if (isComposingRef.current || isImeComposingKeyEvent(e)) return;
         onKeyDownRow(e, topic, draft);
       }}
       placeholder={placeholder}
@@ -257,6 +258,7 @@ export const OutlineView: React.FC<OutlineViewProps> = ({
       for (let level = 1; level <= 5; level++) {
         if (matchesShortcutKey(e, String(level), `Digit${level}`)) {
           e.preventDefault();
+          e.stopPropagation();
           foldToLevel(level);
           showToast(t('toasts.foldedToLevel', { level }));
           return;
@@ -266,6 +268,7 @@ export const OutlineView: React.FC<OutlineViewProps> = ({
 
     if (isMod && e.key.toLowerCase() === 'z') {
       e.preventDefault();
+      e.stopPropagation();
       if (e.shiftKey) redo();
       else undo();
       return;
@@ -273,12 +276,14 @@ export const OutlineView: React.FC<OutlineViewProps> = ({
 
     if (isMod && e.key.toLowerCase() === 'y') {
       e.preventDefault();
+      e.stopPropagation();
       redo();
       return;
     }
 
     if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
       e.preventDefault();
+      e.stopPropagation();
       if (currentVal.trim() && currentVal.trim() !== topic.title) {
         updateTopicTitle(topic.id, currentVal.trim());
       }
@@ -289,18 +294,21 @@ export const OutlineView: React.FC<OutlineViewProps> = ({
 
     if (e.key === 'ArrowUp') {
       e.preventDefault();
+      e.stopPropagation();
       focusAdjacentRow(topic.id, -1);
       return;
     }
 
     if (e.key === 'ArrowDown') {
       e.preventDefault();
+      e.stopPropagation();
       focusAdjacentRow(topic.id, 1);
       return;
     }
 
     if (e.key === 'Enter') {
       e.preventDefault();
+      e.stopPropagation();
       const clean = currentVal.trim() || t('defaults.untitledTopic');
       if (clean !== topic.title) {
         updateTopicTitle(topic.id, clean);
@@ -316,6 +324,7 @@ export const OutlineView: React.FC<OutlineViewProps> = ({
 
     if (e.key === 'Tab') {
       e.preventDefault();
+      e.stopPropagation();
       const clean = currentVal.trim() || t('defaults.untitledTopic');
       if (clean !== topic.title) {
         updateTopicTitle(topic.id, clean);
@@ -338,6 +347,7 @@ export const OutlineView: React.FC<OutlineViewProps> = ({
 
     if (e.key === 'Backspace' && currentVal === '' && !isRoot) {
       e.preventDefault();
+      e.stopPropagation();
       const idx = visibleRowOrder.indexOf(topic.id);
       const prevId = idx > 0 ? visibleRowOrder[idx - 1] : sheet.rootTopic.id;
       selectTopic(topic.id);
@@ -508,7 +518,7 @@ export const OutlineView: React.FC<OutlineViewProps> = ({
 
           <div className="flex-1 flex items-center flex-nowrap gap-1.5 min-w-0">
             {(topic.markers || []).map((mId) => {
-              const info = getMarkerRenderInfo(mId, customMarkerMap, embedded ? 15 : 18);
+              const info = getMarkerRenderInfo(mId, customMarkerMap, embedded ? 15 : 18, locale);
               if (!info) return null;
               return (
                 <span

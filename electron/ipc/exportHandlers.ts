@@ -1,5 +1,6 @@
 import { BrowserWindow, dialog, ipcMain } from 'electron';
 import { writeFile } from 'node:fs/promises';
+import { tMain } from '../i18n';
 
 export function registerExportHandlers(getWin: () => BrowserWindow | null): void {
   ipcMain.handle(
@@ -13,9 +14,9 @@ export function registerExportHandlers(getWin: () => BrowserWindow | null): void
       if (!win) return null;
 
       const res = await dialog.showSaveDialog(win, {
-        title: '导出矢量 PDF',
+        title: tMain('dialog.exportPdfTitle'),
         defaultPath: defaultName.endsWith('.pdf') ? defaultName : `${defaultName}.pdf`,
-        filters: [{ name: 'PDF 文档 (.pdf)', extensions: ['pdf'] }]
+        filters: [{ name: tMain('dialog.filterPdf'), extensions: ['pdf'] }]
       });
       if (res.canceled || !res.filePath) return null;
 

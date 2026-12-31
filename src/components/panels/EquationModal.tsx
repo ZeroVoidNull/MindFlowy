@@ -7,7 +7,11 @@ import {
   validateLatex
 } from '../../core/math/latexRenderer';
 import { findTopicWithParent } from '../../core/model/treeUtils';
-import { formatShortcutLabel, isPrimaryModKey } from '../../hooks/useKeyboardShortcuts';
+import {
+  formatShortcutLabel,
+  isImeComposingKeyEvent,
+  isPrimaryModKey
+} from '../../hooks/useKeyboardShortcuts';
 import { useUIStore } from '../../store/useUIStore';
 import { getActiveSheetFromWorkbook, useWorkbookStore } from '../../store/useWorkbookStore';
 import { ModalFooter, ModalHeader, ModalShell } from '../common/ModalShell';
@@ -156,8 +160,10 @@ export const EquationModal: React.FC = () => {
             value={latex}
             onChange={(e) => setLatex(e.target.value)}
             onKeyDown={(e) => {
+              if (isImeComposingKeyEvent(e)) return;
               if (isPrimaryModKey(e, osPlatform) && e.key === 'Enter') {
                 e.preventDefault();
+                e.stopPropagation();
                 handleSave();
               }
             }}

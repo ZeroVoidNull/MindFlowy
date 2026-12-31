@@ -54,7 +54,7 @@ import {
   type WorkspaceSearchHit
 } from '../../core/model/workspaceSearch';
 import { getAllThemes } from '../../core/themes/presets';
-import { formatShortcutLabel } from '../../hooks/useKeyboardShortcuts';
+import { formatShortcutLabel, isImeComposingKeyEvent } from '../../hooks/useKeyboardShortcuts';
 import { usePluginStore } from '../../store/usePluginStore';
 import { useUIStore } from '../../store/useUIStore';
 import { useUpdateStore } from '../../store/useUpdateStore';
@@ -894,18 +894,23 @@ export const QuickSwitcherModal: React.FC = () => {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
+            if (isImeComposingKeyEvent(e)) return;
             if (e.key === 'ArrowDown') {
               e.preventDefault();
+              e.stopPropagation();
               setSelectedIndex((i) => (items.length > 0 ? (i + 1) % items.length : 0));
             } else if (e.key === 'ArrowUp') {
               e.preventDefault();
+              e.stopPropagation();
               setSelectedIndex((i) =>
                 items.length > 0 ? (i - 1 + items.length) % items.length : 0
               );
             } else if (e.key === 'Enter' && items[selectedIndex]) {
               e.preventDefault();
+              e.stopPropagation();
               items[selectedIndex].onSelect();
             } else if (e.key === 'Escape') {
+              e.preventDefault();
               e.stopPropagation();
               closeModal();
             }

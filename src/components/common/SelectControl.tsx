@@ -177,6 +177,7 @@ export const SelectControl: React.FC<SelectControlProps> = ({
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
     if (disabled) return;
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (e.key === 'Escape') {
       if (open) {
         e.preventDefault();
@@ -187,6 +188,7 @@ export const SelectControl: React.FC<SelectControlProps> = ({
     }
     if (e.key === 'ArrowDown') {
       e.preventDefault();
+      e.stopPropagation();
       if (!open) {
         setOpen(true);
       } else {
@@ -196,6 +198,7 @@ export const SelectControl: React.FC<SelectControlProps> = ({
     }
     if (e.key === 'ArrowUp') {
       e.preventDefault();
+      e.stopPropagation();
       if (!open) {
         setOpen(true);
       } else {
@@ -205,12 +208,14 @@ export const SelectControl: React.FC<SelectControlProps> = ({
     }
     if (e.key === 'Home' && open) {
       e.preventDefault();
+      e.stopPropagation();
       const first = options.findIndex((o) => !o.disabled);
       if (first >= 0) setHighlightedIdx(first);
       return;
     }
     if (e.key === 'End' && open) {
       e.preventDefault();
+      e.stopPropagation();
       for (let i = options.length - 1; i >= 0; i--) {
         if (!options[i].disabled) {
           setHighlightedIdx(i);
@@ -221,6 +226,7 @@ export const SelectControl: React.FC<SelectControlProps> = ({
     }
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
+      e.stopPropagation();
       if (!open) {
         setOpen(true);
       } else if (highlightedIdx >= 0) {
@@ -229,10 +235,12 @@ export const SelectControl: React.FC<SelectControlProps> = ({
       return;
     }
     if (e.key === 'Tab' && open) {
+      e.stopPropagation();
       setOpen(false);
       return;
     }
     if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.stopPropagation();
       const ta = typeaheadRef.current;
       if (ta.timer) clearTimeout(ta.timer);
       ta.buffer = (ta.buffer + e.key).toLowerCase();

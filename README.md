@@ -21,38 +21,33 @@ English · [简体中文](README.zh-CN.md)
 
 ## Features
 
-- **Document formats**: saves in FreeMind `.mm` by default; imports and exports `.xmind` (XMind Zen and XMind 8).
-- **Import**: `.mm`, `.xmind`, `.mmap` (MindManager), `.opml`, Markdown, and Mermaid mind maps.
-- **Export**: PNG, SVG, PDF, Markdown, PPTX, DOCX, HTML, CSV, TXT, and OPML, with additional formats supported via plugins.
+- **Document formats**: saves in FreeMind `.mm` by default (with a lossless extension hook); imports and exports `.xmind` (XMind Zen and XMind 8) and Obsidian JSON Canvas (`.canvas`).
+- **Import**: `.mm`, `.xmind`, `.canvas`, `.mmap` (MindManager), `.opml`, Markdown, and Mermaid mind maps.
+- **Export**: PNG, SVG, PDF, Markdown, PPTX, DOCX, HTML, CSV, TXT, OPML, JSON Canvas (`.canvas`), and iCalendar (`.ics`), with additional formats supported via plugins.
 - **Encrypted documents**: `.mfenc` files use AES-256-GCM with PBKDF2-SHA256 key derivation, performed locally via the Web Crypto API.
-- **Views**: mind map canvas, outline editor, Kanban, and Gantt.
-- **Pitch mode**: presents a mind map as full-screen slides (`F5`).
-- **Zen mode**: minimal-UI focus mode with a stopwatch and Pomodoro timer.
-- **Custom markers**: create, import, and export custom icon and marker packs.
+- **Views & layouts**: mind map canvas, split view (canvas + outline), outline editor, Kanban, and Gantt; includes 14 layout structures (mind map, logic chart, org chart, tree chart, tree table, brace map, fishbone, horizontal/vertical timelines, quadrant, and matrix).
+- **Pitch & Zen modes**: full-screen slide presentation (`F5`, with laser pointer, drawing annotations, and progressive reveal) and a distraction-free focus mode with a stopwatch and Pomodoro timer.
+- **Custom markers & themes**: create, import, and export custom icon and marker packs; built-in themes, dark mode, and a custom theme editor.
 - **Plugin system**: register toolbar actions, inspector tabs, context menu items, status bar items, commands, node badges, importers, exporters, themes, and marker groups. See [Plugin Development](docs/plugin-development.md).
-- **AI assistance** (optional): uses user-supplied API keys for OpenAI-compatible or Anthropic-compatible endpoints, including local models.
-- **Themes**: built-in themes and dark mode.
+- **AI assistance & MCP Server** (optional): uses user-supplied API keys for OpenAI-compatible or Anthropic-compatible endpoints (including local models), supporting document/image-to-map generation and map reorganization; also ships a native [MCP Server & CLI](docs/mcp-server.md) for AI coding assistants.
+- **Sync & collaboration**: local workspace, bidirectional WebDAV sync, and Git sync on desktop; multi-user isolated spaces, team shared spaces with role-based access, TOTP 2FA, OIDC/OAuth2 SSO, and real-time CRDT collaboration on the self-hosted server.
 - **Localization**: English, 简体中文, 繁體中文, 日本語.
 - **Deployment modes**:
-  - **Desktop**: Electron application for macOS, Windows, and Linux.
-  - **Self-hosted**: Node.js server and web UI packaged in a single Docker image, with optional access-token authentication, server-managed AI keys, and read-only share links.
+  - **Desktop**: Electron application for macOS, Windows, and Linux; runs fully offline when account features are left off.
+  - **Self-hosted**: Node.js server and web UI packaged in a single Docker image, with multi-user or token authentication, server-managed AI keys, and read-only share links.
   - **Static web**: browser-only mode using local storage.
-
-## Screenshots
-
-Screenshots will be added in a future update. <!-- TODO: add docs/images/*.png -->
 
 ## Download
 
 ### macOS One-Line Install (Recommended)
 
-Automatically detects Apple Silicon / Intel, verifies SHA-256, installs to `/Applications`, and clears macOS quarantine attributes so Gatekeeper opens the unsigned app smoothly:
+Detects Apple Silicon / Intel, verifies SHA-256, installs to `/Applications`, and clears macOS quarantine attributes so Gatekeeper opens the unsigned app cleanly:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/ZeroVoidNull/MindFlowy/main/install.sh | bash
 ```
 
-> Optional flags: pin a version (`bash -s -- --version v1.0.1`), choose a custom directory (`--dir ~/Applications`), or skip auto-launch (`--no-open`).
+> Optional flags: pin a version (`bash -s -- --version v2.0.0`), choose a custom directory (`--dir ~/Applications`), or skip auto-launch (`--no-open`).
 
 ### Manual Downloads
 
@@ -91,26 +86,26 @@ docker compose up -d
 # Open http://localhost:3000
 ```
 
-Data is stored in `./data` (mounted at `/data` in the container).
+Data is stored in `./data` (mounted at `/data` in the container). By default, the server starts in `multi-user` mode and prompts you to create the initial admin account on first visit.
 
 | Variable | Default | Description |
 |---|---|---|
 | `PORT` | `3000` | HTTP port |
 | `HOST` | `0.0.0.0` | Bind address |
-| `DATA_DIR` | `./data` (`/data` in Docker) | Directory for mind maps, markers, plugins, and shares |
+| `DATA_DIR` | `./data` (`/data` in Docker) | Directory for mind maps, accounts, markers, plugins, and shares |
 | `WEB_DIR` | `./dist-web` | Directory containing the built web UI |
-| `MINDFLOWY_ACCESS_TOKEN` | _(unset)_ | When set, every `/api/*` request requires `Authorization: Bearer <token>` |
-| `MINDFLOWY_AI_PROVIDER` | `openai` | Provider label for server-managed AI |
+| `MINDFLOWY_AUTH_MODE` | `multi-user` (or `token` if `MINDFLOWY_ACCESS_TOKEN` is set) | Authentication mode: `multi-user`, `token`, or `none` (trusted LAN only) |
+| `MINDFLOWY_ACCESS_TOKEN` | _(unset)_ | Legacy shared access token; when set without `MINDFLOWY_AUTH_MODE`, activates single-token mode requiring `Authorization: Bearer <token>` on `/api/*` |
+| `MINDFLOWY_AI_API_KEY` | _(unset)_ | When set, the server proxies AI requests without exposing the key to clients |
 | `MINDFLOWY_AI_PROTOCOL` | `openai` | `openai` or `anthropic` |
 | `MINDFLOWY_AI_BASE_URL` | Protocol default | API base URL (e.g. `https://api.openai.com/v1`) |
 | `MINDFLOWY_AI_MODEL` | _(unset)_ | Model identifier |
-| `MINDFLOWY_AI_API_KEY` | _(unset)_ | When set, the server proxies AI requests without exposing the key to clients |
+| `MINDFLOWY_AI_PROVIDER` | `openai` | Provider label shown in the UI |
 
 > [!CAUTION]
-> If `MINDFLOWY_ACCESS_TOKEN` is not set, **anyone with network access to the server can read and modify all documents**.
-> Set a strong token and deploy behind HTTPS before exposing the instance to the internet.
+> The server serves plain HTTP only. Put it behind an HTTPS reverse proxy before exposing it to the internet, and **do not** expose an instance running with `MINDFLOWY_AUTH_MODE=none`.
 
-See the [Self-hosting Guide](docs/self-hosting.md) for reverse proxy configuration, backups, and upgrades.
+See the [Self-hosting Guide](docs/self-hosting.md) for OIDC/SSO, reverse proxy configuration, backups, and upgrades.
 
 ## Development
 
@@ -126,6 +121,7 @@ pnpm typecheck    # TypeScript type checks
 pnpm test         # Vitest unit tests
 
 pnpm build:web && pnpm build:server && pnpm start:server   # Self-hosted server
+pnpm build:mcp                                             # MCP Server CLI
 pnpm build:mac | build:win | build:linux                   # Desktop packages
 ```
 
@@ -133,12 +129,13 @@ pnpm build:mac | build:win | build:linux                   # Desktop packages
 
 ```
 src/
-  core/        Framework-agnostic logic: model, layout, io (codecs), plugins, ai, i18n, themes, history
-  components/  React UI (canvas, outline, panels, views, pitch)
+  core/        Framework-agnostic logic: model, layout, io (codecs), plugins, ai, sync, collab, i18n, themes
+  components/  React UI (canvas, outline, Kanban, Gantt, panels, pitch)
   store/       Zustand stores
   platform/    Platform adapters: electron, self-hosted server, browser-local
 electron/      Electron main process, preload, and IPC handlers
-server/        Self-hosted Node.js HTTP server (storage, auth, AI proxy, shares)
+server/        Self-hosted Node.js HTTP/WebSocket server (storage, auth, SSO/2FA, collab, AI proxy, shares)
+mcp/           Native MCP Server & CLI
 tests/         Vitest test suites
 resources/     Application icons and build resources
 ```

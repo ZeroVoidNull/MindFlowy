@@ -185,7 +185,7 @@ export const NotePopover: React.FC = () => {
       <div
         onPointerDown={startDrag}
         onDoubleClick={handleHeaderDoubleClick}
-        title="拖动移动 · 双击还原默认位置和尺寸"
+        title={t('notePopover.dragHeaderHint')}
         className="mf-modal-drag-header flex items-center justify-between mb-1.5 select-none shrink-0"
       >
         <div className="flex items-center gap-2 min-w-0">

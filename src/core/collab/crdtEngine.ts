@@ -104,6 +104,7 @@ export const SHEET_CONFIG_FIELDS = [
   'title',
   'themeId',
   'themeOverrides',
+  'nodeShape',
   'lineStyle',
   'rainbowBranches',
   'taperedLines',
@@ -119,6 +120,7 @@ export type SheetConfigFields = Partial<{
   title: string;
   themeId: string;
   themeOverrides: Sheet['themeOverrides'] | null;
+  nodeShape: Sheet['nodeShape'] | null;
   lineStyle: Sheet['lineStyle'] | null;
   rainbowBranches: boolean | null;
   taperedLines: boolean | null;

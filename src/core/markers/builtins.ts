@@ -1,7 +1,17 @@
+import { getLocalizedMarkerBadgeLabel } from '../i18n/markerLocale';
+import type { LocaleId } from '../i18n/types';
 import type { BuiltinMarkerGroup, BuiltinMarkerItem } from '../model/types';
 
 function escapeXmlSimple(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function estimateBadgeUnits(text: string): number {
+  let units = 0;
+  for (const ch of text) {
+    units += /[\u0020-\u007E]/.test(ch) ? 0.62 : 1;
+  }
+  return units;
 }
 
 function circleTextSvg(bg: string, label: string, fs = 10): string {
@@ -58,8 +68,38 @@ function arrowSvg(angle: number | 'refresh'): string {
   return `<svg viewBox="0 0 18 18" width="18" height="18"><circle cx="9" cy="9" r="8" fill="#3b82f6"/><g transform="rotate(${angle} 9 9)"><path d="M9 13V5M5.8 8.2L9 5l3.2 3.2" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></g></svg>`;
 }
 
-function pillBadgeSvg(bg: string, text: string, width = 22): string {
-  return `<svg viewBox="0 0 ${width} 18" width="${width}" height="18"><rect x="0.5" y="1" width="${width - 1}" height="16" rx="4.5" fill="${bg}"/><text x="${width / 2}" y="12.2" text-anchor="middle" fill="#fff" font-size="8.5" font-weight="700" font-family="-apple-system, sans-serif">${escapeXmlSimple(text)}</text></svg>`;
+function pillBadgeSvg(bg: string, text: string, width = 22, height = 18): string {
+  const scale = height / 18;
+  const fs = (8.5 * scale).toFixed(2);
+  const ty = (height * 0.678).toFixed(2);
+  const rx = (4.5 * scale).toFixed(2);
+  return `<svg viewBox="0 0 ${width} ${height}" width="${width}" height="${height}"><rect x="0.5" y="1" width="${width - 1}" height="${height - 2}" rx="${rx}" fill="${bg}"/><text x="${width / 2}" y="${ty}" text-anchor="middle" fill="#fff" font-size="${fs}" font-weight="700" font-family="-apple-system, BlinkMacSystemFont, PingFang SC, sans-serif">${escapeXmlSimple(text)}</text></svg>`;
+}
+
+export function renderBuiltinMarkerSvg(
+  item: BuiltinMarkerItem,
+  locale?: LocaleId,
+  height = 18
+): { svg: string; width: number } {
+  if (item.groupId === 'calendar') {
+    const label = getLocalizedMarkerBadgeLabel(item.id, item.name, locale);
+    const bg = item.id.startsWith('month-') ? '#4f46e5' : '#0ea5e9';
+    const scale = height / 18;
+    const minBaseW = item.id.startsWith('month-') ? 24 : 22;
+    const units = estimateBadgeUnits(label);
+    const width = Math.max(
+      Math.round(minBaseW * scale),
+      Math.ceil((units * 8.6 + 7) * scale)
+    );
+    return {
+      width,
+      svg: pillBadgeSvg(bg, label, width, height)
+    };
+  }
+  return {
+    svg: item.svg,
+    width: item.width ?? height
+  };
 }
 
 const PRIORITY_COLORS = ['#ef4444', '#f97316', '#eab308', '#3b82f6', '#8b5cf6', '#06b6d4', '#10b981', '#ec4899', '#64748b'];

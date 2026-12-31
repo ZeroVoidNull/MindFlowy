@@ -19,6 +19,7 @@ import {
   filterWorkbookComments,
   type WorkbookCommentEntry
 } from '../../core/model/comments';
+import { isEditableKeyboardEvent } from '../../hooks/useKeyboardShortcuts';
 import { useRemoteServerStore } from '../../store/useRemoteServerStore';
 import { useUIStore } from '../../store/useUIStore';
 import { useWorkbookStore } from '../../store/useWorkbookStore';
@@ -61,14 +62,13 @@ export const CommentCenterDrawer: React.FC = () => {
   useEffect(() => {
     if (!commentCenterOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
       if (e.key === 'Escape') {
-        const active = document.activeElement;
-        if (
-          active instanceof HTMLInputElement ||
-          active instanceof HTMLTextAreaElement
-        ) {
+        if (isEditableKeyboardEvent(e)) {
           return;
         }
+        e.preventDefault();
+        e.stopImmediatePropagation?.();
         setCommentCenterOpen(false);
       }
     };

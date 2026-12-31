@@ -1,5 +1,9 @@
 import type {
+  GitBranchInfo,
+  GitCommitDetail,
   GitCommitEntry,
+  GitDiffResult,
+  GitStashEntry,
   GitSyncResult,
   GitSyncStatus
 } from '../core/sync/gitSyncTypes';
@@ -141,14 +145,44 @@ export interface PlatformAdapter {
   syncWebDav?(config: WebDavConfig): Promise<WebDavSyncResult>;
   gitStatus?(): Promise<GitSyncStatus>;
   gitInit?(): Promise<GitSyncResult>;
+  gitFetch?(opts?: { remote?: string }): Promise<GitSyncResult>;
   gitPull?(opts?: { remote?: string; branch?: string }): Promise<GitSyncResult>;
+  gitPush?(opts?: {
+    remote?: string;
+    branch?: string;
+    setUpstream?: boolean;
+  }): Promise<GitSyncResult>;
   gitCommitAndPush?(opts: {
     message: string;
     push?: boolean;
     remote?: string;
     branch?: string;
+    files?: string[];
+    amend?: boolean;
   }): Promise<GitSyncResult>;
-  gitLog?(limit?: number): Promise<GitCommitEntry[]>;
+  gitDiscard?(files: string[]): Promise<GitSyncResult>;
+  gitDiff?(opts: {
+    filePath?: string;
+    commitHash?: string;
+    stashRef?: string;
+    staged?: boolean;
+  }): Promise<GitDiffResult>;
+  gitLog?(limit?: number, opts?: { search?: string; branch?: string }): Promise<GitCommitEntry[]>;
+  gitCommitDetail?(hash: string): Promise<GitCommitDetail | null>;
+  gitBranches?(): Promise<GitBranchInfo[]>;
+  gitCheckout?(opts: {
+    branch: string;
+    create?: boolean;
+    isRemote?: boolean;
+    startPoint?: string;
+  }): Promise<GitSyncResult>;
+  gitDeleteBranch?(opts: { branch: string; force?: boolean }): Promise<GitSyncResult>;
+  gitMergeBranch?(opts: { branch: string }): Promise<GitSyncResult>;
+  gitSetRemote?(opts: { name?: string; url: string }): Promise<GitSyncResult>;
+  gitStashList?(): Promise<GitStashEntry[]>;
+  gitStashCreate?(message?: string): Promise<GitSyncResult>;
+  gitStashApply?(stashRef: string, pop?: boolean): Promise<GitSyncResult>;
+  gitStashDrop?(stashRef: string): Promise<GitSyncResult>;
 
   // Multi-user Self-Hosted Auth Metadata
   getAuthMode?(): 'multi-user' | 'token' | 'none';

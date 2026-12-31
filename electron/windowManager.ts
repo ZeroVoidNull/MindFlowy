@@ -39,10 +39,10 @@ const MODAL_WINDOW_SPECS: Record<ElectronModalKind, ModalWindowSpec> = {
     minWidth: 760,
     minHeight: 560,
     titles: {
-      'zh-CN': '工作区主页 — MindFlowy',
-      en: 'Workspace Home — MindFlowy',
-      'zh-TW': '工作區首頁 — MindFlowy',
-      ja: 'ワークスペースホーム — MindFlowy'
+      'zh-CN': '文档库 — MindFlowy',
+      en: 'Document Library — MindFlowy',
+      'zh-TW': '文件庫 — MindFlowy',
+      ja: 'ライブラリ — MindFlowy'
     }
   },
   licenses: {
@@ -63,10 +63,10 @@ const MODAL_WINDOW_SPECS: Record<ElectronModalKind, ModalWindowSpec> = {
     minWidth: 680,
     minHeight: 520,
     titles: {
-      'zh-CN': '自定义标记工作室 — MindFlowy',
-      en: 'Custom Marker Studio — MindFlowy',
-      'zh-TW': '自訂標記工作室 — MindFlowy',
-      ja: 'カスタムマーカースタジオ — MindFlowy'
+      'zh-CN': '自定义标记 — MindFlowy',
+      en: 'Custom Markers — MindFlowy',
+      'zh-TW': '自訂標記 — MindFlowy',
+      ja: 'カスタムマーカー — MindFlowy'
     }
   },
   pluginManager: {
@@ -75,9 +75,9 @@ const MODAL_WINDOW_SPECS: Record<ElectronModalKind, ModalWindowSpec> = {
     minWidth: 560,
     minHeight: 460,
     titles: {
-      'zh-CN': '插件管理中心 — MindFlowy',
+      'zh-CN': '插件管理 — MindFlowy',
       en: 'Plugin Manager — MindFlowy',
-      'zh-TW': '外掛管理中心 — MindFlowy',
+      'zh-TW': '外掛管理 — MindFlowy',
       ja: 'プラグイン管理 — MindFlowy'
     }
   },
@@ -87,9 +87,9 @@ const MODAL_WINDOW_SPECS: Record<ElectronModalKind, ModalWindowSpec> = {
     minWidth: 520,
     minHeight: 440,
     titles: {
-      'zh-CN': '快捷键速查 — MindFlowy',
+      'zh-CN': '键盘快捷键 — MindFlowy',
       en: 'Keyboard Shortcuts — MindFlowy',
-      'zh-TW': '快捷鍵速查 — MindFlowy',
+      'zh-TW': '鍵盤快速鍵 — MindFlowy',
       ja: 'キーボードショートカット — MindFlowy'
     }
   }

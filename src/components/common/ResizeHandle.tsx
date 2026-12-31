@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { PANEL_WIDTH_SPECS, type ResizablePanelId } from '../../core/ui/panelLayout';
+import { useI18n } from '../../core/i18n';
 import { useUIStore } from '../../store/useUIStore';
 
 export interface ResizeHandleProps {
@@ -23,6 +24,7 @@ export const ResizeHandle: React.FC<ResizeHandleProps> = ({
   onReset,
   ariaLabel
 }) => {
+  const { t } = useI18n();
   const [dragging, setDragging] = useState(false);
   const dragRef = useRef<{ startX: number; startWidth: number; pointerId: number } | null>(null);
   const spec = PANEL_WIDTH_SPECS[panel];
@@ -71,12 +73,15 @@ export const ResizeHandle: React.FC<ResizeHandleProps> = ({
     const step = e.shiftKey ? 32 : 16;
     if (e.key === 'ArrowRight') {
       e.preventDefault();
+      e.stopPropagation();
       onResize(side === 'right' ? width + step : width - step);
     } else if (e.key === 'ArrowLeft') {
       e.preventDefault();
+      e.stopPropagation();
       onResize(side === 'right' ? width - step : width + step);
     } else if (e.key === 'Home') {
       e.preventDefault();
+      e.stopPropagation();
       onReset();
     }
   };
@@ -90,7 +95,7 @@ export const ResizeHandle: React.FC<ResizeHandleProps> = ({
       aria-valuemin={spec.minWidth}
       aria-valuemax={spec.maxWidth}
       aria-valuenow={Math.round(width)}
-      title="拖动调整宽度 · 双击恢复默认"
+      title={t('common.resizePanelHint')}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={finishDrag}

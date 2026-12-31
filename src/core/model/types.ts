@@ -307,6 +307,7 @@ export interface Sheet {
   relationships: Relationship[];
   themeId: string;
   themeOverrides?: Partial<ThemeConfig>;
+  nodeShape?: NodeShape;
   lineStyle?: LineStyle;
   rainbowBranches?: boolean;
   taperedLines?: boolean;

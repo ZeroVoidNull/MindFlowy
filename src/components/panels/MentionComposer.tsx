@@ -8,7 +8,7 @@ import {
   tokenizeCommentContent
 } from '../../core/model/comments';
 import type { Workbook } from '../../core/model/types';
-import { isPrimaryModKey } from '../../hooks/useKeyboardShortcuts';
+import { isImeComposingKeyEvent, isPrimaryModKey } from '../../hooks/useKeyboardShortcuts';
 import { useRemoteServerStore } from '../../store/useRemoteServerStore';
 import { useUIStore } from '../../store/useUIStore';
 
@@ -254,19 +254,23 @@ export const MentionTextarea: React.FC<MentionTextareaProps> = ({
           }
         }}
         onKeyDown={(e) => {
+          if (isImeComposingKeyEvent(e)) return;
           if (suggestions.length > 0) {
             if (e.key === 'ArrowDown') {
               e.preventDefault();
+              e.stopPropagation();
               setActiveIndex((prev) => (prev + 1) % suggestions.length);
               return;
             }
             if (e.key === 'ArrowUp') {
               e.preventDefault();
+              e.stopPropagation();
               setActiveIndex((prev) => (prev - 1 + suggestions.length) % suggestions.length);
               return;
             }
             if ((e.key === 'Enter' && !isPrimaryModKey(e, osPlatform)) || e.key === 'Tab') {
               e.preventDefault();
+              e.stopPropagation();
               selectCandidate(suggestions[clampedActiveIndex]);
               return;
             }
@@ -279,6 +283,7 @@ export const MentionTextarea: React.FC<MentionTextareaProps> = ({
           }
           if (isPrimaryModKey(e, osPlatform) && e.key === 'Enter') {
             e.preventDefault();
+            e.stopPropagation();
             onSubmit();
           }
         }}

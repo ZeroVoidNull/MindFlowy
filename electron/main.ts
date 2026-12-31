@@ -10,6 +10,7 @@ import { registerPluginHandlers } from './ipc/pluginHandlers';
 import { registerRemoteServerHandlers } from './ipc/remoteServerHandlers';
 import { registerSyncEngineHandlers } from './ipc/syncEngineHandlers';
 import { registerUpdateHandlers } from './ipc/updateHandlers';
+import { resolveSystemElectronLocale, setElectronLocale } from './i18n';
 import { buildApplicationMenu, type ElectronLocaleId } from './menu';
 import {
   isElectronModalKind,
@@ -204,6 +205,10 @@ if (!gotLock) {
   });
 
   app.whenReady().then(() => {
+    currentLocale = resolveSystemElectronLocale(app.getLocale());
+    setElectronLocale(currentLocale);
+    windowManager.updateLocale(currentLocale);
+
     registerFileHandlers(() => mainWindow);
     registerMarkerHandlers();
     registerExportHandlers(() => mainWindow);
@@ -270,6 +275,7 @@ if (!gotLock) {
     ipcMain.handle('app:set-locale', (_evt, locale: ElectronLocaleId) => {
       if (locale === 'zh-CN' || locale === 'en' || locale === 'zh-TW' || locale === 'ja') {
         currentLocale = locale;
+        setElectronLocale(locale);
         if (mainWindow && !mainWindow.isDestroyed()) {
           buildApplicationMenu(mainWindow, locale);
         }

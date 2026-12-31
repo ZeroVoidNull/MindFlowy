@@ -1,6 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { Star, Tag, Trash2, Upload, X } from 'lucide-react';
-import { useI18n } from '../../core/i18n';
+import {
+  getLocalizedMarkerGroupName,
+  getLocalizedMarkerName,
+  useI18n
+} from '../../core/i18n';
 import { BADGE_ICONS, renderCustomMarkerSvg, sanitizeSvgContent } from '../../core/markers/markerSvg';
 import type { BadgeShape, CustomMarkerDef } from '../../core/model/types';
 import { useMarkerStore } from '../../store/useMarkerStore';
@@ -14,7 +18,7 @@ import { dispatchMainWindowAction } from '../../window/windowSync';
 const BADGE_COLORS = ['#2563eb', '#10b981', '#f59e0b', '#ef4444', '#ec4899', '#0ea5e9', '#8b5cf6', '#334155'];
 
 export const CustomMarkerModal: React.FC = () => {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const { isStandaloneWindow } = useModalWindowContext();
   const activeModal = useUIStore((s) => s.activeModal);
   const closeModal = useUIStore((s) => s.closeModal);
@@ -86,7 +90,7 @@ export const CustomMarkerModal: React.FC = () => {
       iconName: badgeIcon || undefined
     }
   };
-  const previewSvg = renderCustomMarkerSvg(previewDef, 20).svg;
+  const previewSvg = renderCustomMarkerSvg(previewDef, 20, locale).svg;
 
   const handleUploadFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -198,7 +202,9 @@ export const CustomMarkerModal: React.FC = () => {
                     color: active ? 'var(--wb-text)' : 'var(--wb-text-secondary)'
                   }}
                 >
-                  <span className="font-semibold truncate">{g.name}</span>
+                  <span className="font-semibold truncate">
+                    {getLocalizedMarkerGroupName(g.id, g.name, locale)}
+                  </span>
                   <div className="flex items-center gap-1 shrink-0">
                     <button
                       onClick={(e) => {
@@ -279,7 +285,9 @@ export const CustomMarkerModal: React.FC = () => {
             <div>
               <div className="flex items-center justify-between mb-1.5">
                 <span className="text-[12.5px] font-semibold">
-                  {t('customMarker.existingMarkers', { name: activeGroup.name })}
+                  {t('customMarker.existingMarkers', {
+                    name: getLocalizedMarkerGroupName(activeGroup.id, activeGroup.name, locale)
+                  })}
                 </span>
                 <span
                   className="text-[11px] px-2 py-0.5 rounded-chip"
@@ -300,8 +308,10 @@ export const CustomMarkerModal: React.FC = () => {
                     className="px-2 py-1.5 rounded-ctl border flex items-center gap-1.5"
                     style={{ background: 'var(--wb-surface)', borderColor: 'var(--wb-border)' }}
                   >
-                    <span dangerouslySetInnerHTML={{ __html: renderCustomMarkerSvg(m, 18).svg }} />
-                    <span className="text-[12px] font-medium">{m.name}</span>
+                    <span dangerouslySetInnerHTML={{ __html: renderCustomMarkerSvg(m, 18, locale).svg }} />
+                    <span className="text-[12px] font-medium">
+                      {getLocalizedMarkerName(m.id, m.name, locale)}
+                    </span>
                     <button
                       onClick={() => deleteMarker(activeGroup.id, m.id)}
                       className="opacity-55 hover:opacity-100 flex items-center"

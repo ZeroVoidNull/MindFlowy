@@ -16,6 +16,7 @@ import {
   Filter,
   FolderCog,
   FolderOpen,
+  GitBranch,
   Globe,
   History,
   Kanban,
@@ -50,7 +51,12 @@ import { collectWorkbookComments } from '../../core/model/comments';
 import { createEmptyWorkbook } from '../../core/model/factory';
 import { isFilterActive } from '../../core/model/topicFilter';
 import { buildMindFlowyDeepLink, buildSelfHostedWebUrl } from '../../core/sync/deepLink';
-import { formatShortcutLabel, getModPrefix } from '../../hooks/useKeyboardShortcuts';
+import {
+  formatShortcutLabel,
+  getModPrefix,
+  isImeComposingKeyEvent
+} from '../../hooks/useKeyboardShortcuts';
+import { getEffectiveGitChanges, useGitStore } from '../../store/useGitStore';
 import { useRemoteServerStore } from '../../store/useRemoteServerStore';
 import { useUIStore, type AppearanceMode } from '../../store/useUIStore';
 import { useUpdateStore } from '../../store/useUpdateStore';
@@ -93,7 +99,12 @@ export const TitleBar: React.FC = () => {
   const activeModal = useUIStore((s) => s.activeModal);
   const openModalWindows = useUIStore((s) => s.openModalWindows);
   const workspaceSidebarOpen = useUIStore((s) => s.workspaceSidebarOpen);
+  const sidebarTab = useUIStore((s) => s.sidebarTab);
+  const setSidebarTab = useUIStore((s) => s.setSidebarTab);
   const toggleWorkspaceSidebar = useUIStore((s) => s.toggleWorkspaceSidebar);
+  const toggleGitSidebar = useUIStore((s) => s.toggleGitSidebar);
+  const gitStatus = useGitStore((s) => s.status);
+  const gitChangeCount = getEffectiveGitChanges(gitStatus).length;
   const inspectorOpen = useUIStore((s) => s.inspectorOpen);
   const setInspectorOpen = useUIStore((s) => s.setInspectorOpen);
   const aiPanelOpen = useUIStore((s) => s.aiPanelOpen);
@@ -119,6 +130,7 @@ export const TitleBar: React.FC = () => {
 
   const [editingTitle, setEditingTitle] = useState(false);
   const [draftTitle, setDraftTitle] = useState(docTitle);
+  const titleEditSettledRef = useRef(false);
   const [fileMenuOpen, setFileMenuOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [langExpanded, setLangExpanded] = useState(false);
@@ -204,6 +216,8 @@ export const TitleBar: React.FC = () => {
       : null;
 
   const commitTitle = () => {
+    if (titleEditSettledRef.current) return;
+    titleEditSettledRef.current = true;
     setEditingTitle(false);
     const clean = draftTitle.trim();
     if (clean && clean !== docTitle) {
@@ -211,6 +225,13 @@ export const TitleBar: React.FC = () => {
     } else {
       setDraftTitle(docTitle);
     }
+  };
+
+  const cancelTitle = () => {
+    if (titleEditSettledRef.current) return;
+    titleEditSettledRef.current = true;
+    setDraftTitle(docTitle);
+    setEditingTitle(false);
   };
 
   const isMacDesktop = platformKind === 'electron' && osPlatform === 'darwin';
@@ -276,16 +297,59 @@ export const TitleBar: React.FC = () => {
 
         <div className="no-drag flex items-center gap-1 shrink-0">
           <button
-            onClick={toggleWorkspaceSidebar}
+            onClick={() => {
+              if (workspaceSidebarOpen && sidebarTab === 'git') {
+                setSidebarTab('files');
+              } else {
+                toggleWorkspaceSidebar();
+              }
+            }}
             className="wb-btn w-8 h-8 rounded-ctl flex items-center justify-center shrink-0"
             style={{
-              color: workspaceSidebarOpen ? 'var(--wb-accent)' : 'var(--wb-text-secondary)',
-              background: workspaceSidebarOpen ? 'var(--wb-accent-soft)' : undefined
+              color:
+                workspaceSidebarOpen && sidebarTab === 'files'
+                  ? 'var(--wb-accent)'
+                  : 'var(--wb-text-secondary)',
+              background:
+                workspaceSidebarOpen && sidebarTab === 'files'
+                  ? 'var(--wb-accent-soft)'
+                  : undefined
             }}
             title={t('titlebar.toggleWorkspace', { mod: modSymbol })}
           >
             <PanelLeft size={17} />
           </button>
+
+          {platformKind === 'electron' && (
+            <button
+              onClick={toggleGitSidebar}
+              className="wb-btn relative w-8 h-8 rounded-ctl flex items-center justify-center shrink-0"
+              style={{
+                color:
+                  workspaceSidebarOpen && sidebarTab === 'git'
+                    ? 'var(--wb-accent)'
+                    : 'var(--wb-text-secondary)',
+                background:
+                  workspaceSidebarOpen && sidebarTab === 'git'
+                    ? 'var(--wb-accent-soft)'
+                    : undefined
+              }}
+              title={
+                gitStatus?.isRepo && gitStatus.branch
+                  ? `${t('titlebar.toggleGit')} (${gitStatus.branch})`
+                  : t('titlebar.toggleGit')
+              }
+              aria-label={t('titlebar.toggleGit')}
+            >
+              <GitBranch size={16} />
+              {gitStatus?.isRepo && gitChangeCount > 0 && (
+                <span
+                  className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full"
+                  style={{ background: '#f59e0b' }}
+                />
+              )}
+            </button>
+          )}
 
           <button
             onClick={() => toggleModal('home')}
@@ -610,14 +674,21 @@ export const TitleBar: React.FC = () => {
                 <input
                   autoFocus
                   value={draftTitle}
+                  onFocus={() => {
+                    titleEditSettledRef.current = false;
+                  }}
                   onChange={(e) => setDraftTitle(e.target.value)}
                   onBlur={commitTitle}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter') commitTitle();
-                    if (e.key === 'Escape') {
+                    if (isImeComposingKeyEvent(e)) return;
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
                       e.stopPropagation();
-                      setDraftTitle(docTitle);
-                      setEditingTitle(false);
+                      commitTitle();
+                    } else if (e.key === 'Escape') {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      cancelTitle();
                     }
                   }}
                   className="wb-input h-8 px-2.5 text-[13.5px] font-semibold w-[160px]"
