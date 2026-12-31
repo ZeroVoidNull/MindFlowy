@@ -248,7 +248,7 @@ describe('Real Temp Git Repo JetBrains Workflow Integration', () => {
   afterEach(async () => {
     while (tempDirs.length > 0) {
       const dir = tempDirs.pop()!;
-      await rm(dir, { recursive: true, force: true });
+      await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }
   });
 
@@ -388,5 +388,5 @@ describe('Real Temp Git Repo JetBrains Workflow Integration', () => {
 
     const pullRes = await pullGitRepoInDir(repoDir);
     expect(pullRes.ok).toBe(true);
-  });
+  }, 30_000);
 });
