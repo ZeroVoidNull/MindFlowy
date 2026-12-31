@@ -151,6 +151,11 @@ resources/     应用图标与打包资源
 欢迎参与贡献。提交前请阅读 [CONTRIBUTING.md](CONTRIBUTING.md) 与[行为准则](CODE_OF_CONDUCT.md)。
 如发现安全漏洞，请按 [SECURITY.md](SECURITY.md) 私下报告，**切勿**公开提交 Issue。
 
+## 贡献者
+
+- **ZeroVoidNull**（[@ZeroVoidNull](https://github.com/ZeroVoidNull)）— 创建者与维护者
+- **Antigravity**（Google DeepMind）— AI 编程助手
+
 ## 许可证
 
 [Apache License 2.0](LICENSE) © 2026 ZeroVoidNull

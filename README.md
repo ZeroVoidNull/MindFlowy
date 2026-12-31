@@ -155,6 +155,11 @@ See the [Architecture Overview](docs/architecture.md) for component details.
 Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md) before submitting changes.
 To report a security vulnerability, follow [SECURITY.md](SECURITY.md) and **do not** open a public issue.
 
+## Contributors
+
+- **ZeroVoidNull** ([@ZeroVoidNull](https://github.com/ZeroVoidNull)) — Creator & Maintainer
+- **Antigravity** (Google DeepMind) — AI Coding Assistant
+
 ## License
 
 [Apache License 2.0](LICENSE) © 2026 ZeroVoidNull
