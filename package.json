@@ -8,6 +8,15 @@
   },
   "type": "module",
   "author": "ZeroVoidNull",
+  "contributors": [
+    {
+      "name": "ZeroVoidNull",
+      "url": "https://github.com/ZeroVoidNull"
+    },
+    {
+      "name": "Antigravity (Google DeepMind)"
+    }
+  ],
   "license": "Apache-2.0",
   "homepage": "https://github.com/ZeroVoidNull/MindFlowy#readme",
   "repository": {
