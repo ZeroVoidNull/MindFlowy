@@ -301,7 +301,7 @@ export const OPEN_SOURCE_PACKAGES: OpenSourcePackage[] = [
   },
   {
     name: 'zustand',
-    version: '5.1.0',
+    version: '5.1.1',
     spdx: 'MIT',
     licenseKey: 'MIT',
     category: 'runtime',
@@ -311,7 +311,7 @@ export const OPEN_SOURCE_PACKAGES: OpenSourcePackage[] = [
   },
   {
     name: 'immer',
-    version: '11.2.15',
+    version: '11.2.26',
     spdx: 'MIT',
     licenseKey: 'MIT',
     category: 'runtime',
@@ -332,7 +332,7 @@ export const OPEN_SOURCE_PACKAGES: OpenSourcePackage[] = [
   },
   {
     name: 'fast-xml-parser',
-    version: '5.12.1',
+    version: '5.12.2',
     spdx: 'MIT',
     licenseKey: 'MIT',
     category: 'runtime',
@@ -342,7 +342,7 @@ export const OPEN_SOURCE_PACKAGES: OpenSourcePackage[] = [
   },
   {
     name: 'lucide-react',
-    version: '1.94.0',
+    version: '1.96.0',
     spdx: 'ISC',
     licenseKey: 'ISC',
     category: 'runtime',
@@ -362,7 +362,7 @@ export const OPEN_SOURCE_PACKAGES: OpenSourcePackage[] = [
   },
   {
     name: 'electron',
-    version: '45.7.0',
+    version: '45.8.3',
     spdx: 'MIT',
     licenseKey: 'MIT',
     category: 'toolchain',
@@ -392,7 +392,7 @@ export const OPEN_SOURCE_PACKAGES: OpenSourcePackage[] = [
   },
   {
     name: 'vite',
-    version: '8.4.4',
+    version: '8.4.6',
     spdx: 'MIT',
     licenseKey: 'MIT',
     category: 'toolchain',
@@ -402,7 +402,7 @@ export const OPEN_SOURCE_PACKAGES: OpenSourcePackage[] = [
   },
   {
     name: '@vitejs/plugin-react',
-    version: '5.2.0',
+    version: '6.4.0',
     spdx: 'MIT',
     licenseKey: 'MIT',
     category: 'toolchain',
@@ -432,7 +432,7 @@ export const OPEN_SOURCE_PACKAGES: OpenSourcePackage[] = [
   },
   {
     name: 'typescript',
-    version: '7.0.2',
+    version: '7.1.2',
     spdx: 'Apache-2.0',
     licenseKey: 'Apache-2.0',
     category: 'toolchain',
