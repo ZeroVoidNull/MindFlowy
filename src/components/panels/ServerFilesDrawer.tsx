@@ -11,6 +11,7 @@ import {
   UserPlus
 } from 'lucide-react';
 import { useI18n } from '../../core/i18n';
+import { isImeComposingKeyEvent } from '../../hooks/useKeyboardShortcuts';
 import { getPlatformAdapter } from '../../platform';
 import type { ServerFileInfo } from '../../platform/adapter';
 import { useAIStore } from '../../store/useAIStore';
@@ -455,7 +456,10 @@ export const ServerFilesDrawer: React.FC = () => {
             value={tokenInput}
             onChange={(e) => setTokenInput(e.target.value)}
             onKeyDown={(e) => {
+              if (isImeComposingKeyEvent(e)) return;
               if (e.key === 'Enter') {
+                e.preventDefault();
+                e.stopPropagation();
                 void handleTokenUnlock();
               }
             }}

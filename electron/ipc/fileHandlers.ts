@@ -1,4 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
+import { tMain } from '../i18n';
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { copyFile, cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
@@ -147,11 +148,11 @@ export function registerFileHandlers(getWin: () => BrowserWindow | null): void {
     const win = BrowserWindow.fromWebContents(evt.sender) ?? getWin();
     const defaultPath = await getWorkspaceRoot();
     const opts: Electron.OpenDialogOptions = {
-      title: '打开思维导图文件',
+      title: tMain('dialog.openMapTitle'),
       defaultPath,
       properties: ['openFile'],
       filters: [
-        { name: '支持的思维导图', extensions: ['mm', 'xmind', 'mmap', 'opml', 'canvas', 'md', 'mmd', 'mermaid', 'mfenc'] },
+        { name: tMain('dialog.filterSupportedMaps'), extensions: ['mm', 'xmind', 'mmap', 'opml', 'canvas', 'md', 'mmd', 'mermaid', 'mfenc'] },
         { name: 'FreeMind / MindFlowy (.mm, .mfenc)', extensions: ['mm', 'mfenc'] },
         { name: 'XMind / MindManager (.xmind, .mmap)', extensions: ['xmind', 'mmap'] },
         { name: 'Obsidian JSON Canvas (.canvas)', extensions: ['canvas'] },
@@ -197,12 +198,12 @@ export function registerFileHandlers(getWin: () => BrowserWindow | null): void {
         : path.join(wsRoot, fileNameWithExt);
 
       const opts: Electron.SaveDialogOptions = {
-        title: '保存思维导图',
+        title: tMain('dialog.saveMapTitle'),
         defaultPath,
         filters: filters || [
-          { name: 'FreeMind / MindFlowy 通用导图 (.mm)', extensions: ['mm'] },
+          { name: tMain('dialog.filterFreeMind'), extensions: ['mm'] },
           { name: 'XMind (.xmind)', extensions: ['xmind'] },
-          { name: '所有文件', extensions: ['*'] }
+          { name: tMain('dialog.filterAllFiles'), extensions: ['*'] }
         ]
       };
       const res = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts);
@@ -244,7 +245,7 @@ export function registerFileHandlers(getWin: () => BrowserWindow | null): void {
     const win = BrowserWindow.fromWebContents(evt.sender) ?? getWin();
     const currentRoot = await getWorkspaceRoot();
     const opts: Electron.OpenDialogOptions = {
-      title: '选择本地工作区文件夹',
+      title: tMain('dialog.chooseWorkspaceTitle'),
       defaultPath: currentRoot,
       properties: ['openDirectory', 'createDirectory']
     };
@@ -400,10 +401,11 @@ export function registerFileHandlers(getWin: () => BrowserWindow | null): void {
     const baseName = path.basename(absPath, ext);
     const dir = path.dirname(absPath);
 
-    let copyPath = path.join(dir, `${baseName} 副本${ext}`);
+    const copySuffix = tMain('file.copySuffix');
+    let copyPath = path.join(dir, `${baseName} ${copySuffix}${ext}`);
     let idx = 2;
     while (existsSync(copyPath)) {
-      copyPath = path.join(dir, `${baseName} 副本 ${idx}${ext}`);
+      copyPath = path.join(dir, `${baseName} ${copySuffix} ${idx}${ext}`);
       idx += 1;
     }
     await copyFile(absPath, copyPath);

@@ -306,7 +306,7 @@ export const BUILTIN_THEMES: ThemeConfig[] = [
   {
     id: 'nord-frost',
     name: '北欧霜夜',
-    description: '冷调石板深蓝灰配色，长时间暗光阅读护眼舒适',
+    description: '冷调石板深蓝灰配色，适合长时间暗光阅读',
     isDarkCanvas: true,
     backgroundColor: '#131720',
     palette: ['#88c0d0', '#81a1c1', '#a3be8c', '#ebcb8b', '#b48ead', '#5e81ac'],
@@ -337,7 +337,7 @@ export const BUILTIN_THEMES: ThemeConfig[] = [
   {
     id: 'obsidian-gold',
     name: '曜石暗金',
-    description: '沉稳曜石深底配琥珀金点缀，适合高阶汇报展示',
+    description: '深色曜石底配琥珀金点缀，适合正式汇报展示',
     isDarkCanvas: true,
     backgroundColor: '#0e0d0c',
     palette: ['#eab308', '#f59e0b', '#fbbf24', '#38bdf8', '#34d399', '#fb7185'],

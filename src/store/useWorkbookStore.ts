@@ -466,6 +466,7 @@ interface WorkbookState {
 
   setTopicStyle: (ids: string[], patch: Partial<TopicStyle>) => void;
   resetTopicStyle: (ids: string[]) => void;
+  clearAllNodeShapes: () => number;
   clearAllNodeLineStyles: () => number;
   copyTopicStyle: (topicId?: string) => boolean;
   pasteTopicStyle: (ids?: string[]) => boolean;
@@ -514,6 +515,7 @@ interface WorkbookState {
       Pick<
         Sheet,
         | 'themeId'
+        | 'nodeShape'
         | 'lineStyle'
         | 'rainbowBranches'
         | 'taperedLines'
@@ -1533,6 +1535,27 @@ export const useWorkbookStore = create<WorkbookState>((set, get) => ({
         if (found) delete found.topic.style;
       }
     });
+  },
+
+  clearAllNodeShapes: () => {
+    let cleared = 0;
+    get().mutate(t('mutations.setStyle'), (draft) => {
+      const ds = getActiveSheetFromWorkbook(draft);
+      const visit = (node: Topic) => {
+        if (node.style && node.style.shape !== undefined) {
+          delete node.style.shape;
+          if (Object.keys(node.style).length === 0) {
+            delete node.style;
+          }
+          cleared += 1;
+        }
+        for (const c of node.children.attached) visit(c);
+        for (const d of node.children.detached || []) visit(d);
+        for (const s of node.children.summary || []) visit(s);
+      };
+      visit(ds.rootTopic);
+    });
+    return cleared;
   },
 
   clearAllNodeLineStyles: () => {

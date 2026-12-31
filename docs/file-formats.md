@@ -67,6 +67,7 @@ The plaintext is the serialized document. Encryption and decryption are performe
 
 | Format | Import | Export |
 |---|---|---|
+| Obsidian JSON Canvas `.canvas` | Yes | Yes (JSON Canvas 1.0) |
 | MindManager `.mmap` | Yes | — |
 | OPML `.opml` | Yes | Yes |
 | Markdown `.md` | Yes (headings / lists) | Yes (headings or lists) |
@@ -74,6 +75,7 @@ The plaintext is the serialized document. Encryption and decryption are performe
 | PNG / SVG / PDF | — | Yes |
 | PPTX / DOCX / HTML | — | Yes |
 | CSV / TXT | — | Yes |
+| iCalendar `.ics` | — | Yes (scheduled tasks & milestones, RFC 5545) |
 | Custom marker packs `.mfmarkers.json` | Yes | Yes |
 
 Plugins can register more importers and exporters. See [plugin-development.md](plugin-development.md).

@@ -26,6 +26,7 @@ import {
   getLocalizedTemplateMeta,
   useI18n
 } from '../../core/i18n';
+import { isImeComposingKeyEvent } from '../../hooks/useKeyboardShortcuts';
 import {
   createDefaultSheet,
   createEmptyWorkbook,
@@ -397,13 +398,17 @@ export const HomeDashboardModal: React.FC = () => {
                     value={folderDraft}
                     onChange={(e) => setFolderDraft(e.target.value)}
                     onKeyDown={async (e) => {
+                      if (isImeComposingKeyEvent(e)) return;
                       if (e.key === 'Enter' && folderDraft.trim()) {
+                        e.preventDefault();
+                        e.stopPropagation();
                         const rel = activeFolderRelPath
                           ? `${activeFolderRelPath}/${folderDraft.trim()}`
                           : folderDraft.trim();
                         await createFolder(rel);
                         setCreatingFolder(false);
                       } else if (e.key === 'Escape') {
+                        e.preventDefault();
                         e.stopPropagation();
                         setCreatingFolder(false);
                       }

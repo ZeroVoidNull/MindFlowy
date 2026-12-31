@@ -1,4 +1,5 @@
 import { app, ipcMain, shell } from 'electron';
+import { tMain } from '../i18n';
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -58,13 +59,13 @@ function resolveSafeLocalPath(rootDir: string, relPath: string): string {
   const segments = clean.split('/');
   for (const seg of segments) {
     if (!seg || seg === '.' || seg === '..' || seg.includes('..')) {
-      throw new Error(`非法同步路径: ${relPath}`);
+      throw new Error(tMain('sync.invalidPath', { path: relPath }));
     }
   }
   const base = path.resolve(rootDir);
   const resolved = path.resolve(base, ...segments);
   if (!resolved.startsWith(base + path.sep)) {
-    throw new Error(`同步路径越权: ${relPath}`);
+    throw new Error(tMain('sync.pathOutOfBounds', { path: relPath }));
   }
   return resolved;
 }
@@ -114,7 +115,7 @@ function buildConflictCopyRelPath(relPath: string): string {
   const stamp = `${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}${String(now.getSeconds()).padStart(2, '0')}`;
   const ext = path.extname(relPath);
   const stem = ext ? relPath.slice(0, -ext.length) : relPath;
-  return `${stem} (云端冲突 ${stamp})${ext || '.mm'}`;
+  return `${stem} (${tMain('sync.conflictCopyLabel')} ${stamp})${ext || '.mm'}`;
 }
 
 export function registerSyncEngineHandlers(): void {
@@ -135,7 +136,7 @@ export function registerSyncEngineHandlers(): void {
           deletedLocal: [],
           deletedRemote: [],
           conflicts: [],
-          errors: ['缺少自部署服务器标识']
+          errors: [tMain('sync.missingServerId')]
         };
       }
 
@@ -169,7 +170,7 @@ export function registerSyncEngineHandlers(): void {
         const creds = await getDecryptedServerCredentials(serverId);
         if (!creds) {
           summary.ok = false;
-          summary.errors.push('未找到对应的自部署服务器配置');
+          summary.errors.push(tMain('remote.profileNotFound'));
           return summary;
         }
 
@@ -186,7 +187,7 @@ export function registerSyncEngineHandlers(): void {
 
         if (!manifestRes.ok) {
           summary.ok = false;
-          summary.errors.push(`获取远端同步清单失败 (HTTP ${manifestRes.status})`);
+          summary.errors.push(tMain('sync.fetchManifestFailed', { status: manifestRes.status }));
           return summary;
         }
 
@@ -246,7 +247,7 @@ export function registerSyncEngineHandlers(): void {
               }
 
               if (!putRes.ok) {
-                summary.errors.push(`上传 ${action.relPath} 失败 (HTTP ${putRes.status})`);
+                summary.errors.push(tMain('sync.uploadFailed', { path: action.relPath, status: putRes.status }));
                 continue;
               }
               const putJson = (await putRes.json().catch(() => ({}))) as { etag?: string };
@@ -264,7 +265,7 @@ export function registerSyncEngineHandlers(): void {
                 { method: 'GET', headers: baseHeaders }
               );
               if (!getRes.ok) {
-                summary.errors.push(`下载 ${action.relPath} 失败 (HTTP ${getRes.status})`);
+                summary.errors.push(tMain('sync.downloadFailed', { path: action.relPath, status: getRes.status }));
                 continue;
               }
               const buf = Buffer.from(await getRes.arrayBuffer());
@@ -287,7 +288,7 @@ export function registerSyncEngineHandlers(): void {
                 delete nextBaseline[action.relPath];
                 summary.deletedRemote.push(action.relPath);
               } else {
-                summary.errors.push(`删除远端 ${action.relPath} 失败 (HTTP ${delRes.status})`);
+                summary.errors.push(tMain('sync.deleteRemoteFailed', { path: action.relPath, status: delRes.status }));
               }
               continue;
             }
@@ -311,7 +312,7 @@ export function registerSyncEngineHandlers(): void {
                 { method: 'GET', headers: baseHeaders }
               );
               if (!getRes.ok) {
-                summary.errors.push(`冲突副本拉取失败: ${action.relPath}`);
+                summary.errors.push(tMain('sync.fetchConflictFailed', { path: action.relPath }));
                 continue;
               }
               const remoteBuf = Buffer.from(await getRes.arrayBuffer());

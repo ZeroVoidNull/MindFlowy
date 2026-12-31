@@ -258,15 +258,46 @@ const electronAPI = {
   webdavSync: (config: unknown) => ipcRenderer.invoke('webdav:sync', config),
   gitStatus: () => ipcRenderer.invoke('git:status'),
   gitInit: () => ipcRenderer.invoke('git:init'),
+  gitFetch: (opts?: { remote?: string }) => ipcRenderer.invoke('git:fetch', opts),
   gitPull: (opts?: { remote?: string; branch?: string }) =>
     ipcRenderer.invoke('git:pull', opts),
+  gitPush: (opts?: { remote?: string; branch?: string; setUpstream?: boolean }) =>
+    ipcRenderer.invoke('git:push', opts),
   gitCommitAndPush: (opts: {
     message: string;
     push?: boolean;
     remote?: string;
     branch?: string;
+    files?: string[];
+    amend?: boolean;
   }) => ipcRenderer.invoke('git:commitAndPush', opts),
-  gitLog: (limit?: number) => ipcRenderer.invoke('git:log', limit),
+  gitDiscard: (files: string[]) => ipcRenderer.invoke('git:discard', files),
+  gitDiff: (opts: {
+    filePath?: string;
+    commitHash?: string;
+    stashRef?: string;
+    staged?: boolean;
+  }) => ipcRenderer.invoke('git:diff', opts),
+  gitLog: (limit?: number, opts?: { search?: string; branch?: string }) =>
+    ipcRenderer.invoke('git:log', limit, opts),
+  gitCommitDetail: (hash: string) => ipcRenderer.invoke('git:commitDetail', hash),
+  gitBranches: () => ipcRenderer.invoke('git:branches'),
+  gitCheckout: (opts: {
+    branch: string;
+    create?: boolean;
+    isRemote?: boolean;
+    startPoint?: string;
+  }) => ipcRenderer.invoke('git:checkout', opts),
+  gitDeleteBranch: (opts: { branch: string; force?: boolean }) =>
+    ipcRenderer.invoke('git:deleteBranch', opts),
+  gitMergeBranch: (opts: { branch: string }) => ipcRenderer.invoke('git:mergeBranch', opts),
+  gitSetRemote: (opts: { name?: string; url: string }) =>
+    ipcRenderer.invoke('git:setRemote', opts),
+  gitStashList: () => ipcRenderer.invoke('git:stashList'),
+  gitStashCreate: (message?: string) => ipcRenderer.invoke('git:stashCreate', message),
+  gitStashApply: (stashRef: string, pop?: boolean) =>
+    ipcRenderer.invoke('git:stashApply', stashRef, pop),
+  gitStashDrop: (stashRef: string) => ipcRenderer.invoke('git:stashDrop', stashRef),
 
   openExternalUrl: (url: string) => ipcRenderer.invoke('app:open-external', url),
   onDeepLink: (cb: (url: string) => void): (() => void) => {

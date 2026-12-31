@@ -23,6 +23,7 @@ import { computeTaskRollupMap } from '../../core/model/taskRollup';
 import { findTopicWithParent } from '../../core/model/treeUtils';
 import type { TaskStatus } from '../../core/model/types';
 import { computeLayoutInsets } from '../../core/ui/panelLayout';
+import { isImeComposingKeyEvent } from '../../hooks/useKeyboardShortcuts';
 import { useWindowWidth } from '../../hooks/useWindowWidth';
 import { useUIStore } from '../../store/useUIStore';
 import { getActiveSheetFromWorkbook, useWorkbookStore } from '../../store/useWorkbookStore';
@@ -396,8 +397,14 @@ export const KanbanView: React.FC = () => {
                         value={newCardTitle}
                         onChange={(e) => setNewCardTitle(e.target.value)}
                         onKeyDown={(e) => {
-                          if (e.key === 'Enter') handleQuickCreateCard(col.id);
-                          else if (e.key === 'Escape') {
+                          if (isImeComposingKeyEvent(e)) return;
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            handleQuickCreateCard(col.id);
+                          } else if (e.key === 'Escape') {
+                            e.preventDefault();
+                            e.stopPropagation();
                             setAddingInCol(null);
                             setNewCardTitle('');
                           }

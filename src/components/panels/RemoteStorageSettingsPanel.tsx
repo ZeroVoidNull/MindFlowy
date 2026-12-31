@@ -27,6 +27,7 @@ import {
   Users
 } from 'lucide-react';
 import { useI18n } from '../../core/i18n';
+import { isImeComposingKeyEvent } from '../../hooks/useKeyboardShortcuts';
 import type {
   AssetCategory,
   AssetSyncPolicy,
@@ -292,7 +293,7 @@ export const RemoteStorageSettingsPanel: React.FC<RemoteStorageSettingsPanelProp
       } else {
         setProbedHealth(null);
         setProbedLatency(null);
-        setProbeError(res.error || '连接探测失败');
+        setProbeError(res.error || t('remote.errProbeFailed'));
       }
     } finally {
       setProbing(false);
@@ -306,7 +307,7 @@ export const RemoteStorageSettingsPanel: React.FC<RemoteStorageSettingsPanelProp
     if (!health) {
       const res = await probeServer(serverUrl);
       if (!res.ok || !res.health) {
-        setConnectError(res.error || '无法连接自部署服务器');
+        setConnectError(res.error || t('remote.errConnectServer'));
         return;
       }
       health = res.health;
@@ -359,7 +360,7 @@ export const RemoteStorageSettingsPanel: React.FC<RemoteStorageSettingsPanelProp
           setDesktop2faCode('');
           return;
         }
-        setConnectError(res.error || '连接失败');
+        setConnectError(res.error || t('remote.errConnectFailed'));
         return;
       }
 
@@ -394,7 +395,7 @@ export const RemoteStorageSettingsPanel: React.FC<RemoteStorageSettingsPanelProp
       setShowChangePwd(false);
       showToast(t('remote.passwordUpdated'));
     } catch (err) {
-      showToast(err instanceof Error ? err.message : '修改密码失败');
+      showToast(err instanceof Error ? err.message : t('remote.errChangePassword'));
     } finally {
       setPwdSaving(false);
     }
@@ -422,7 +423,7 @@ export const RemoteStorageSettingsPanel: React.FC<RemoteStorageSettingsPanelProp
       setNewUserQuotaMb('');
       setNewUserPerms({ canUseAI: true, canShare: true, canCreateSpaces: true });
     } catch (err) {
-      showToast(err instanceof Error ? err.message : '创建账号失败');
+      showToast(err instanceof Error ? err.message : t('remote.errCreateAccount'));
     } finally {
       setAdminBusy(false);
     }
@@ -464,7 +465,7 @@ export const RemoteStorageSettingsPanel: React.FC<RemoteStorageSettingsPanelProp
       setEditingUserId(null);
       showToast(t('identity.userUpdatedToast', { username: u.username }));
     } catch (err) {
-      showToast(err instanceof Error ? err.message : '更新失败');
+      showToast(err instanceof Error ? err.message : t('remote.errUpdateFailed'));
     } finally {
       setAdminBusy(false);
     }
@@ -490,7 +491,7 @@ export const RemoteStorageSettingsPanel: React.FC<RemoteStorageSettingsPanelProp
       setInvNote('');
       showToast(t('identity.inviteCreatedCopied', { code: created.code }));
     } catch (err) {
-      showToast(err instanceof Error ? err.message : '创建邀请码失败');
+      showToast(err instanceof Error ? err.message : t('remote.errCreateInvite'));
     } finally {
       setAdminBusy(false);
     }
@@ -616,7 +617,12 @@ export const RemoteStorageSettingsPanel: React.FC<RemoteStorageSettingsPanelProp
                         value={profileNameDraft}
                         onChange={(e) => setProfileNameDraft(e.target.value)}
                         onKeyDown={(e) => {
-                          if (e.key === 'Escape') setEditingProfile(false);
+                          if (isImeComposingKeyEvent(e)) return;
+                          if (e.key === 'Escape') {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setEditingProfile(false);
+                          }
                         }}
                         className="wb-input h-7 px-2 text-[12px] w-40"
                       />
@@ -630,7 +636,7 @@ export const RemoteStorageSettingsPanel: React.FC<RemoteStorageSettingsPanelProp
                             setEditingProfile(false);
                             showToast(t('identity.profileUpdated'));
                           } catch (err) {
-                            showToast(err instanceof Error ? err.message : '保存失败');
+                            showToast(err instanceof Error ? err.message : t('remote.errSaveFailed'));
                           } finally {
                             setProfileSaving(false);
                           }
@@ -818,7 +824,7 @@ export const RemoteStorageSettingsPanel: React.FC<RemoteStorageSettingsPanelProp
                             const count = await revokeOtherMySessions();
                             showToast(t('identity.revokedOthersToast', { count }));
                           } catch (err) {
-                            showToast(err instanceof Error ? err.message : '操作失败');
+                            showToast(err instanceof Error ? err.message : t('remote.errActionFailed'));
                           }
                         }}
                         className="wb-secondary-btn h-6 px-2 rounded-ctl text-[11px]"
@@ -868,7 +874,7 @@ export const RemoteStorageSettingsPanel: React.FC<RemoteStorageSettingsPanelProp
                               await revokeMySession(ses.id);
                               showToast(t('identity.sessionRevokedToast'));
                             } catch (err) {
-                              showToast(err instanceof Error ? err.message : '下线失败');
+                              showToast(err instanceof Error ? err.message : t('remote.errRevokeSession'));
                             }
                           }}
                           className="wb-secondary-btn h-6 px-2 rounded-ctl text-[11px] shrink-0"
@@ -1348,7 +1354,7 @@ export const RemoteStorageSettingsPanel: React.FC<RemoteStorageSettingsPanelProp
                                 });
                                 setSsoTicketDraft('');
                               } else {
-                                setConnectError(res.error || 'SSO 验证失败');
+                                setConnectError(res.error || t('remote.errSsoFailed'));
                               }
                             } finally {
                               setConnecting(false);
@@ -1640,7 +1646,7 @@ export const RemoteStorageSettingsPanel: React.FC<RemoteStorageSettingsPanelProp
                                   await updateAdminUser(u.id, { resetTotp: true });
                                   showToast(t('security.adminReset2faDone', { username: u.username }));
                                 } catch (err) {
-                                  showToast(err instanceof Error ? err.message : '重置失败');
+                                  showToast(err instanceof Error ? err.message : t('remote.errResetFailed'));
                                 }
                               }}
                               className="wb-secondary-btn h-7 px-2 rounded-ctl text-[11.5px]"
@@ -1656,7 +1662,7 @@ export const RemoteStorageSettingsPanel: React.FC<RemoteStorageSettingsPanelProp
                                   try {
                                     await updateAdminUser(u.id, { disabled: !u.disabled });
                                   } catch (err) {
-                                    showToast(err instanceof Error ? err.message : '操作失败');
+                                    showToast(err instanceof Error ? err.message : t('remote.errActionFailed'));
                                   }
                                 }}
                                 className="wb-secondary-btn h-7 px-2 rounded-ctl text-[11.5px]"
@@ -1670,7 +1676,7 @@ export const RemoteStorageSettingsPanel: React.FC<RemoteStorageSettingsPanelProp
                                     await deleteAdminUser(u.id, purgeOnDelete);
                                     showToast(t('remote.adminUserDeleted', { username: u.username }));
                                   } catch (err) {
-                                    showToast(err instanceof Error ? err.message : '删除失败');
+                                    showToast(err instanceof Error ? err.message : t('remote.errDeleteFailed'));
                                   }
                                 }}
                                 className="wb-btn w-7 h-7 rounded-ctl flex items-center justify-center"
@@ -1791,7 +1797,7 @@ export const RemoteStorageSettingsPanel: React.FC<RemoteStorageSettingsPanelProp
                                 setResetPwdDraft('');
                                 showToast(t('remote.adminResetPwdDone', { username: u.username }));
                               } catch (err) {
-                                showToast(err instanceof Error ? err.message : '重置失败');
+                                showToast(err instanceof Error ? err.message : t('remote.errResetFailed'));
                               }
                             }}
                             className="wb-primary-btn h-7 px-2.5 rounded-ctl text-[11.5px] disabled:opacity-45"
@@ -2092,7 +2098,7 @@ export const RemoteStorageSettingsPanel: React.FC<RemoteStorageSettingsPanelProp
                                   await revokeAdminInvite(inv.id);
                                   showToast(t('identity.inviteRevokedToast'));
                                 } catch (err) {
-                                  showToast(err instanceof Error ? err.message : '撤销失败');
+                                  showToast(err instanceof Error ? err.message : t('remote.errRevokeInvite'));
                                 }
                               }}
                               className="wb-btn w-7 h-7 rounded-ctl flex items-center justify-center"

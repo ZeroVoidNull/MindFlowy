@@ -50,8 +50,10 @@ To add a platform capability, extend the interface and implement it in all three
 | Module | Responsibility |
 |---|---|
 | `model/` | Document model (`Workbook → Sheet → Topic`), factories, tree utilities |
-| `layout/` | Layout engine and structures (mind map, logic chart, tree chart, org chart, tree table, brace map, fishbone, timelines), plus routing for edges and relationships, boundaries, summaries, and callouts |
-| `io/` | Codecs: FreeMind `.mm`, XMind (Zen and 8), MindManager `.mmap`, OPML, Markdown, Mermaid, plus exporters (PNG, SVG, PDF, PPTX, DOCX, HTML, CSV, TXT) and `.mfenc` encryption. `codecRegistry.ts` combines built-in and plugin codecs. |
+| `layout/` | Layout engine and 14 structures (mind map, logic chart, tree chart, org chart, tree table, brace map, fishbone, horizontal/vertical timelines, quadrant, matrix), plus routing for edges and relationships, boundaries, summaries, and callouts |
+| `io/` | Codecs: FreeMind `.mm`, XMind (Zen and 8), Obsidian JSON Canvas `.canvas`, MindManager `.mmap`, OPML, Markdown, Mermaid, PDF text extraction, plus exporters (PNG, SVG, PDF, PPTX, DOCX, HTML, CSV, TXT, iCalendar `.ics`) and `.mfenc` encryption. `codecRegistry.ts` combines built-in and plugin codecs. |
+| `collab/` | CRDT real-time collaboration engine (`crdtEngine.ts`) |
+| `sync/` | WebDAV client, 3-way sync planner, Git sync types, and `mindflowy://` deep links |
 | `history/` | Undo/redo |
 | `plugins/` | `PluginManager`, plugin API types, built-in plugins |
 | `markers/` | Built-in and custom marker definitions |
@@ -80,12 +82,17 @@ Zustand stores:
 
 ## Self-hosted server (`server/`)
 
-A standalone Node.js `http` server (no third-party runtime dependencies) bundled with esbuild into `dist-server/index.mjs`:
+A standalone Node.js HTTP & WebSocket server (no third-party runtime dependencies) bundled with esbuild into `dist-server/index.mjs`:
 
 - Serves static files from `WEB_DIR`.
-- REST API under `/api/*` (files, folders, markers, plugins, shares, AI proxy), guarded by an optional bearer token (`MINDFLOWY_ACCESS_TOKEN`).
+- REST API under `/api/*` (files, folders, spaces, markers, themes, templates, history, plugins, shares, AI proxy), supporting multi-user accounts (`auth.ts`, `spaces.ts`, `oidc.ts`, `totp.ts`, `audit.ts`), single-token mode (`MINDFLOWY_ACCESS_TOKEN`), or trusted-LAN account-free mode (`MINDFLOWY_AUTH_MODE=none`).
+- Live SSE sync events (`events.ts`) and WebSocket CRDT collaboration rooms (`wsServer.ts`, `collabRooms.ts`).
 - Public read-only share pages at `/s/:shareId`.
 - Path inputs are sanitized (`sanitizeRelativeSegments`) so they cannot escape `DATA_DIR`.
+
+## MCP Server (`mcp/`)
+
+A standalone JSON-RPC 2.0 `stdio` server (`dist-mcp/index.mjs`) built on `src/core/` codecs, supporting both local workspace directories and remote self-hosted servers. See [docs/mcp-server.md](mcp-server.md).
 
 ## Tests
 

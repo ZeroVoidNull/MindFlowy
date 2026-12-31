@@ -1,5 +1,10 @@
+import {
+  getLocalizedMarkerBadgeLabel,
+  getLocalizedMarkerName
+} from '../i18n/markerLocale';
+import type { LocaleId } from '../i18n/types';
 import type { CustomMarkerDef } from '../model/types';
-import { BUILTIN_MARKER_MAP } from './builtins';
+import { BUILTIN_MARKER_MAP, renderBuiltinMarkerSvg } from './builtins';
 
 function escapeXml(s: string): string {
   return String(s ?? '')
@@ -8,6 +13,14 @@ function escapeXml(s: string): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&apos;');
+}
+
+function estimateBadgeUnits(text: string): number {
+  let units = 0;
+  for (const ch of text) {
+    units += /[\u0020-\u007E]/.test(ch) ? 0.62 : 1;
+  }
+  return units;
 }
 
 export function sanitizeSvgContent(rawSvg: string): string {
@@ -29,7 +42,11 @@ export const BADGE_ICONS: Record<string, string> = {
   tag: '<path d="M3.5 9.2V4.5a1 1 0 0 1 1-1h4.7l5.3 5.3a1 1 0 0 1 0 1.4l-4.3 4.3a1 1 0 0 1-1.4 0z" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="6.5" cy="6.5" r="1" fill="currentColor"/>'
 };
 
-export function renderCustomMarkerSvg(def: CustomMarkerDef, height = 18): { svg: string; width: number } {
+export function renderCustomMarkerSvg(
+  def: CustomMarkerDef,
+  height = 18,
+  locale?: LocaleId
+): { svg: string; width: number } {
   if (def.kind === 'image' && def.dataUrl) {
     return {
       width: height,
@@ -54,10 +71,18 @@ export function renderCustomMarkerSvg(def: CustomMarkerDef, height = 18): { svg:
     textColor: '#ffffff',
     label: '★'
   };
-  const label = b.label || '';
+  const label = b.iconName
+    ? ''
+    : getLocalizedMarkerBadgeLabel(def.id, b.label || '', locale);
+  const labelChars = Array.from(label);
+  const units = estimateBadgeUnits(label);
+  const scale = height / 18;
   const width =
-    b.shape === 'pill' && label.length > 1
-      ? Math.max(height + 10, label.length * 9 + 12)
+    (b.shape === 'pill' || b.shape === 'rounded') && labelChars.length > 1
+      ? Math.max(
+          b.shape === 'pill' ? Math.round(height + 8 * scale) : height,
+          Math.ceil((units * 8.8 + (b.shape === 'pill' ? 11 : 8)) * scale)
+        )
       : height;
 
   const bg = b.bgColor || '#4f46e5';
@@ -90,9 +115,21 @@ export function renderCustomMarkerSvg(def: CustomMarkerDef, height = 18): { svg:
   if (b.iconName && BADGE_ICONS[b.iconName]) {
     contentEl = `<g style="color:${escapeXml(fg)}">${BADGE_ICONS[b.iconName]}</g>`;
   } else {
-    const fs = label.length > 2 ? 8.2 : label.length === 2 ? 9.4 : 10.5;
-    const tx = b.shape === 'flag' ? 7.6 : width / 2;
-    const ty = b.shape === 'flag' ? 9.4 : height / 2 + 3.4;
+    const baseFs =
+      b.shape === 'pill' || b.shape === 'rounded'
+        ? labelChars.length > 2
+          ? 8.5
+          : labelChars.length === 2
+            ? 9.2
+            : 10.5
+        : units > 1.5
+          ? 7.5
+          : labelChars.length >= 2
+            ? 8.4
+            : 10.5;
+    const fs = Number((baseFs * scale).toFixed(2));
+    const tx = b.shape === 'flag' ? 7.6 * scale : width / 2;
+    const ty = b.shape === 'flag' ? 9.4 * scale : height / 2 + fs * 0.36;
     contentEl = `<text x="${tx}" y="${ty}" text-anchor="middle" fill="${escapeXml(fg)}" font-size="${fs}" font-weight="700" font-family="-apple-system, BlinkMacSystemFont, PingFang SC, sans-serif">${escapeXml(label || '?')}</text>`;
   }
 
@@ -105,23 +142,25 @@ export function renderCustomMarkerSvg(def: CustomMarkerDef, height = 18): { svg:
 export function getMarkerRenderInfo(
   markerId: string,
   customMap: Map<string, CustomMarkerDef>,
-  height = 18
+  height = 18,
+  locale?: LocaleId
 ): { svg: string; width: number; name: string } | null {
   const builtin = BUILTIN_MARKER_MAP.get(markerId);
   if (builtin) {
+    const rendered = renderBuiltinMarkerSvg(builtin, locale, height);
     return {
-      svg: builtin.svg,
-      width: builtin.width ?? height,
-      name: builtin.name
+      svg: rendered.svg,
+      width: rendered.width,
+      name: getLocalizedMarkerName(markerId, builtin.name, locale)
     };
   }
   const custom = customMap.get(markerId);
   if (custom) {
-    const rendered = renderCustomMarkerSvg(custom, height);
+    const rendered = renderCustomMarkerSvg(custom, height, locale);
     return {
       svg: rendered.svg,
       width: rendered.width,
-      name: custom.name
+      name: getLocalizedMarkerName(markerId, custom.name, locale)
     };
   }
   return null;

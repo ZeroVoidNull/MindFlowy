@@ -26,6 +26,7 @@ import {
 } from '../../core/layout/measure';
 import { collectTopicBacklinks } from '../../core/model/backlinks';
 import { findTopicWithParent } from '../../core/model/treeUtils';
+import { isImeComposingKeyEvent } from '../../hooks/useKeyboardShortcuts';
 import type {
   Boundary,
   LineStyle,
@@ -170,6 +171,7 @@ export const StyleTab: React.FC = () => {
 
   const setTopicStyle = useWorkbookStore((s) => s.setTopicStyle);
   const resetTopicStyle = useWorkbookStore((s) => s.resetTopicStyle);
+  const clearAllNodeShapes = useWorkbookStore((s) => s.clearAllNodeShapes);
   const clearAllNodeLineStyles = useWorkbookStore((s) => s.clearAllNodeLineStyles);
   const setSheetConfig = useWorkbookStore((s) => s.setSheetConfig);
   const copiedTopicStyle = useWorkbookStore((s) => s.copiedTopicStyle);
@@ -190,6 +192,7 @@ export const StyleTab: React.FC = () => {
   const navigateToTopicLink = useWorkbookStore((s) => s.navigateToTopicLink);
 
   const [labelInput, setLabelInput] = useState('');
+  const [shapeScope, setShapeScope] = useState<'global' | 'node'>('global');
   const [lineStyleScope, setLineStyleScope] = useState<'global' | 'node'>('global');
   const sheet = getActiveSheetFromWorkbook(workbook);
 
@@ -198,6 +201,20 @@ export const StyleTab: React.FC = () => {
     () => collectTopicBacklinks(workbook, primaryTopicId, sheet.id),
     [workbook, primaryTopicId, sheet.id]
   );
+
+  const nodeShapeOverrideCount = useMemo(() => {
+    let count = 0;
+    const visit = (n: Topic) => {
+      if (n.style?.shape !== undefined) {
+        count += 1;
+      }
+      for (const c of n.children.attached) visit(c);
+      for (const d of n.children.detached || []) visit(d);
+      for (const s of n.children.summary || []) visit(s);
+    };
+    visit(sheet.rootTopic);
+    return count;
+  }, [sheet.rootTopic]);
 
   const nodeLineStyleOverrideCount = useMemo(() => {
     let count = 0;
@@ -478,7 +495,8 @@ export const StyleTab: React.FC = () => {
   const topic = primaryFound?.topic || sheet.rootTopic;
   const isRoot = topic.id === sheet.rootTopic.id;
   const nonRootTargetIds = targetIds.filter((id) => id !== sheet.rootTopic.id);
-  const curShape = topic.style?.shape || 'rounded-rect';
+  const curNodeShape = topic.style?.shape;
+  const effectiveGlobalShape = sheet.nodeShape;
   const curFontSize = topic.style?.fontSize || (isRoot ? 19 : 15);
   const isBold = topic.style?.fontWeight === 'bold' || (topic.style?.fontWeight === undefined && isRoot);
   const curStrokeWidth = topic.style?.strokeWidth;
@@ -509,12 +527,20 @@ export const StyleTab: React.FC = () => {
   const getLineStyleLabel = (id?: LineStyle): string =>
     lineStyles.find((item) => item.id === id)?.label || t('styleTab.lineFollowTheme');
 
+  const getShapeLabel = (id?: NodeShape): string =>
+    shapes.find((item) => item.id === id)?.label || t('styleTab.lineFollowTheme');
+
   const currentStructureLabel = (() => {
     const raw = topic.structure || (isRoot ? 'mind-map' : 'inherit');
     if (raw === 'mind-map') return t('styleTab.mindMapLR');
     return branchStructures.find((s) => s.id === raw)?.label || t('styleTab.followParent');
   })();
-  const currentShapeLabel = shapes.find((s) => s.id === curShape)?.label || curShape;
+  const currentShapeSummary =
+    shapeScope === 'node' && curNodeShape
+      ? `${t('styleTab.lineScopeNode')} · ${getShapeLabel(curNodeShape)}`
+      : effectiveGlobalShape
+        ? getShapeLabel(effectiveGlobalShape)
+        : getShapeLabel(isRoot ? theme.root.shape : theme.mainBranch.shape);
   const currentBorderSummary = (() => {
     const bwLabel = borderWidths.find((b) => b.value === curStrokeWidth)?.label;
     if (bwLabel && curStrokeDashed) return `${bwLabel} · ${t('styleTab.relDashed')}`;
@@ -658,16 +684,44 @@ export const StyleTab: React.FC = () => {
         sectionId="style.nodeShape"
         title={t('styleTab.nodeShape')}
         defaultCollapsed={false}
-        summary={currentShapeLabel}
+        summary={currentShapeSummary}
+        bodyClassName="pt-2.5 space-y-2.5"
       >
+        <FluidSegmentedControl
+          variant="rounded"
+          size="xs"
+          fullWidth
+          value={shapeScope}
+          onChange={setShapeScope}
+          options={[
+            { id: 'global', label: t('styleTab.lineScopeGlobal') },
+            {
+              id: 'node',
+              label: curNodeShape
+                ? `${t('styleTab.lineScopeNode')} •`
+                : t('styleTab.lineScopeNode')
+            }
+          ]}
+        />
+
         <div className="grid grid-cols-3 gap-2">
           {shapes.map((sp) => {
-            const active = curShape === sp.id;
+            const active =
+              shapeScope === 'global'
+                ? effectiveGlobalShape === sp.id
+                : curNodeShape === sp.id;
             const isFullSpan = sp.id === 'none';
             return (
               <button
                 key={sp.id}
-                onClick={() => setTopicStyle(targetIds, { shape: sp.id })}
+                type="button"
+                onClick={() => {
+                  if (shapeScope === 'global') {
+                    setSheetConfig({ nodeShape: sp.id });
+                  } else {
+                    setTopicStyle(targetIds, { shape: sp.id });
+                  }
+                }}
                 className={`wb-btn rounded-ctl border text-[12.5px] font-medium flex items-center justify-center ${
                   isFullSpan ? 'col-span-3 flex-row gap-2 py-2 px-3' : 'flex-col gap-1.5 py-2.5 px-2'
                 }`}
@@ -683,6 +737,70 @@ export const StyleTab: React.FC = () => {
             );
           })}
         </div>
+
+        {/* Scope status & reset helpers */}
+        {shapeScope === 'global' ? (
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2 text-[11.5px]">
+              <span style={{ color: 'var(--wb-text-muted)' }}>
+                {effectiveGlobalShape
+                  ? `${t('styleTab.lineScopeGlobal')}: ${getShapeLabel(effectiveGlobalShape)}`
+                  : t('styleTab.shapeFollowingTheme')}
+              </span>
+              {effectiveGlobalShape && (
+                <button
+                  type="button"
+                  onClick={() => setSheetConfig({ nodeShape: undefined })}
+                  className="hover:underline font-medium shrink-0 cursor-pointer"
+                  style={{ color: 'var(--wb-accent)' }}
+                >
+                  {t('styleTab.lineFollowTheme')}
+                </button>
+              )}
+            </div>
+            {nodeShapeOverrideCount > 0 && (
+              <div
+                className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-ctl border text-[11.5px]"
+                style={{ background: 'var(--wb-well)', borderColor: 'var(--wb-border)' }}
+              >
+                <span className="truncate" style={{ color: 'var(--wb-text-secondary)' }}>
+                  {t('styleTab.shapeNodeOverrideCount', { count: nodeShapeOverrideCount })}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const count = clearAllNodeShapes();
+                    if (count > 0) {
+                      showToast(t('toasts.shapeOverridesCleared', { count }));
+                    }
+                  }}
+                  className="hover:underline font-medium shrink-0 cursor-pointer"
+                  style={{ color: 'var(--wb-accent)' }}
+                >
+                  {t('styleTab.lineClearOverrides')}
+                </button>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="flex items-center justify-between gap-2 text-[11.5px]">
+            <span style={{ color: 'var(--wb-text-muted)' }}>
+              {curNodeShape
+                ? `${t('styleTab.lineScopeNode')}: ${getShapeLabel(curNodeShape)}`
+                : t('styleTab.shapeFollowingGlobal')}
+            </span>
+            {curNodeShape && (
+              <button
+                type="button"
+                onClick={() => setTopicStyle(targetIds, { shape: undefined })}
+                className="hover:underline font-medium shrink-0 cursor-pointer"
+                style={{ color: 'var(--wb-accent)' }}
+              >
+                {t('styleTab.lineFollowGlobal')}
+              </button>
+            )}
+          </div>
+        )}
       </CollapsibleSection>
 
       {/* Fill Color */}
@@ -1141,7 +1259,10 @@ export const StyleTab: React.FC = () => {
             value={labelInput}
             onChange={(e) => setLabelInput(e.target.value)}
             onKeyDown={(e) => {
+              if (isImeComposingKeyEvent(e)) return;
               if (e.key === 'Enter' && labelInput.trim()) {
+                e.preventDefault();
+                e.stopPropagation();
                 addLabel(topic.id, labelInput);
                 setLabelInput('');
               }

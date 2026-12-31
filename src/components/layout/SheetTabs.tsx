@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Copy, Plus, Trash2 } from 'lucide-react';
 import { useI18n } from '../../core/i18n';
 import { countTopics } from '../../core/model/treeUtils';
 import { computeLayoutInsets } from '../../core/ui/panelLayout';
+import { isImeComposingKeyEvent } from '../../hooks/useKeyboardShortcuts';
 import { useWindowWidth } from '../../hooks/useWindowWidth';
 import { usePluginStore } from '../../store/usePluginStore';
 import { useUIStore } from '../../store/useUIStore';
@@ -31,6 +32,7 @@ export const SheetTabs: React.FC = () => {
 
   const [editingSheetId, setEditingSheetId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');
+  const sheetEditSettledRef = useRef(false);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dropIndicator, setDropIndicator] = useState<{
     index: number;
@@ -71,23 +73,37 @@ export const SheetTabs: React.FC = () => {
           const indicatorSide = dropIndicator?.index === idx ? dropIndicator.side : null;
 
           if (editingSheetId === sheet.id) {
+            const commitSheetName = () => {
+              if (sheetEditSettledRef.current) return;
+              sheetEditSettledRef.current = true;
+              if (draftName.trim()) renameSheet(sheet.id, draftName);
+              setEditingSheetId(null);
+            };
+            const cancelSheetName = () => {
+              if (sheetEditSettledRef.current) return;
+              sheetEditSettledRef.current = true;
+              setEditingSheetId(null);
+            };
             return (
               <input
                 key={sheet.id}
                 autoFocus
                 value={draftName}
-                onChange={(e) => setDraftName(e.target.value)}
-                onBlur={() => {
-                  if (draftName.trim()) renameSheet(sheet.id, draftName);
-                  setEditingSheetId(null);
+                onFocus={() => {
+                  sheetEditSettledRef.current = false;
                 }}
+                onChange={(e) => setDraftName(e.target.value)}
+                onBlur={commitSheetName}
                 onKeyDown={(e) => {
+                  if (isImeComposingKeyEvent(e)) return;
                   if (e.key === 'Enter') {
-                    if (draftName.trim()) renameSheet(sheet.id, draftName);
-                    setEditingSheetId(null);
-                  } else if (e.key === 'Escape') {
+                    e.preventDefault();
                     e.stopPropagation();
-                    setEditingSheetId(null);
+                    commitSheetName();
+                  } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    cancelSheetName();
                   }
                 }}
                 className="wb-input h-[32px] px-2.5 text-[13px] w-32"

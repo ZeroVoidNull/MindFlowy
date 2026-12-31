@@ -47,7 +47,7 @@ import { BoundaryLayer } from './BoundaryLayer';
 import { CalloutLayer } from './CalloutLayer';
 import { ContextMenu } from './ContextMenu';
 import { EdgeLayer } from './EdgeLayer';
-import { InlineEditor } from './InlineEditor';
+import { InlineEditor, InlineLabelEditor } from './InlineEditor';
 import { MiniMap } from './MiniMap';
 import { RelationshipLayer } from './RelationshipLayer';
 import { SummaryLayer } from './SummaryLayer';
@@ -69,7 +69,7 @@ interface DragNodeState {
 }
 
 export const MindMapCanvas: React.FC = () => {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [containerSize, setContainerSize] = useState({ width: 1200, height: 800 });
   const [marquee, setMarquee] = useState<
@@ -78,7 +78,6 @@ export const MindMapCanvas: React.FC = () => {
   const [stageMode, setStageMode] = useState<'idle' | 'panning' | 'marquee'>('idle');
   const [longPressHint, setLongPressHint] = useState<{ x: number; y: number } | null>(null);
   const [dragState, setDragState] = useState<DragNodeState | null>(null);
-  const [inlineLabelDraft, setInlineLabelDraft] = useState('');
   const hasFittedRef = useRef(false);
   const lastFittedTabIdRef = useRef<string | null>(null);
   const stageCleanupRef = useRef<(() => void) | null>(null);
@@ -212,10 +211,10 @@ export const MindMapCanvas: React.FC = () => {
 
   const badgeProviders = useMemo(() => nodeBadges.map((b) => b.provider), [nodeBadges]);
 
-  const layout = useMemo<LayoutResult>(
-    () => computeSheetLayout(effectiveSheet, { customMarkers, badgeProviders, adaptDarkCanvas }),
-    [effectiveSheet, customMarkers, badgeProviders, adaptDarkCanvas]
-  );
+  const layout = useMemo<LayoutResult>(() => {
+    void locale;
+    return computeSheetLayout(effectiveSheet, { customMarkers, badgeProviders, adaptDarkCanvas });
+  }, [effectiveSheet, customMarkers, badgeProviders, adaptDarkCanvas, locale]);
 
   const filterEval = useMemo(
     () => evaluateTopicFilter(effectiveSheet.rootTopic, filterCriteria),
@@ -383,7 +382,14 @@ export const MindMapCanvas: React.FC = () => {
   const dismissActiveInlineEditors = useCallback(() => {
     const ui = useUIStore.getState();
     const wb = useWorkbookStore.getState();
-    if (!wb.editingTopicId && !ui.editingRelationshipId && !ui.editingBoundary) return;
+    if (
+      !wb.editingTopicId &&
+      !ui.editingRelationshipId &&
+      !ui.editingBoundary &&
+      !ui.editingCalloutTopicId
+    ) {
+      return;
+    }
     const active = document.activeElement;
     if (
       (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) &&
@@ -395,22 +401,8 @@ export const MindMapCanvas: React.FC = () => {
     if (wb.editingTopicId) wb.setEditingTopic(null);
     if (ui.editingRelationshipId) ui.setEditingRelationshipId(null);
     if (ui.editingBoundary) ui.setEditingBoundary(null);
+    if (ui.editingCalloutTopicId) ui.setEditingCalloutTopicId(null);
   }, []);
-
-  useEffect(() => {
-    if (editingRelationshipId) {
-      const rel = sheet.relationships.find((r) => r.id === editingRelationshipId);
-      setInlineLabelDraft(rel?.title || t('defaults.relationship'));
-    }
-  }, [editingRelationshipId, sheet.relationships, t]);
-
-  useEffect(() => {
-    if (editingBoundary) {
-      const found = findTopicWithParent(sheet.rootTopic, editingBoundary.parentId);
-      const b = found?.topic.boundaries?.find((x) => x.id === editingBoundary.id);
-      setInlineLabelDraft(b?.title || t('defaults.boundary'));
-    }
-  }, [editingBoundary, sheet.rootTopic, t]);
 
   useEffect(() => {
     return () => {
@@ -1303,15 +1295,15 @@ export const MindMapCanvas: React.FC = () => {
       selectTopic(topicId);
       const nextId = cycleMarker(topicId, markerId);
       if (nextId) {
-        const info = getMarkerRenderInfo(nextId, customMarkerMap, 18);
+        const info = getMarkerRenderInfo(nextId, customMarkerMap, 18, locale);
         if (info) {
           showToast(
-            t('toasts.markerSwitched', { name: getLocalizedMarkerName(nextId, info.name) })
+            t('toasts.markerSwitched', { name: getLocalizedMarkerName(nextId, info.name, locale) })
           );
         }
       }
     },
-    [customMarkerMap, cycleMarker, selectTopic, showToast, t]
+    [customMarkerMap, cycleMarker, locale, selectTopic, showToast, t]
   );
 
   const handleFileDropOnCanvas = async (e: React.DragEvent) => {
@@ -1573,9 +1565,6 @@ export const MindMapCanvas: React.FC = () => {
               selectBoundary(parentId, id);
             }}
             onDoubleClick={(parentId, id) => {
-              const found = findTopicWithParent(sheet.rootTopic, parentId);
-              const b = found?.topic.boundaries?.find((x) => x.id === id);
-              setInlineLabelDraft(b?.title || t('defaults.boundary'));
               setEditingBoundary({ parentId, id });
             }}
             onContextMenu={(e, parentId, id) =>
@@ -1735,8 +1724,6 @@ export const MindMapCanvas: React.FC = () => {
               )
             }
             onStartEditTitle={(id) => {
-              const rel = sheet.relationships.find((r) => r.id === id);
-              setInlineLabelDraft(rel?.title || t('defaults.relationship'));
               setEditingRelationshipId(id);
             }}
             onContextMenu={(e, id) =>
@@ -1750,8 +1737,6 @@ export const MindMapCanvas: React.FC = () => {
           <CalloutLayer
             callouts={layout.callouts || []}
             onDoubleClick={(topicId) => {
-              const found = findTopicWithParent(sheet.rootTopic, topicId);
-              setInlineLabelDraft(found?.topic.callout?.title || t('defaults.callout'));
               setEditingCalloutTopicId(topicId);
             }}
             onDelete={(topicId) => {
@@ -2101,24 +2086,17 @@ export const MindMapCanvas: React.FC = () => {
 
       {/* Inline Editor for Relationship Pill (No window.prompt!) */}
       {editingRel && (
-        <input
-          autoFocus
-          value={inlineLabelDraft}
-          onChange={(e) => setInlineLabelDraft(e.target.value)}
-          onBlur={() => {
-            updateRelationship(editingRel.id, { title: inlineLabelDraft.trim() || undefined });
+        <InlineLabelEditor
+          key={`rel-${editingRel.id}`}
+          initialValue={
+            sheet.relationships.find((r) => r.id === editingRel.id)?.title ||
+            t('defaults.relationship')
+          }
+          onCommit={(val) => {
+            updateRelationship(editingRel.id, { title: val.trim() || undefined });
             setEditingRelationshipId(null);
           }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              updateRelationship(editingRel.id, { title: inlineLabelDraft.trim() || undefined });
-              setEditingRelationshipId(null);
-            } else if (e.key === 'Escape') {
-              e.preventDefault();
-              setEditingRelationshipId(null);
-            }
-          }}
+          onCancel={() => setEditingRelationshipId(null)}
           className="absolute z-40 rounded-ctl px-3 py-1 text-[13px] font-semibold text-center outline-none shadow-lg"
           style={{
             left: `${originX + editingRel.labelPos.x * viewport.scale - 72}px`,
@@ -2134,28 +2112,20 @@ export const MindMapCanvas: React.FC = () => {
 
       {/* Inline Editor for Boundary Title Pill (No window.prompt!) */}
       {editingBnd && editingBoundary && (
-        <input
-          autoFocus
-          value={inlineLabelDraft}
-          onChange={(e) => setInlineLabelDraft(e.target.value)}
-          onBlur={() => {
+        <InlineLabelEditor
+          key={`bnd-${editingBoundary.parentId}-${editingBoundary.id}`}
+          initialValue={
+            findTopicWithParent(sheet.rootTopic, editingBoundary.parentId)?.topic.boundaries?.find(
+              (x) => x.id === editingBoundary.id
+            )?.title || t('defaults.boundary')
+          }
+          onCommit={(val) => {
             updateBoundary(editingBoundary.parentId, editingBoundary.id, {
-              title: inlineLabelDraft.trim() || undefined
+              title: val.trim() || undefined
             });
             setEditingBoundary(null);
           }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              updateBoundary(editingBoundary.parentId, editingBoundary.id, {
-                title: inlineLabelDraft.trim() || undefined
-              });
-              setEditingBoundary(null);
-            } else if (e.key === 'Escape') {
-              e.preventDefault();
-              setEditingBoundary(null);
-            }
-          }}
+          onCancel={() => setEditingBoundary(null)}
           className="absolute z-40 rounded-ctl px-3 py-1 text-[13px] font-semibold text-center outline-none shadow-lg"
           style={{
             left: `${originX + (editingBnd.x + 12) * viewport.scale}px`,
@@ -2174,25 +2144,16 @@ export const MindMapCanvas: React.FC = () => {
         (() => {
           const cal = (layout.callouts || []).find((c) => c.topicId === editingCalloutTopicId);
           if (!cal) return null;
+          const calFound = findTopicWithParent(sheet.rootTopic, editingCalloutTopicId);
           return (
-            <input
-              autoFocus
-              value={inlineLabelDraft}
-              onChange={(e) => setInlineLabelDraft(e.target.value)}
-              onBlur={() => {
-                setCallout(editingCalloutTopicId, { title: inlineLabelDraft.trim() });
+            <InlineLabelEditor
+              key={`cal-${editingCalloutTopicId}`}
+              initialValue={calFound?.topic.callout?.title || t('defaults.callout')}
+              onCommit={(val) => {
+                setCallout(editingCalloutTopicId, { title: val.trim() });
                 setEditingCalloutTopicId(null);
               }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  setCallout(editingCalloutTopicId, { title: inlineLabelDraft.trim() });
-                  setEditingCalloutTopicId(null);
-                } else if (e.key === 'Escape') {
-                  e.preventDefault();
-                  setEditingCalloutTopicId(null);
-                }
-              }}
+              onCancel={() => setEditingCalloutTopicId(null)}
               className="absolute z-40 rounded-ctl px-3 py-1 text-[12.5px] font-semibold text-center outline-none shadow-lg"
               style={{
                 left: `${originX + cal.x * viewport.scale - 84}px`,

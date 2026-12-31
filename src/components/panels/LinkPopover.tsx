@@ -16,6 +16,7 @@ import { makeId } from '../../core/model/factory';
 import { collectTopicBacklinks, parseTopicLinkRef } from '../../core/model/backlinks';
 import { findTopicWithParent, walkTopics } from '../../core/model/treeUtils';
 import { computeLayoutInsets } from '../../core/ui/panelLayout';
+import { isImeComposingKeyEvent } from '../../hooks/useKeyboardShortcuts';
 import { useWindowWidth } from '../../hooks/useWindowWidth';
 import { useUIStore } from '../../store/useUIStore';
 import { getActiveSheetFromWorkbook, useWorkbookStore } from '../../store/useWorkbookStore';
@@ -237,10 +238,13 @@ export const LinkPopover: React.FC = () => {
             value={url}
             onChange={(e) => setUrl(e.target.value)}
             onKeyDown={(e) => {
+              if (isImeComposingKeyEvent(e)) return;
               if (e.key === 'Enter') {
                 e.preventDefault();
+                e.stopPropagation();
                 handleSaveUrl();
               } else if (e.key === 'Escape') {
+                e.preventDefault();
                 e.stopPropagation();
                 setTopicId(null);
               }

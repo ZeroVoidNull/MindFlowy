@@ -23,6 +23,7 @@ import {
 import { LOCALE_OPTIONS, useI18n, type LocaleId } from '../../core/i18n';
 import { findTopicWithParent } from '../../core/model/treeUtils';
 import { clampPanelWidth } from '../../core/ui/panelLayout';
+import { isImeComposingKeyEvent } from '../../hooks/useKeyboardShortcuts';
 import { useWindowWidth } from '../../hooks/useWindowWidth';
 import { isAIConfigReady, useAIStore } from '../../store/useAIStore';
 import { useUIStore } from '../../store/useUIStore';
@@ -499,8 +500,10 @@ export const AIAssistantPanel: React.FC = () => {
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
+              if (isImeComposingKeyEvent(e)) return;
               if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();
+                e.stopPropagation();
                 handleSend();
               }
             }}

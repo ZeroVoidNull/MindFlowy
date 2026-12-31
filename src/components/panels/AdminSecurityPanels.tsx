@@ -11,6 +11,7 @@ import {
   ShieldCheck
 } from 'lucide-react';
 import { useI18n } from '../../core/i18n';
+import { isImeComposingKeyEvent } from '../../hooks/useKeyboardShortcuts';
 import type { RemoteTotpSetupResult } from '../../platform/remoteServerClient';
 import { triggerBrowserDownload } from '../../platform/browserLocalAdapter';
 import { useRemoteServerStore } from '../../store/useRemoteServerStore';
@@ -584,7 +585,12 @@ export const AdminAuditLogTab: React.FC = () => {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') runQuery();
+              if (isImeComposingKeyEvent(e)) return;
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                e.stopPropagation();
+                runQuery();
+              }
             }}
             placeholder={t('security.auditSearchPlaceholder')}
             className="bg-transparent outline-none flex-1 min-w-0 text-[12px]"

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronRight,
@@ -15,6 +15,7 @@ import {
   FolderCog,
   FolderOpen,
   FolderPlus,
+  GitBranch,
   HardDrive,
   History,
   LayoutGrid,
@@ -30,17 +31,20 @@ import {
 } from 'lucide-react';
 import { useI18n } from '../../core/i18n';
 import { createEmptyWorkbook } from '../../core/model/factory';
+import type { GitChangeKind } from '../../core/sync/gitSyncTypes';
 import { clampPanelWidth } from '../../core/ui/panelLayout';
-import { getModPrefix } from '../../hooks/useKeyboardShortcuts';
+import { getModPrefix, isImeComposingKeyEvent } from '../../hooks/useKeyboardShortcuts';
 import { useWindowWidth } from '../../hooks/useWindowWidth';
 import type { WorkspaceEntry } from '../../platform/adapter';
+import { getEffectiveGitChanges, useGitStore } from '../../store/useGitStore';
 import { useRemoteServerStore, type WorkspaceScope } from '../../store/useRemoteServerStore';
-import { useUIStore } from '../../store/useUIStore';
+import { useUIStore, type SidebarTab } from '../../store/useUIStore';
 import { useWorkbookStore } from '../../store/useWorkbookStore';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { FluidSegmentedControl } from '../common/FluidSegmentedControl';
 import { ResizeHandle } from '../common/ResizeHandle';
 import { SelectControl } from '../common/SelectControl';
+import { GitSidebarPanel } from './GitSidebarPanel';
 
 interface TreeNode {
   entry: WorkspaceEntry;
@@ -121,7 +125,9 @@ export const WorkspaceSidebar: React.FC = () => {
   const { t, localeMeta, formatDate } = useI18n();
   const workspaceSidebarOpen = useUIStore((s) => s.workspaceSidebarOpen);
   const workspaceSidebarWidth = useUIStore((s) => s.workspaceSidebarWidth);
+  const sidebarTab = useUIStore((s) => s.sidebarTab);
   const setWorkspaceSidebarOpen = useUIStore((s) => s.setWorkspaceSidebarOpen);
+  const setSidebarTab = useUIStore((s) => s.setSidebarTab);
   const setPanelWidth = useUIStore((s) => s.setPanelWidth);
   const resetPanelWidth = useUIStore((s) => s.resetPanelWidth);
   const windowWidth = useWindowWidth();
@@ -131,6 +137,9 @@ export const WorkspaceSidebar: React.FC = () => {
   const platformKind = useUIStore((s) => s.platformKind);
   const osPlatform = useUIStore((s) => s.osPlatform);
   const accountFeaturesEnabled = useUIStore((s) => s.accountFeaturesEnabled);
+
+  const gitStatus = useGitStore((s) => s.status);
+  const refreshGitStatusOnly = useGitStore((s) => s.refreshStatusOnly);
 
   const connectionStatus = useRemoteServerStore((s) => s.connectionStatus);
   const serverHealth = useRemoteServerStore((s) => s.serverHealth);
@@ -201,6 +210,8 @@ export const WorkspaceSidebar: React.FC = () => {
   const [newFolderName, setNewFolderName] = useState('');
   const [renamingPath, setRenamingPath] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
+  const folderEditSettledRef = useRef(false);
+  const renameEditSettledRef = useRef(false);
   const [confirmDeletePath, setConfirmDeletePath] = useState<string | null>(null);
   const [recentsOpen, setRecentsOpen] = useState(true);
   const [trashOpen, setTrashOpen] = useState(false);
@@ -225,6 +236,24 @@ export const WorkspaceSidebar: React.FC = () => {
     [filteredEntries, sortBy, localeMeta.dateLocale]
   );
 
+  const showGitMode = platformKind === 'electron';
+  const effectiveSidebarTab: SidebarTab = showGitMode ? sidebarTab : 'files';
+
+  const gitChanges = useMemo(() => getEffectiveGitChanges(gitStatus), [gitStatus]);
+  const gitChangeByRelPath = useMemo(() => {
+    const map = new Map<string, GitChangeKind>();
+    for (const ch of gitChanges) {
+      map.set(ch.path.replace(/\\/g, '/'), ch.kind);
+    }
+    return map;
+  }, [gitChanges]);
+
+  useEffect(() => {
+    if (showGitMode && workspaceSidebarOpen && !isViewingRemote) {
+      void refreshGitStatusOnly();
+    }
+  }, [showGitMode, workspaceSidebarOpen, isViewingRemote, entries, workspaceInfo.rootPath, refreshGitStatusOnly]);
+
   if (!workspaceSidebarOpen) {
     return null;
   }
@@ -248,6 +277,8 @@ export const WorkspaceSidebar: React.FC = () => {
   };
 
   const handleCommitCreateFolder = async () => {
+    if (folderEditSettledRef.current) return;
+    folderEditSettledRef.current = true;
     const clean = newFolderName.trim().replace(/[/\\:*?"<>|]/g, '_');
     if (!clean) {
       setCreatingFolderIn(null);
@@ -263,6 +294,8 @@ export const WorkspaceSidebar: React.FC = () => {
   };
 
   const handleCommitRename = async (entry: WorkspaceEntry) => {
+    if (renameEditSettledRef.current) return;
+    renameEditSettledRef.current = true;
     const clean = renameDraft.trim();
     setRenamingPath(null);
     if (!clean || clean === entry.name || clean === entry.name.replace(/\.[^.]+$/, '')) {
@@ -442,13 +475,22 @@ export const WorkspaceSidebar: React.FC = () => {
               <input
                 autoFocus
                 value={renameDraft}
+                onFocus={() => {
+                  renameEditSettledRef.current = false;
+                }}
                 onChange={(e) => setRenameDraft(e.target.value)}
                 onClick={(e) => e.stopPropagation()}
                 onBlur={() => void handleCommitRename(entry)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') void handleCommitRename(entry);
-                  if (e.key === 'Escape') {
+                  if (isImeComposingKeyEvent(e)) return;
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
                     e.stopPropagation();
+                    void handleCommitRename(entry);
+                  } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    renameEditSettledRef.current = true;
                     setRenamingPath(null);
                   }
                 }}
@@ -478,6 +520,44 @@ export const WorkspaceSidebar: React.FC = () => {
                   >
                     {entry.name.replace(/\.[^.]+$/, '')}
                   </span>
+                  {(() => {
+                    if (isViewingRemote || !gitStatus?.isRepo) return null;
+                    const changeKind = gitChangeByRelPath.get(entry.relPath.replace(/\\/g, '/'));
+                    if (!changeKind) return null;
+                    const code =
+                      changeKind === 'untracked'
+                        ? '?'
+                        : changeKind === 'added'
+                          ? 'A'
+                          : changeKind === 'deleted'
+                            ? 'D'
+                            : changeKind === 'renamed'
+                              ? 'R'
+                              : changeKind === 'conflicted'
+                                ? 'U'
+                                : 'M';
+                    const color =
+                      changeKind === 'untracked'
+                        ? '#d97706'
+                        : changeKind === 'added'
+                          ? '#10b981'
+                          : changeKind === 'deleted' || changeKind === 'conflicted'
+                            ? '#ef4444'
+                            : changeKind === 'renamed'
+                              ? '#8b5cf6'
+                              : '#3b82f6';
+                    return (
+                      <span
+                        className="text-[10px] font-mono font-bold px-1 py-[0.5px] rounded-[4px] shrink-0"
+                        style={{
+                          background: `${color}22`,
+                          color
+                        }}
+                      >
+                        {code}
+                      </span>
+                    );
+                  })()}
                   {entry.ext && (
                     <span
                       className="text-[11px] font-mono px-1.5 py-[1px] rounded-chip shrink-0"
@@ -672,12 +752,21 @@ export const WorkspaceSidebar: React.FC = () => {
             <input
               autoFocus
               value={newFolderName}
+              onFocus={() => {
+                folderEditSettledRef.current = false;
+              }}
               onChange={(e) => setNewFolderName(e.target.value)}
               onBlur={() => void handleCommitCreateFolder()}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') void handleCommitCreateFolder();
-                if (e.key === 'Escape') {
+                if (isImeComposingKeyEvent(e)) return;
+                if (e.key === 'Enter') {
+                  e.preventDefault();
                   e.stopPropagation();
+                  void handleCommitCreateFolder();
+                } else if (e.key === 'Escape') {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  folderEditSettledRef.current = true;
                   setCreatingFolderIn(null);
                 }
               }}
@@ -727,18 +816,27 @@ export const WorkspaceSidebar: React.FC = () => {
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0 flex-1 flex items-center gap-1.5">
             <span className="text-[14px] font-semibold whitespace-nowrap truncate">
-              {t('sidebar.title')}
+              {effectiveSidebarTab === 'git' ? t('gitPanel.title') : t('sidebar.title')}
             </span>
-            <span
-              className="wb-num text-[11.5px] px-1.5 py-[1px] rounded-chip font-medium shrink-0"
-              style={{ background: 'var(--wb-accent-soft)', color: 'var(--wb-accent)' }}
-            >
-              {entries.filter((e) => e.kind === 'file').length}
-            </span>
+            {effectiveSidebarTab === 'files' ? (
+              <span
+                className="wb-num text-[11.5px] px-1.5 py-[1px] rounded-chip font-medium shrink-0"
+                style={{ background: 'var(--wb-accent-soft)', color: 'var(--wb-accent)' }}
+              >
+                {entries.filter((e) => e.kind === 'file').length}
+              </span>
+            ) : gitStatus?.isRepo && gitChanges.length > 0 ? (
+              <span
+                className="wb-num text-[11.5px] px-1.5 py-[1px] rounded-chip font-medium shrink-0"
+                style={{ background: 'rgba(245, 158, 11, 0.14)', color: '#d97706' }}
+              >
+                {gitChanges.length}
+              </span>
+            ) : null}
           </div>
 
           <div className="flex items-center gap-0.5 shrink-0">
-            {!isReadOnlySpace && (
+            {effectiveSidebarTab === 'files' && !isReadOnlySpace && (
               <>
                 <button
                   onClick={() => handleCreateNewFileInFolder(activeFolderRelPath)}
@@ -765,15 +863,17 @@ export const WorkspaceSidebar: React.FC = () => {
                 </button>
               </>
             )}
-            <button
-              onClick={() => void refreshWorkspace()}
-              className="wb-btn w-7 h-7 rounded-ctl flex items-center justify-center"
-              style={{ color: 'var(--wb-text-secondary)' }}
-              title={t('sidebar.refreshList')}
-            >
-              <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-            </button>
-            {isMindmapsAutoSync && (
+            {effectiveSidebarTab === 'files' && (
+              <button
+                onClick={() => void refreshWorkspace()}
+                className="wb-btn w-7 h-7 rounded-ctl flex items-center justify-center"
+                style={{ color: 'var(--wb-text-secondary)' }}
+                title={t('sidebar.refreshList')}
+              >
+                <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+              </button>
+            )}
+            {effectiveSidebarTab === 'files' && isMindmapsAutoSync && (
               <button
                 disabled={mindmapSyncing}
                 onClick={async () => {
@@ -807,8 +907,36 @@ export const WorkspaceSidebar: React.FC = () => {
           </div>
         </div>
 
+        {/* Primary Sidebar Mode Switcher: Files / Git (Desktop) */}
+        {showGitMode && (
+          <FluidSegmentedControl
+            variant="rounded"
+            size="sm"
+            fullWidth
+            accentActive
+            value={effectiveSidebarTab}
+            onChange={(next) => setSidebarTab(next as SidebarTab)}
+            ariaLabel={t('sidebar.title')}
+            options={[
+              {
+                id: 'files',
+                label: t('sidebar.tabFiles'),
+                icon: <Folder size={13} />
+              },
+              {
+                id: 'git',
+                label:
+                  gitStatus?.isRepo && gitChanges.length > 0
+                    ? `${t('sidebar.tabGit')} (${gitChanges.length})`
+                    : t('sidebar.tabGit'),
+                icon: <GitBranch size={13} />
+              }
+            ]}
+          />
+        )}
+
         {/* Dual Workspace Scope Switcher on Desktop (only when account/cloud features enabled) */}
-        {desktopCloudAllowed && isRemoteConnected && (
+        {effectiveSidebarTab === 'files' && desktopCloudAllowed && isRemoteConnected && (
           <FluidSegmentedControl
             variant="rounded"
             size="sm"
@@ -828,7 +956,7 @@ export const WorkspaceSidebar: React.FC = () => {
           />
         )}
 
-        {desktopCloudAllowed && !isRemoteConnected && (
+        {effectiveSidebarTab === 'files' && desktopCloudAllowed && !isRemoteConnected && (
           <button
             type="button"
             onClick={() => openSettingsSection('account')}
@@ -845,7 +973,7 @@ export const WorkspaceSidebar: React.FC = () => {
         )}
 
         {/* Team Shared Space Switcher (Multi-user Remote Workspace) */}
-        {showTeamSpaceSwitcher && (
+        {effectiveSidebarTab === 'files' && showTeamSpaceSwitcher && (
           <div className="flex items-center gap-1.5">
             <SelectControl
               value={activeRemoteSpaceId || ''}
@@ -880,7 +1008,7 @@ export const WorkspaceSidebar: React.FC = () => {
           </div>
         )}
 
-        {isReadOnlySpace && (
+        {effectiveSidebarTab === 'files' && isReadOnlySpace && (
           <div
             className="px-2 py-1 rounded-ctl text-[11px] font-medium flex items-center gap-1.5"
             style={{ background: 'rgba(245, 158, 11, 0.12)', color: '#d97706' }}
@@ -927,6 +1055,11 @@ export const WorkspaceSidebar: React.FC = () => {
         )}
       </div>
 
+      {/* Git Tool Window Mode */}
+      {effectiveSidebarTab === 'git' ? (
+        <GitSidebarPanel />
+      ) : (
+        <>
       {/* Search & Sort Bar */}
       <div
         className="px-3 py-2.5 border-b flex items-center gap-2 shrink-0"
@@ -1073,12 +1206,21 @@ export const WorkspaceSidebar: React.FC = () => {
               <input
                 autoFocus
                 value={newFolderName}
+                onFocus={() => {
+                  folderEditSettledRef.current = false;
+                }}
                 onChange={(e) => setNewFolderName(e.target.value)}
                 onBlur={() => void handleCommitCreateFolder()}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') void handleCommitCreateFolder();
-                  if (e.key === 'Escape') {
+                  if (isImeComposingKeyEvent(e)) return;
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
                     e.stopPropagation();
+                    void handleCommitCreateFolder();
+                  } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    folderEditSettledRef.current = true;
                     setCreatingFolderIn(null);
                   }
                 }}
@@ -1449,6 +1591,8 @@ export const WorkspaceSidebar: React.FC = () => {
           <span>{t('sidebar.historyBtn')}</span>
         </button>
       </div>
+        </>
+      )}
     </aside>
   );
 };

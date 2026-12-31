@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useI18n } from '../../core/i18n';
 import type { LayoutNode } from '../../core/model/types';
+import { isImeComposingKeyEvent } from '../../hooks/useKeyboardShortcuts';
 
 interface Props {
   node: LayoutNode;
@@ -23,8 +24,10 @@ export const InlineEditor: React.FC<Props> = ({
   const [value, setValue] = useState(node.topic.title);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const isComposingRef = useRef(false);
+  const settledRef = useRef(false);
 
   useEffect(() => {
+    settledRef.current = false;
     setValue(node.topic.title);
     const el = textareaRef.current;
     if (el) {
@@ -32,6 +35,18 @@ export const InlineEditor: React.FC<Props> = ({
       el.select();
     }
   }, [node.id, node.topic.title]);
+
+  const commitOnce = (nextVal: string) => {
+    if (settledRef.current) return;
+    settledRef.current = true;
+    onCommit(nextVal);
+  };
+
+  const cancelOnce = () => {
+    if (settledRef.current) return;
+    settledRef.current = true;
+    onCancel();
+  };
 
   const lines = value.split(/\r?\n/);
   const maxChars = Math.max(8, ...lines.map((l) => l.length));
@@ -55,15 +70,17 @@ export const InlineEditor: React.FC<Props> = ({
         isComposingRef.current = false;
       }}
       onChange={(e) => setValue(e.target.value)}
-      onBlur={() => onCommit(value)}
+      onBlur={() => commitOnce(value)}
       onKeyDown={(e) => {
-        if (isComposingRef.current || e.nativeEvent.isComposing) return;
-        if (e.key === 'Enter' && !e.shiftKey) {
+        if (isComposingRef.current || isImeComposingKeyEvent(e)) return;
+        if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') {
           e.preventDefault();
-          onCommit(value);
+          e.stopPropagation();
+          commitOnce(value);
         } else if (e.key === 'Escape') {
           e.preventDefault();
-          onCancel();
+          e.stopPropagation();
+          cancelOnce();
         }
       }}
       title={t('canvas.inlineTitleHint')}
@@ -79,6 +96,78 @@ export const InlineEditor: React.FC<Props> = ({
         color: 'var(--wb-text)',
         border: '1.5px solid var(--wb-accent)'
       }}
+    />
+  );
+};
+
+interface InlineLabelEditorProps {
+  initialValue: string;
+  onCommit: (value: string) => void;
+  onCancel: () => void;
+  className?: string;
+  style?: React.CSSProperties;
+}
+
+export const InlineLabelEditor: React.FC<InlineLabelEditorProps> = ({
+  initialValue,
+  onCommit,
+  onCancel,
+  className,
+  style
+}) => {
+  const [value, setValue] = useState(initialValue);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const isComposingRef = useRef(false);
+  const settledRef = useRef(false);
+
+  useEffect(() => {
+    settledRef.current = false;
+    setValue(initialValue);
+    const el = inputRef.current;
+    if (el) {
+      el.focus();
+      el.select();
+    }
+  }, [initialValue]);
+
+  const commitOnce = (nextVal: string) => {
+    if (settledRef.current) return;
+    settledRef.current = true;
+    onCommit(nextVal);
+  };
+
+  const cancelOnce = () => {
+    if (settledRef.current) return;
+    settledRef.current = true;
+    onCancel();
+  };
+
+  return (
+    <input
+      ref={inputRef}
+      value={value}
+      onCompositionStart={() => {
+        isComposingRef.current = true;
+      }}
+      onCompositionEnd={() => {
+        isComposingRef.current = false;
+      }}
+      onChange={(e) => setValue(e.target.value)}
+      onBlur={() => commitOnce(value)}
+      onKeyDown={(e) => {
+        if (isComposingRef.current || isImeComposingKeyEvent(e)) return;
+        if (e.key === 'Enter' || e.key === 'Tab') {
+          e.preventDefault();
+          e.stopPropagation();
+          commitOnce(value);
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          cancelOnce();
+        }
+      }}
+      className={className}
+      style={style}
     />
   );
 };
